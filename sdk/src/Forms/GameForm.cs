@@ -24,7 +24,7 @@ public sealed class GameForm
     /// <summary>Gets a typed view when the record type matches.</summary>
     public T? As<T>() where T : class, IGameForm<T>
     {
-        return Match<T>(Handle, TypeId);
+        return T.FromForm(this);
     }
 
     internal static T? Match<T>(nint address, int typeId) where T : class, IGameForm<T>

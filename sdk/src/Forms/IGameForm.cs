@@ -8,4 +8,11 @@ public interface IGameForm<TSelf> where TSelf : class, IGameForm<TSelf>
 
     /// <summary>Wraps a borrowed address that has already been checked against FormTypeId.</summary>
     static abstract TSelf? FromHandle(nint handle);
+
+    /// <summary>Checks the native type. Views of a base class can override this to accept derived records.</summary>
+    static virtual TSelf? FromForm(GameForm form)
+    {
+        ArgumentNullException.ThrowIfNull(form);
+        return GameForm.Match<TSelf>(form.Handle, form.TypeId);
+    }
 }

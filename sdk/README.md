@@ -78,6 +78,23 @@ Use at most 24 bits for a regular mod's local ID and 12 bits for a light mod's l
 
 `LoadedMod.FindByNativeName` searches both loaded collections with a live `std::string_view`, such as the result of `Bindings.TESFile.GetFilename`. The caller owns this `NativeValue` and must dispose it. The current binding catalog has no general conversion between a managed filename and `std::string_view`.
 
+## World objects
+
+Import `F4Forge.World` to work with placed references. `WorldObject.Find(runtimeFormId)`, `GameForm.As<WorldObject>()` and `LoadedMod.LookupForm<WorldObject>(localId)` recognize reference-derived records, including actors. A missing reference or a base item record returns null. Use `Actor.AsWorldObject()` when you already have an actor.
+
+```csharp
+if (Player.GetSingleton() is { } player && WorldObject.Find(referenceFormId) is { } target)
+{
+    var origin = player.AsWorldObject();
+    var distance = origin.DistanceTo(target);
+    context.Log.Info($"Target {target.FormId:X8} at {target.Position}, distance {distance}");
+}
+```
+
+`Position` reads and writes a `System.Numerics.Vector3` in game units. Both `DistanceTo` and `DistanceSquaredTo` accept a world object or a point. For reference-to-reference queries the SDK passes `disabled: false` and `sameSpace: true` by default. The squared variant also defaults to `diffZHeight: true`.
+
+`WorldObject` wraps the 177 catalogued reference operations, including linked references, parent cells, inventory, ownership and 3D. The remaining 18 entries on `Bindings.TESObjectREFR` allocate or free C++ storage. World objects borrow their native references. For operations involving other native records, the method documentation gives the expected C++ types and identifies owned results that need disposal.
+
 ## Keyboard and mouse input
 
 Import `F4Forge.Input` and subscribe in `IPlugin.Start` to observe the input that Fallout 4 delivers to `MenuControls`. Button codes are specific to the device. The example logs the first press of a keyboard key (`Device == 0`) or mouse button (`Device == 1`).

@@ -1,13 +1,14 @@
 namespace F4Forge.Actors;
 
 using F4Forge.Bridge;
+using F4Forge.World;
 using System.Numerics;
 
 public sealed partial record Actor
 {
     /// <inheritdoc cref="Bindings.Actor.CalculateLOSLocation"/>
     public Vector3 CalculateLOSLocation(SightLocation location) =>
-        ReadVector(Bindings.Actor.CalculateLOSLocation(Handle, (int)location));
+        WorldObject.CopyVector(Bindings.Actor.CalculateLOSLocation(Handle, (int)location));
 
     /// <inheritdoc cref="Bindings.Actor.CreateActorMover"/>
     public void CreateActorMover() =>

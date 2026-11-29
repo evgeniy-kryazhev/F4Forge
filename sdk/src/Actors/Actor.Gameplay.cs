@@ -5,6 +5,7 @@ namespace F4Forge.Actors;
 
 using F4Forge.Bridge;
 using F4Forge.Forms;
+using F4Forge.World;
 
 public sealed partial record Actor
 {
@@ -12,7 +13,7 @@ public sealed partial record Actor
     public static Actor? Find(uint formId) => GameForm.Find<Actor>(formId);
 
     /// <summary>The reference's world position.</summary>
-    public Vector3 Position => ReadVector(Bindings.TESObjectREFR.GetPosition(Handle));
+    public Vector3 Position => WorldObject.ReadPosition(Handle);
 
     /// <summary>Copies the response text from the game's string pool.</summary>
     public string? ResponseString
@@ -124,15 +125,6 @@ public sealed partial record Actor
         finally
         {
             Marshal.FreeCoTaskMem(name);
-        }
-    }
-
-    // A NiPoint3 returned by value owns three floats. Copy them before releasing the native value.
-    private static unsafe Vector3 ReadVector(NativeValue vector)
-    {
-        using (vector)
-        {
-            return *(Vector3*)vector.Address;
         }
     }
 }

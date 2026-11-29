@@ -2,6 +2,7 @@ namespace F4Forge.Actors;
 
 using F4Forge.Bridge;
 using F4Forge.Forms;
+using F4Forge.World;
 
 /// <summary>A borrowed reference to a live Fallout 4 actor. Use it only while the game owns the actor.</summary>
 public sealed partial record Actor : IGameForm<Actor>
@@ -19,6 +20,9 @@ public sealed partial record Actor : IGameForm<Actor>
 
     /// <summary>The form ID of this actor reference.</summary>
     public uint FormId => Bindings.TESForm.GetFormID(Handle);
+
+    /// <summary>Views the same live actor as its primary TESObjectREFR base.</summary>
+    public WorldObject AsWorldObject() => new(Handle);
 
     /// <summary>Enables this actor's five instance sources. ActorEvents receives events from all observed actors.</summary>
     public void ObserveEvents()
