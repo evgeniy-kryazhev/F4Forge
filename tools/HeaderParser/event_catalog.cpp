@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 
 namespace {
@@ -196,6 +197,16 @@ void EventCatalog::ReadScope(CXCursor scope, const std::filesystem::path& includ
             continue;
         }
         if (kind == CXCursor_CXXBaseSpecifier || kind == CXCursor_FieldDecl) {
+            const auto base = clang_getCanonicalType(clang_getCursorType(child));
+            if (QualifiedName(clang_getTypeDeclaration(base)) == "RE::BSTEventSink") {
+                const auto payload = clang_getCanonicalType(clang_Type_getTemplateArgumentAsType(base, 0));
+                const auto declaration = clang_getTypeDeclaration(payload);
+                const auto type = Text(clang_getTypeSpelling(payload));
+                sinkTypes_[type] = payload;
+                sinkPayloads_[type] = clang_Cursor_isNull(clang_getCursorDefinition(declaration))
+                    ? "The payload is forward-declared. A sink does not supply a live event source."
+                    : "A sink consumes this payload. No public source getter, source field or source base was discovered.";
+            }
             ReadInstanceSource(scope, child);
         }
         if (inputUser && kind == CXCursor_CXXMethod && clang_CXXMethod_isVirtual(child)) {
@@ -220,6 +231,20 @@ void EventCatalog::ReadScope(CXCursor scope, const std::filesystem::path& includ
         const auto relative = path.lexically_relative(includeRoot);
         if (!relative.empty() && *relative.begin() != "..") {
             ReadSource(child);
+        }
+    }
+}
+
+void EventCatalog::CompleteSinkPayloads()
+{
+    for (const auto& [name, type] : sinkTypes_) {
+        if (name.starts_with("RE::") && events_.contains(name.substr(4))) {
+            continue;
+        }
+        auto* event = AddEvent(type, {}, false);
+        if (event) {
+            event->explicitSourceOnly = true;
+            event->instanceSources.emplace("ObserveSource", InstanceEventSource{"RE::BSTEventSource<" + event->nativeType + ">", {}});
         }
     }
 }
@@ -298,6 +323,7 @@ EventDeclaration* EventCatalog::AddEvent(CXType payloadType, std::string sourceM
     const auto declaration = clang_getTypeDeclaration(payload);
     const auto nativeType = QualifiedName(declaration);
     if (!nativeType.starts_with("RE::") || !clang_Cursor_isNull(clang_getSpecializedCursorTemplate(declaration))) {
+        omittedSources_[Text(clang_getTypeSpelling(payload))] = "The event route requires a named RE record; the declaration is outside RE or requires template arguments.";
         return nullptr;
     }
     const auto route = nativeType.substr(4);
@@ -323,17 +349,20 @@ void EventCatalog::Emit(std::ostream& header, std::ostream& native, std::ostream
     managed << "\n/// <summary>Generated CommonLibF4 event payloads. Native addresses are borrowed.</summary>\n"
                "public static class Events\n{\n";
     docs << "\n## CommonLibF4 events\n\n" << events_.size()
-         << " event sources. Subscribe with `Bridge.On<Events.T>(Events.T.Name, handler)`. "
+         << " event payloads. Subscribe with `Bridge.On<T>(T.Name, handler)`. "
             "Handlers run on the notifying thread. Sender and nint fields are borrowed engine addresses.\n\n"
             "| Event name | Payload type | Copied fields | Omitted members |\n|---|---|---|---|\n";
+    std::ostringstream explicitBodies;
     for (const auto& [route, event] : events_) {
+        std::ostream& body = event.explicitSourceOnly ? explicitBodies : managed;
+        const auto group = event.explicitSourceOnly ? "SourceEvents." : "Events.";
         header << "\ntemplate <>\nstruct EventBinding<" << event.nativeType << "> {\n"
                << "    static constexpr auto Name = \"" << route << "\";\n"
                << "    static std::array<std::uint64_t, " << event.fields.size() << "> Snapshot("
                << "[[maybe_unused]] const " << event.nativeType << "& event)\n    {\n        return {\n";
-        managed << "    /// <summary>Snapshot of " << event.nativeType << ".</summary>\n"
+        body << "    /// <summary>Snapshot of " << event.nativeType << ".</summary>\n"
                 << "    public readonly record struct " << event.managedName << '(';
-        docs << "| `" << route << "` | `Events." << event.managedName << "` | ";
+        docs << "| `" << route << "` | `" << group << event.managedName << "` | ";
         bool firstParameter = true;
         for (std::size_t index = 0; index < event.fields.size(); ++index) {
             const auto& field = event.fields[index];
@@ -342,9 +371,9 @@ void EventCatalog::Emit(std::ostream& header, std::ostream& native, std::ostream
             }
             if (!field.additional) {
                 if (!firstParameter) {
-                    managed << ", ";
+                    body << ", ";
                 }
-                managed << field.managedType << ' ' << field.name;
+                body << field.managedType << ' ' << field.name;
                 firstParameter = false;
             }
             docs << '`' << field.managedType << ' ' << field.name << '`';
@@ -355,30 +384,30 @@ void EventCatalog::Emit(std::ostream& header, std::ostream& native, std::ostream
             docs << '`' << omitted << "` ";
         }
         docs << " |\n";
-        managed << ")\n    {\n        /// <summary>Event name for Bridge.On.</summary>\n"
+        body << ")\n    {\n        /// <summary>Event name for Bridge.On.</summary>\n"
                 << "        public const string Name = \"" << route << "\";\n";
         for (const auto& field : event.fields) {
             if (field.additional) {
-                managed << "        /// <summary>Projected native event member.</summary>\n"
+                body << "        /// <summary>Projected native event member.</summary>\n"
                         << "        public " << field.managedType << ' ' << field.name << " { get; init; }\n";
             }
         }
         for (const auto& [method, source] : event.instanceSources) {
-            managed << "        /// <summary>Forward events from this live " << source.owner
-                    << " instance for its lifetime. Repeated registration is idempotent.</summary>\n"
+            body << "        /// <summary>Forward events from this live source for its lifetime. Repeated registration is idempotent.</summary>\n"
                     << "        public static void " << method << "(nint owner) =>\n"
                     << "            global::F4Forge.Bridge.Bridge.InvokeVoid(\"" << event.managedName << "." << method << "\", owner);\n";
         }
-        managed << "    }\n\n";
+        body << "    }\n\n";
         header << "        };\n    }\n};\n";
     }
-    managed << "}\n\npublic static partial class Bridge\n{\n"
+    managed << "}\n\n/// <summary>Events requiring a caller-supplied, live native event source.</summary>\npublic static class SourceEvents\n{\n"
+            << explicitBodies.str() << "}\n\npublic static partial class Bridge\n{\n"
                "    private static void PublishCommonLibEvent(string name, object? sender, System.ReadOnlySpan<ulong> fields)\n"
                "    {\n        switch (name)\n        {\n";
     std::vector<const EventDeclaration*> inputs;
     native << "\nnamespace f4forge {\nvoid RegisterCommonLibEventSinks()\n{\n";
     for (const auto& [route, event] : events_) {
-        const auto payload = "Events." + event.managedName;
+        const auto payload = (event.explicitSourceOnly ? "SourceEvents." : "Events.") + event.managedName;
         managed << "            case " << payload << ".Name when fields.Length == " << event.fields.size() << ":\n"
                 << "                Publish(name, sender, new " << payload << '(';
         bool firstParameter = true;
@@ -427,10 +456,19 @@ void EventCatalog::Emit(std::ostream& header, std::ostream& native, std::ostream
             }
             native << "        source.RegisterSink(&CommonLibEventSink<" << event.nativeType << ">::Instance());\n"
                    << "    }, " << source.owner << "&>);\n";
-            docs << "- `Events." << event.managedName << "." << method << "(owner)` accepts `" << source.owner << "*`.\n";
+            docs << "- `" << (event.explicitSourceOnly ? "SourceEvents." : "Events.") << event.managedName << "." << method << "(owner)` accepts `" << source.owner << "*`.\n";
         }
     }
     native << "}\n";
+    docs << "\n### Payloads requiring a caller-supplied source\n\n";
+    for (const auto& [payload, reason] : sinkPayloads_) {
+        if (!payload.starts_with("RE::") || !events_.contains(payload.substr(4)) || events_.at(payload.substr(4)).explicitSourceOnly) {
+            docs << "- `" << payload << "` — " << reason << "\n";
+        }
+    }
+    for (const auto& [payload, reason] : omittedSources_) {
+        docs << "- `" << payload << "` — " << reason << "\n";
+    }
     EmitInputHandler(header, native, inputs);
     header << "}\n";
     native << "}\n";

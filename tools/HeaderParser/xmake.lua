@@ -6,7 +6,7 @@ option_end()
 target("F4Forge.HeaderParser")
     set_kind("binary")
     set_default(false)
-    add_files("main.cpp", "binding_types.cpp", "record_construction.cpp", "event_catalog.cpp")
+    add_files("main.cpp", "binding_types.cpp", "record_construction.cpp", "event_catalog.cpp", "data_catalog.cpp")
     on_load(function(target)
         local root = get_config("llvm_dir") or os.getenv("LLVM_ROOT")
         if not root then
@@ -37,7 +37,7 @@ target("F4Forge.Bindings")
         local headers = path.join(common, "include")
         local output = path.join(os.projectdir(), "build/generated/bindings")
         local library = target:dep("commonlibf4"):targetfile()
-        local args = {path.join(headers, "RE/Fallout.h"), path.join(headers, "RE"), output, library,
+        local args = {path.join(headers, "RE/Fallout.h"), headers, output, library,
             "-x", "c++", "-std=c++23", "--target=x86_64-pc-windows-msvc", "-fms-extensions",
             "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH", "-DNOMINMAX", "-D_MT", "-Wno-everything",
             is_mode("debug") and "-D_DEBUG" or "-DNDEBUG",
@@ -57,8 +57,8 @@ target("F4Forge.Bindings")
         table.insert(files, library)
         table.insert(files, path.join(llvm, "bin/libclang.dll"))
         table.sort(files)
-        local complete = os.isfile(path.join(output, "AutoRegistry.cpp")) and os.isfile(path.join(output, "Bindings.g.cs"))
-            and os.isfile(path.join(output, "AutoEventSinks.h")) and os.isfile(path.join(output, "API.md"))
+        local complete = os.isfile(path.join(output, "AutoRegistry.cpp")) and os.isfile(path.join(output, "AutoData.cpp")) and os.isfile(path.join(output, "Bindings.g.cs"))
+            and os.isfile(path.join(output, "AutoEventSinks.h")) and os.isfile(path.join(output, "API.md")) and os.isfile(path.join(output, "CommonLibHeaders.h"))
         depend.on_changed(function()
             local env = parser:toolchain("msvc"):runenvs()
             os.vrunv(parser:targetfile(), args, {envs = env, addenvs = {PATH = path.join(llvm, "bin")}})

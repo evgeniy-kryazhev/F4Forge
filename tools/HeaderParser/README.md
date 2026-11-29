@@ -5,11 +5,15 @@ Building F4Forge from source requires the Windows x64 LLVM SDK, including `inclu
 `xmake build F4Forge.Bindings` regenerates the catalog. Building the host or the managed SDK also runs this target. Outputs are in `build/generated/bindings`:
 
 - `AutoRegistry.cpp` registers typed C++ thunks in the host's method registry.
+- `CommonLibHeaders.h` includes the library umbrellas. Generation checks the actual Clang include graph against every header in the pinned CommonLibF4 include directory.
+- `AutoData.cpp` resolves static storage, instance members and base subobjects with C++ expressions. The compiler performs bit-field reads and writes.
 - `AutoEventSinks.h` projects CommonLibF4 event fields for the native sinks.
 - `Bindings.g.cs` exposes typed wrappers in `F4Forge.Bridge.Bindings` and event payloads in `F4Forge.Bridge.Events`. Import `F4Forge.Bridge` for the examples below.
 - `API.md` lists call names, return types, event names, payload fields and omitted members.
 
-The parser traverses the public callable declarations in the `RE/Fallout.h` umbrella, including nested classes, namespaces, free functions, operators, and constructors. It reads the COFF symbol index from the linked `commonlibf4.lib` to resolve implementations supplied by the library. Concrete class specializations use their actual C++ types. For explicit instantiations, the parser asks Clang to resolve the public overload sets with the template arguments substituted.
+The parser follows declarations originating in the pinned public headers, including namespace extensions, nested classes, free functions, operators and constructors. RE methods retain their original wrapper names. Other native namespaces have their own group under `Bindings`, for example `Bindings.F4SE.InputMap`. The parser reads the COFF symbol index from the linked `commonlibf4.lib` to resolve implementations supplied by the library. For explicit instantiations, Clang resolves overload sets with the template arguments substituted.
+
+`NativeEnums` preserves enum widths and values. `NativeLayouts` gives target sizes and alignments in bytes. `NativeData` provides borrowed field and variable addresses, scalar accessors, and base-subobject conversions. For example, `NativeData.RE__NiPoint3.Read_x(point)` reads the X coordinate and `NativeData.RE__NiPoint3.Address_UNIT_X()` returns the address of the constant unit vector. Only write through a mutable, live object. Use the engine's synchronization and respect the active union member. Static data and generated routes belong to the running host build.
 
 Arguments and results support Boolean values, signed and unsigned integers through 64 bits, enums, and single- and double-precision floating point. The ABI targets MSVC on Windows x64. Pointers, C++ references and addresses of live native records use `nint`. A record passed by value is copied in C++. A mutable reference requires writable storage of the exact native type. An rvalue reference can leave the source in its moved-from state. Character pointers require the encoding and lifetime expected by the individual operation. C variadic wrappers take tagged trailing arguments and apply the C default argument promotions.
 
@@ -27,6 +31,8 @@ For example, a plugin holding a live `RE::NiPoint3*` as `nint point` can call ei
 Instance calls require the address of the **declaring C++ subobject**. Multiple inheritance can give a base subobject a different address from the complete object. The bridge checks argument tags, counts and required non-null references. The caller is responsible for native object type, lifetime and game-thread requirements.
 
 ## Subscribing to game events
+
+When CommonLibF4 declares a sink but provides no discoverable source, `SourceEvents` exposes the payload and an `ObserveSource(nint)` method. Pass the exact live `BSTEventSource<T>*` before waiting for delivery. A forward-declared payload can still notify subscribers with its source address. Its fields require a definition. The catalog lists the source requirement separately from snapshot fields.
 
 The parser discovers public static methods and namespace functions named `GetEventSource()` returning a pointer to `RE::BSTEventSource<T>` or `RE::BSTGlobalEvent::EventSource<T>`. F4Forge attaches a typed sink when F4SE signals that game data is ready. Plugins can subscribe in `IPlugin.Start` and keep the returned `IDisposable` for the desired lifetime.
 

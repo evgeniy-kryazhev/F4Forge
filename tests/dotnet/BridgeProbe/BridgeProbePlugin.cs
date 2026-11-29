@@ -14,6 +14,7 @@ public sealed class BridgeProbePlugin : IPlugin
     {
         var point = Bridge.Invoke<nint>("Test_GetPoint");
         CheckExpandedBindings(point);
+        CheckNativeData();
         var squaredLength = Bridge.Invoke<float>("NiPoint3.SqrLength", point);
         var dotProduct = Bindings.NiPoint3.Dot(point, point);
         if (squaredLength != 25f || dotProduct != 25f)
@@ -95,7 +96,8 @@ public sealed class BridgeProbePlugin : IPlugin
         }
 
         using var rectangle = Bridge.InvokeValue("RE::NiRect<float>::NiRect(float, float, float, float)", 1f, 2f, 3f, 4f);
-        if (System.Runtime.InteropServices.Marshal.PtrToStructure<float>(rectangle.Address) != 1f)
+        if (System.Runtime.InteropServices.Marshal.PtrToStructure<float>(rectangle.Address) != 1f ||
+            NativeData.RE__NiRect_3Cfloat_3E.Read_left(rectangle.Address) != 1f)
         {
             throw new InvalidOperationException("Incorrect concrete template constructor.");
         }
@@ -131,6 +133,63 @@ public sealed class BridgeProbePlugin : IPlugin
         catch (ArgumentException)
         {
             // The source binding exists and checked its borrowed owner before touching the game.
+        }
+    }
+
+    private static void CheckNativeData()
+    {
+        using var point = Bindings.NiPoint3.CreateOverload168a402f2dd8565d(1f, 2f, 3f);
+        NativeData.RE__NiPoint3.Write_y(point.Address, 7f);
+        var unit = NativeData.RE__NiPoint3.Address_UNIT_X();
+        if (NativeData.RE__NiPoint3.Read_y(point.Address) != 7f || Bindings.NiPoint3.SqrLength(point.Address) != 59f ||
+            NativeData.RE__NiPoint3.Read_x(unit) != 1f || NativeLayouts.RE__NiPoint3 != (12, 4))
+        {
+            throw new InvalidOperationException("Native field access, static storage or target layout is incorrect.");
+        }
+        var padUp = Bindings.F4SE.InputMap.XInputToScePadOffset(1);
+        if ((int)NativeEnums.Scaleform__StatBasicValues.kStat_EntryCount != 512 ||
+            padUp == 1 || Bindings.F4SE.InputMap.ScePadOffsetToXInput(padUp) != 1)
+        {
+            throw new InvalidOperationException("CommonLibF4 namespace or enum binding is incorrect.");
+        }
+        CheckBitFields();
+        CheckExplicitSourceEvent();
+    }
+
+    private static void CheckExplicitSourceEvent()
+    {
+        var delivered = false;
+        using var subscription = Bridge.On<SourceEvents.ActorItemEquippedEvent>(
+            SourceEvents.ActorItemEquippedEvent.Name,
+            (sender, payload) => delivered = sender is nint address && address != 0 && payload.Item == 0 && payload.Equipper == 0);
+        Bridge.InvokeVoid("Test_EmitEquippedItem");
+        if (!delivered)
+        {
+            throw new InvalidOperationException("The generated native sink did not deliver its payload and source address.");
+        }
+        try
+        {
+            SourceEvents.ActorItemEquippedEvent.ObserveSource(0);
+            throw new InvalidOperationException("The generated observer accepted a null source.");
+        }
+        catch (ArgumentException)
+        {
+            // A null reference must be rejected before entering the engine.
+        }
+    }
+
+    private static unsafe void CheckBitFields()
+    {
+        // This record contains only unsigned integers and bit-fields.
+        uint* storage = stackalloc uint[NativeLayouts.RE__AIDATA_5FGAME.Size / sizeof(uint)];
+        storage[0] = 0;
+        var address = (nint)storage;
+        NativeData.RE__AIDATA_5FGAME.Write_confidence(address, 5);
+        NativeData.RE__AIDATA_5FGAME.Write_aggression(address, 3);
+        if (NativeData.RE__AIDATA_5FGAME.Read_confidence(address) != 5 ||
+            NativeData.RE__AIDATA_5FGAME.Read_aggression(address) != 3)
+        {
+            throw new InvalidOperationException("A bit-field write changed an adjacent member.");
         }
     }
 

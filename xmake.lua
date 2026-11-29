@@ -21,6 +21,7 @@ target("F4Forge.CommonLibBindings")
     add_includedirs("native/src/bridge")
     add_cxxflags("/bigobj")
     add_files("build/generated/bindings/AutoRegistry.cpp", {always_added = true})
+    add_files("build/generated/bindings/AutoData.cpp", {always_added = true})
 
 local function configure_host()
     set_kind("shared")

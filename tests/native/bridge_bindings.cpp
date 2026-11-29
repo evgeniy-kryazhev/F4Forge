@@ -78,6 +78,13 @@ F4SEValue EmitObjectLoaded(std::span<const F4SEValue> arguments) noexcept
     return {ValueType::Bool, {.boolean = control == RE::BSEventNotifyControl::kContinue}};
 }
 
+void EmitEquippedItem()
+{
+    RE::BSTEventSource<RE::ActorItemEquipped::Event> source;
+    const RE::ActorItemEquipped::Event event{};
+    CommonLibEventSink<RE::ActorItemEquipped::Event>::Instance().ProcessEvent(event, &source);
+}
+
 F4SEValue EmitLightStates(std::span<const F4SEValue> arguments) noexcept
 {
     if (!arguments.empty()) {
@@ -157,6 +164,7 @@ void RegisterHostMethods(MethodRegistry& registry)
     registry.Register("Test_EmitMessage", EmitTestMessage);
     registry.Register("Test_GetPoint", GetTestPoint);
     registry.Register("Test_EmitObjectLoaded", EmitObjectLoaded);
+    registry.Register("Test_EmitEquippedItem", bindings::Call<&EmitEquippedItem>);
     registry.Register("Test_EmitLightStates", EmitLightStates);
     registry.Register("Test_EmitInput", EmitInput);
 }

@@ -20,7 +20,7 @@ public sealed class CommonLibCoverageTests
     }
 
     [Fact]
-    public void PluginFacingMethodsReachEveryGeneratedBindingAndObserver()
+    public void PluginFacingMethodsReachEveryGeneratedReBindingAndObserver()
     {
         var assembly = typeof(Bindings).Assembly;
         var features = assembly.GetExportedTypes().Where(type => type.Namespace != typeof(Bindings).Namespace);

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cctype>
+#include <cstdint>
+#include <sstream>
 #include <string>
 #include <string_view>
 
@@ -21,4 +23,15 @@ inline std::string ManagedIdentifier(std::string_view native, bool capitalizeFir
         capitalize = false;
     }
     return name;
+}
+
+inline std::string SignatureSuffix(std::string_view route)
+{
+    std::uint64_t hash = 14695981039346656037ull;
+    for (const unsigned char value : route) {
+        hash = (hash ^ value) * 1099511628211ull;
+    }
+    std::ostringstream suffix;
+    suffix << std::hex << hash;
+    return suffix.str();
 }
