@@ -9,8 +9,22 @@
 #endif
 #include <stdexcept>
 #include <vector>
+#include <chrono>
 
 namespace {
+
+void PollPluginReloads()
+{
+    using Clock = std::chrono::steady_clock;
+    static Clock::time_point nextPoll{};
+    const auto now = Clock::now();
+    if (now < nextPoll) {
+        return;
+    }
+    nextPoll = now + std::chrono::milliseconds(250);
+    const f4forge::F4SEValue tick{f4forge::ValueType::Int32, {.integer = 1}};
+    f4forge::PublishEvent("F4Forge.PollPluginReloads", nullptr, tick);
+}
 
 void OnF4SEMessage(F4SE::MessagingInterface::Message* message)
 {
@@ -63,6 +77,12 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* loadInterface)
             throw std::runtime_error("Cannot listen for F4SE game data readiness.");
         }
         f4forge::LoadManagedPlugins(PluginDirectory());
+        const auto* tasks = F4SE::GetTaskInterface();
+        if (tasks && tasks->Version() >= F4SE::TaskInterface::kVersion) {
+            tasks->AddTaskPermanent(PollPluginReloads);
+        } else {
+            REX::WARN("F4Forge plugin reload requires the F4SE permanent task interface.");
+        }
         return true;
     } catch (const std::exception& exception) {
         REX::ERROR("F4Forge: {}", exception.what());

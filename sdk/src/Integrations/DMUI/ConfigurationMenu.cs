@@ -13,33 +13,57 @@ internal sealed unsafe class ConfigurationMenu(Action<string> warn) : IConfigura
 {
     private ulong _client;
     private static long _nextCookie;
+    private readonly Dictionary<(string Path, string Name), PluginPage> _pages = [];
+    private IDisposable? _readySubscription;
+    private bool _ready;
 
     public void Attach(IReadOnlyList<PluginConfiguration> plugins)
     {
-        var pages = new List<PluginPage>();
-        var occurrences = new Dictionary<string, int>(StringComparer.Ordinal);
+        var active = new HashSet<PluginPage>();
         foreach (var plugin in plugins)
         {
-            int occurrence = occurrences.GetValueOrDefault(plugin.PluginName);
-            occurrences[plugin.PluginName] = occurrence + 1;
-            pages.Add(new PluginPage(plugin, occurrence));
-        }
-
-        Host.On<int>("F4SE.PostPostLoad", (_, _) =>
-        {
-            foreach (var page in pages)
+            var key = (plugin.Context.Owner!.PluginPath, plugin.PluginName);
+            if (!_pages.TryGetValue(key, out var page))
             {
-                if (page.Registered || page.Plugin.Context.Sections.Count == 0)
-                {
-                    continue;
-                }
-                if (_client == 0 && (!Api.Host.IsAvailable() || !RegisterClient()))
-                {
-                    return;
-                }
-                page.Register(_client, warn);
+                var occurrence = _pages.Keys.Count(existing => existing.Name == plugin.PluginName);
+                page = new PluginPage(plugin.PluginName, occurrence);
+                _pages.Add(key, page);
             }
+            page.Bind(plugin);
+            active.Add(page);
+        }
+        foreach (var page in _pages.Values)
+        {
+            if (!active.Contains(page))
+            {
+                page.Bind(null);
+            }
+        }
+        _readySubscription ??= Host.On<int>("F4SE.PostPostLoad", (_, _) =>
+        {
+            _ready = true;
+            RegisterPages();
         });
+        if (_ready)
+        {
+            RegisterPages();
+        }
+    }
+
+    private void RegisterPages()
+    {
+        foreach (var page in _pages.Values)
+        {
+            if (page.Registered || !page.HasSettings)
+            {
+                continue;
+            }
+            if (_client == 0 && (!Api.Host.IsAvailable() || !RegisterClient()))
+            {
+                return;
+            }
+            page.Register(_client, warn);
+        }
     }
 
     private bool RegisterClient()
@@ -65,17 +89,25 @@ internal sealed unsafe class ConfigurationMenu(Action<string> warn) : IConfigura
         }
     }
 
-    private sealed class PluginPage(PluginConfiguration plugin, int occurrence)
+    private sealed class PluginPage(string name, int occurrence)
     {
-        private readonly Dictionary<ConfigurationSection, SettingsGroup> _groups = [];
-        public PluginConfiguration Plugin => plugin;
+        private PageContent? _content;
+        public bool HasSettings => _content?.Plugin.Context.Sections.Count > 0;
         public bool Registered { get; private set; }
+
+        public void Bind(PluginConfiguration? plugin)
+        {
+            if (!ReferenceEquals(_content?.Plugin, plugin))
+            {
+                Volatile.Write(ref _content, plugin is null ? null : new PageContent(plugin));
+            }
+        }
 
         public void Register(ulong client, Action<string> warn)
         {
             // DMUI persists page IDs. Derive an ASCII ID from the assembly name, independently of other plugins.
-            var name = Encoding.UTF8.GetBytes(plugin.PluginName + "\0");
-            var digest = SHA256.HashData(name);
+            var nameBytes = Encoding.UTF8.GetBytes(name + "\0");
+            var digest = SHA256.HashData(nameBytes);
             var id = Encoding.ASCII.GetBytes($"settings-{Convert.ToHexStringLower(digest.AsSpan(0, 16))}-{occurrence}\0");
             var cookie = (nint)Interlocked.Increment(ref _nextCookie);
             using var descriptor = Api.PageDescriptor.Create();
@@ -83,12 +115,13 @@ internal sealed unsafe class ConfigurationMenu(Action<string> warn) : IConfigura
             {
                 if ((nint)call.Arguments.Span[0] == cookie)
                 {
-                    call.Reply = Draw(client);
+                    var content = Volatile.Read(ref _content);
+                    call.Reply = content?.Draw(client) ?? (uint)Flags.RESULT_OK;
                 }
             });
             try
             {
-                fixed (byte* pageId = id, displayName = name)
+                fixed (byte* pageId = id, displayName = nameBytes)
                 {
                     Api.PageDescriptor.SetId(descriptor.Address, (nint)pageId);
                     Api.PageDescriptor.SetDisplayName(descriptor.Address, (nint)displayName);
@@ -100,7 +133,7 @@ internal sealed unsafe class ConfigurationMenu(Action<string> warn) : IConfigura
                     Registered = status == (uint)Flags.RESULT_OK;
                     if (!Registered)
                     {
-                        warn($"DMUI settings page registration for {plugin.PluginName} returned {status}.");
+                        warn($"DMUI settings page registration for {name} returned {status}.");
                     }
                 }
             }
@@ -113,7 +146,31 @@ internal sealed unsafe class ConfigurationMenu(Action<string> warn) : IConfigura
             }
         }
 
-        private uint Draw(ulong client)
+    }
+
+    private sealed class PageContent(PluginConfiguration plugin)
+    {
+        private readonly Dictionary<ConfigurationSection, SettingsGroup> _groups = [];
+        public PluginConfiguration Plugin => plugin;
+
+        public uint Draw(ulong client)
+        {
+            var owner = plugin.Context.Owner!;
+            if (!owner.TryEnterCallback())
+            {
+                return (uint)Flags.RESULT_OK;
+            }
+            try
+            {
+                return DrawGroups(client);
+            }
+            finally
+            {
+                owner.ExitCallback();
+            }
+        }
+
+        private uint DrawGroups(ulong client)
         {
             var sections = plugin.Context.Sections;
             foreach (var section in sections)

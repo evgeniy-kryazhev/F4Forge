@@ -10,6 +10,7 @@ public sealed class ConfigurationContext
     private readonly Dictionary<IConfiguration, ConfigurationSection> _byInstance = new(ReferenceEqualityComparer.Instance);
     private IReadOnlyList<ConfigurationSection> _sections = Array.Empty<ConfigurationSection>();
     private readonly ConfigurationStore? _store;
+    internal F4Forge.Hosting.PluginLoadContext? Owner { get; init; }
 
     /// <summary>Creates an in-memory context.</summary>
     public ConfigurationContext() { }

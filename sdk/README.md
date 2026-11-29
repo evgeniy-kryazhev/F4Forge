@@ -35,7 +35,7 @@ Use `AddConfiguration(() => new LootSettings { Radius = 20 })` for custom constr
 
 When Dear Modding UI is installed, each plugin with registered configurations gets its own settings page under **F4Forge**, named after its assembly. A single configuration shows its fields directly. Multiple configurations appear as sections on the plugin page. Edits use `SetValue`, so they update the running plugin, persist the new value and raise `Changed` just like an edit made by the plugin itself. Configurations also work without a UI.
 
-To provide your own configuration UI, implement `IConfigurationView` alongside `IPlugin`. After discovery, `Attach` receives the contexts of successfully started plugins. A view uses `Sections` to discover settings, `GetValue` to read them, and `SetValue` to edit them. The loader uses the built-in Dear Modding UI view when no plugin supplies a view.
+To provide your own configuration UI, implement `IConfigurationView` alongside `IPlugin`. After discovery and each replacement, `Attach` receives the current contexts of successfully started plugins. Replace cached sections and release subscriptions to superseded contexts. A view uses `Sections` to discover settings, `GetValue` to read them, and `SetValue` to edit them. The loader uses the built-in Dear Modding UI view when no plugin supplies a view.
 
 Add the `F4Forge.Net` NuGet package to your .NET 10 Windows x64 plugin project. Use the package version matching the installed F4Forge host. A plugin targeting host 0.4.0 uses this reference.
 
@@ -69,6 +69,20 @@ public sealed class DeathLogPlugin : IPlugin
 `context.Log.Debug`, `Info`, `Warn`, and `Error` append UTF-8 messages to `Data/F4SE/Plugins/F4Forge/Net.log`. Each plugin entry includes a UTC timestamp, severity and assembly name. Use `context.Log.Error("Loading settings failed.", exception)` to include exception details.
 
 `Player.GetSingleton()` reads the current player and returns null when unavailable. `Actor.Handle` exposes the borrowed native address for calls through `Bridge.Invoke`. Use actor references only while their game objects are alive.
+
+### Reloading one plugin
+
+After copying the rebuilt DLL and its managed dependencies into their installation folder, a managed plugin can request a restart through its host-provided context. Pass the DLL path relative to `Data/F4Forge`.
+
+```csharp
+bool queued = context.RequestReload("HelloWorld/HelloWorld.dll");
+```
+
+The call returns true when the host queues the requested plugin. Repeated requests before processing coalesce. The F4SE game-thread task prepares the replacement, drains active SDK event handlers and calls `Stop()` on the old instance. The host unloads its context and calls `Start(context)` on a fresh instance. Check `Data/F4SE/Plugins/F4Forge/Net.log` for the result.
+
+Every `IPlugin` supports this command. Override the optional `Stop()` to cancel and join background work, dispose timers and detach from external publishers. The SDK removes bridge subscriptions owned by the unloading plugin. In-memory fields start fresh and registered settings restore from the existing JSON files.
+
+An unreadable DLL or invalid entry point leaves the current instance running. If `Stop()` throws, the host suspends SDK callbacks to that instance and retries its cleanup on the next request. If the replacement fails in `Start()`, the slot stays offline. Correct the DLL and repeat the command.
 
 ### Actors and the player
 

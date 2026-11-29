@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Runtime.Loader;
+using F4Forge.Hosting;
 
 namespace F4Forge.Bridge;
 
@@ -30,7 +31,7 @@ public static partial class Bridge
         {
             try
             {
-                subscription.Handler(sender, args);
+                subscription.Invoke(sender, args);
             }
             catch (Exception exception)
             {
@@ -73,6 +74,23 @@ public static partial class Bridge
         private static readonly Lock Gate = new();
         private static readonly Dictionary<string, ImmutableArray<EventSubscription<T>>> Subscribers = new(StringComparer.Ordinal);
         private AssemblyLoadContext? _owner;
+        private readonly PluginLoadContext? _plugin = AssemblyLoadContext.GetLoadContext(handler.Method.Module.Assembly) as PluginLoadContext;
+
+        public void Invoke(object? sender, T args)
+        {
+            if (_plugin is not null && !_plugin.TryEnterCallback())
+            {
+                return;
+            }
+            try
+            {
+                Handler(sender, args);
+            }
+            finally
+            {
+                _plugin?.ExitCallback();
+            }
+        }
 
         public EventHandler<T> Handler { get; } = handler;
         private NamedEvent<T>? Event { get; } = namedEvent;

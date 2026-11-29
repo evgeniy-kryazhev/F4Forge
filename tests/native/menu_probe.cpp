@@ -3,6 +3,8 @@
 #define DMUI_HOST_EXPORTS
 #include <DearModdingUI/CUIAPI.h>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -10,6 +12,7 @@
 namespace {
 bool present{};
 bool secondFrame{};
+bool afterReload{};
 int controls{};
 struct RegisteredPage {
     std::string id;
@@ -59,12 +62,18 @@ DMUI_Result TextEdit(DMUI_ClientHandle client, const char* name, char* buffer, u
     DMUI_UIInputTextFlags, uint32_t* edited) noexcept
 {
     constexpr char updated[] = "Edited greeting";
+    const char* expected = secondFrame ? updated : "Hello world";
+    if (afterReload) {
+        expected = "Greeting after reload";
+    }
     if (client != 12 || !std::string_view(name).starts_with("Greeting##") || capacity < sizeof(updated) ||
-        std::string_view(buffer) != (secondFrame ? updated : "Hello world")) {
+        std::string_view(buffer) != expected) {
         return DMUI_RESULT_INVALID_ARGUMENT;
     }
     *edited = !secondFrame;
-    std::memcpy(buffer, updated, sizeof(updated));
+    if (*edited) {
+        std::memcpy(buffer, updated, sizeof(updated));
+    }
     ++controls;
     return DMUI_RESULT_OK;
 }
@@ -98,7 +107,8 @@ DMUI_EXPORT const DMUI_HostAPI* DMUI_CALL DMUI_GetAPI(uint32_t version) noexcept
     return present && version == DMUI_ABI_VERSION ? &api : nullptr;
 }
 
-void CheckMenuProbe(F4SE::MessagingInterface::EventCallback* onMessage, f4forge::InvokeFunction invoke)
+void CheckMenuProbe(F4SE::MessagingInterface::EventCallback* onMessage, f4forge::InvokeFunction invoke,
+    F4SE::ITaskDelegate& reloadTask, const std::filesystem::path& settingsPath)
 {
     F4SE::MessagingInterface::Message loaded{"F4SE", F4SE::MessagingInterface::kPostPostLoad, 0, nullptr};
     onMessage(&loaded);
@@ -128,5 +138,18 @@ void CheckMenuProbe(F4SE::MessagingInterface::EventCallback* onMessage, f4forge:
     // An unrelated page shares the native callback signature but must not be handled by this view.
     if (helloWorld.draw(nullptr) != DMUI_RESULT_CALLBACK_FAILED || controls != 4 || fixtureControls != 2) {
         throw std::runtime_error("Callback failure result or page identity was lost in transit");
+    }
+
+    // Only a newly started HelloWorld will restore this value. Draw via the original native page.
+    {
+        std::ofstream settings(settingsPath);
+        settings.exceptions(std::ios::badbit | std::ios::failbit);
+        settings << R"({"Greeting":"Greeting after reload","LogKeyPresses":false})";
+    }
+    // Changing the fixture's checkbox queued HelloWorld's restart through its PluginContext.
+    reloadTask.Run();
+    afterReload = true;
+    if (helloWorld.draw(helloWorld.cookie) != DMUI_RESULT_OK || controls != 6 || registrationAttempts != 2) {
+        throw std::runtime_error("The original DMUI page did not switch to the replacement HelloWorld.");
     }
 }

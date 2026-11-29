@@ -36,8 +36,8 @@ internal static unsafe class Bootstrap
             try
             {
                 coreLog.Info("Starting F4Forge core.");
-                Bridge.ConnectNativeEvents(message => coreLog.Error(message));
                 var managedPluginDirectory = Path.GetFullPath(Path.Combine(directory, "..", "..", "F4Forge"));
+                Bridge.ConnectNativeEvents(message => coreLog.Error(message), static () => _loader?.ProcessReloadCommands());
                 loader.LoadDirectory(managedPluginDirectory);
                 coreLog.Info($"Core startup complete. Loaded plugins: {loader.LoadedPluginCount}.");
                 return 0;
@@ -46,6 +46,7 @@ internal static unsafe class Bootstrap
             {
                 coreLog.Error("Core startup failed.", exception);
                 _loader = null;
+                loader.Dispose();
                 return 1;
             }
         }

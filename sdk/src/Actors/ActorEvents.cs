@@ -1,4 +1,5 @@
 using System.Runtime.Loader;
+using F4Forge.Hosting;
 
 namespace F4Forge.Actors;
 
@@ -60,6 +61,11 @@ public static partial class ActorEvents
         List<Exception>? failures = null;
         foreach (var handler in Delegate.EnumerateInvocationList(handlers))
         {
+            var plugin = AssemblyLoadContext.GetLoadContext(handler.Method.Module.Assembly) as PluginLoadContext;
+            if (plugin is not null && !plugin.TryEnterCallback())
+            {
+                continue;
+            }
             try
             {
                 handler(actor);
@@ -68,6 +74,10 @@ public static partial class ActorEvents
             {
                 failures ??= [];
                 failures.Add(exception);
+            }
+            finally
+            {
+                plugin?.ExitCallback();
             }
         }
         if (failures is not null)

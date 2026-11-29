@@ -9,6 +9,41 @@ internal sealed class PluginLoadContext(string assemblyPath) : AssemblyLoadConte
 {
     private readonly AssemblyDependencyResolver _resolver = new(assemblyPath);
     private readonly string _directory = Path.GetDirectoryName(assemblyPath)!;
+    internal string PluginPath { get; } = assemblyPath;
+    private readonly Lock _callbackGate = new();
+    private int _activeCallbacks;
+    private bool _stopping;
+
+    // A publisher may already hold a snapshot of the old handlers when Unload removes them.
+    internal bool TryEnterCallback()
+    {
+        lock (_callbackGate)
+        {
+            if (_stopping)
+            {
+                return false;
+            }
+            _activeCallbacks++;
+            return true;
+        }
+    }
+
+    internal void ExitCallback()
+    {
+        lock (_callbackGate)
+        {
+            _activeCallbacks--;
+        }
+    }
+
+    internal bool TryBeginStop()
+    {
+        lock (_callbackGate)
+        {
+            _stopping = true;
+            return _activeCallbacks == 0;
+        }
+    }
 
     protected override Assembly? Load(AssemblyName assemblyName)
     {

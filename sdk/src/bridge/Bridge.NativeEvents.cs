@@ -6,6 +6,7 @@ namespace F4Forge.Bridge;
 public static partial class Bridge
 {
     private static Action<string>? _reportNativeEventError;
+    private static Action? _pollPluginReloads;
 
     [StructLayout(LayoutKind.Sequential)]
     private unsafe struct EventSnapshot
@@ -38,9 +39,10 @@ public static partial class Bridge
         public ulong Reply { get; set; }
     }
 
-    internal static unsafe void ConnectNativeEvents(Action<string> reportError)
+    internal static unsafe void ConnectNativeEvents(Action<string> reportError, Action pollPluginReloads)
     {
         _reportNativeEventError = reportError;
+        _pollPluginReloads = pollPluginReloads;
         SubscribeEvent(&OnNativeEvent);
     }
 
@@ -81,7 +83,15 @@ public static partial class Bridge
                     PublishCommonLibEvent(name, sender, fields);
                     break;
                 case ValueType.Int32:
-                    Publish(name, sender, args->Integer);
+                    // Only the native F4SE task may drive the loader on the game thread.
+                    if (name == "F4Forge.PollPluginReloads")
+                    {
+                        _pollPluginReloads?.Invoke();
+                    }
+                    else
+                    {
+                        Publish(name, sender, args->Integer);
+                    }
                     break;
                 case ValueType.String:
                     var text = Marshal.PtrToStringUTF8(args->Pointer)

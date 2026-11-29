@@ -14,7 +14,8 @@
 #include <string>
 #include <string_view>
 
-void CheckMenuProbe(F4SE::MessagingInterface::EventCallback* onMessage, f4forge::InvokeFunction invoke);
+void CheckMenuProbe(F4SE::MessagingInterface::EventCallback* onMessage, f4forge::InvokeFunction invoke,
+    F4SE::ITaskDelegate& reloadTask, const std::filesystem::path& settingsPath);
 
 namespace {
 
@@ -109,6 +110,12 @@ int main(int argc, char* argv[])
             throw std::runtime_error("Missing F4SEPlugin_Load export.");
         }
         static F4SE::MessagingInterface::EventCallback* onMessage = nullptr;
+        static F4SE::ITaskDelegate* reloadTask = nullptr;
+        static F4SE::Impl::F4SETaskInterface tasks{};
+        tasks.interfaceVersion = F4SE::TaskInterface::kVersion;
+        tasks.AddTaskPermanent = [](void* task) {
+            reloadTask = static_cast<F4SE::ITaskDelegate*>(task);
+        };
         static F4SE::Impl::F4SEMessagingInterface messaging{};
         messaging.interfaceVersion = F4SE::MessagingInterface::kVersion;
         messaging.RegisterListener = [](std::uint32_t, const char* sender, void* callback) {
@@ -120,6 +127,9 @@ int main(int argc, char* argv[])
         };
         F4SE::Impl::F4SEInterface host{};
         host.QueryInterface = [](std::uint32_t id) -> void* {
+            if (id == F4SE::LoadInterface::kTask) {
+                return &tasks;
+            }
             return id == F4SE::LoadInterface::kMessaging ? &messaging : nullptr;
         };
         host.GetPluginHandle = []() -> std::uint32_t { return 1; };
@@ -136,13 +146,17 @@ int main(int argc, char* argv[])
             if (!invoke) {
                 throw std::runtime_error("Packaged host has no InvokeFFI entry point");
             }
-            CheckMenuProbe(onMessage, invoke);
+            if (!reloadTask) {
+                throw std::runtime_error("The host did not schedule its plugin reload task.");
+            }
+            CheckMenuProbe(onMessage, invoke, *reloadTask, settingsPath);
             std::ifstream saved(settingsPath);
             const std::string values{std::istreambuf_iterator<char>(saved), {}};
             std::ifstream log(logPath, std::ios::binary);
             log.seekg(static_cast<std::streamoff>(previousLogSize));
             const std::string entries{std::istreambuf_iterator<char>(log), {}};
-            if (!values.contains("Edited greeting") || !values.contains("false") ||
+            if (!values.contains("Greeting after reload") || !values.contains("false") ||
+                !entries.contains("Reloaded ") ||
                 !entries.contains("[HelloWorld] Greeting = Edited greeting") || !entries.contains("[HelloWorld] LogKeyPresses = False")) {
                 throw std::runtime_error("Menu edits did not persist and notify HelloWorld");
             }
