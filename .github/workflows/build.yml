@@ -77,7 +77,7 @@ jobs:
         if: github.event_name == 'push'
         id: login
         with:
-          user: ${{ vars.NUGET_USER }}
+          user: ${{ github.repository_owner }}
       - name: Publish F4Forge.Net
         if: github.event_name == 'push'
         env:
