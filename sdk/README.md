@@ -37,13 +37,13 @@ When Dear Modding UI is installed, each plugin with registered configurations ge
 
 To provide your own configuration UI, implement `IConfigurationView` alongside `IPlugin`. After discovery and each replacement, `Attach` receives the current contexts of successfully started plugins. Replace cached sections and release subscriptions to superseded contexts. A view uses `Sections` to discover settings, `GetValue` to read them, and `SetValue` to edit them. The loader uses the built-in Dear Modding UI view when no plugin supplies a view.
 
-Add the `F4Forge.Net` NuGet package to your .NET 10 Windows x64 plugin project. Use the package version matching the installed F4Forge host. A plugin targeting host 0.4.1 uses this reference.
+Add the `F4Forge` NuGet package to your .NET 10 Windows x64 plugin project. Use the package version matching the installed F4Forge host. A plugin targeting host 0.4.1 uses this reference.
 
 ```xml
-<PackageReference Include="F4Forge.Net" Version="0.4.1" ExcludeAssets="runtime" />
+<PackageReference Include="F4Forge" Version="0.4.1" ExcludeAssets="runtime" />
 ```
 
-When developing against a source checkout, you can reference `sdk/src/F4Forge.Net.csproj` directly. Deploy the plugin DLL in `Data/F4Forge/` or a subfolder such as `Data/F4Forge/<plugin>/`. The host searches recursively and supplies the SDK assembly.
+When developing against a source checkout, you can reference `sdk/src/F4Forge.csproj` directly. Deploy the plugin DLL in `Data/F4Forge/` or a subfolder such as `Data/F4Forge/<plugin>/`. The host searches recursively and supplies the SDK assembly.
 
 ```csharp
 using F4Forge.Actors;

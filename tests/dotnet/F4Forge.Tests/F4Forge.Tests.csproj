@@ -4,7 +4,7 @@
         <IsPackable>false</IsPackable>
     </PropertyGroup>
     <ItemGroup>
-        <ProjectReference Include="../../../sdk/src/F4Forge.Net.csproj" />
+        <ProjectReference Include="../../../sdk/src/F4Forge.csproj" />
         <ProjectReference Include="../Fixture/Fixture.csproj" />
         <ProjectReference Include="../../../examples/HelloWorld/HelloWorld.csproj" />
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />

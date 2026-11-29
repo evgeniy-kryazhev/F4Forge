@@ -1,9 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
-        <AssemblyName>F4Forge.Net</AssemblyName>
+        <AssemblyName>F4Forge</AssemblyName>
         <RootNamespace>F4Forge</RootNamespace>
         <Version>0.4.1</Version>
-        <PackageId>F4Forge.Net</PackageId>
+        <PackageId>F4Forge</PackageId>
         <Authors>F4Forge contributors</Authors>
         <Description>Managed SDK for writing C# Fallout 4 plugins for the F4Forge F4SE host.</Description>
         <RepositoryUrl>https://github.com/evgeniy-kryazhev/F4Forge</RepositoryUrl>
@@ -15,7 +15,7 @@
     <ItemGroup>
         <None Include="../README.md" Pack="true" PackagePath="/" />
         <Compile Include="../../build/generated/bindings/Bindings.g.cs" Link="bridge/Generated/Bindings.g.cs" />
-        <InternalsVisibleTo Include="F4Forge.Net.Tests" />
+        <InternalsVisibleTo Include="F4Forge.Tests" />
     </ItemGroup>
     <Target Name="GenerateCommonLibBindings" BeforeTargets="CoreCompile" Condition="'$(F4ForgeBindingsReady)' != 'true'">
         <Exec WorkingDirectory="$(MSBuildProjectDirectory)/../.." Command="xmake build F4Forge.Bindings" />

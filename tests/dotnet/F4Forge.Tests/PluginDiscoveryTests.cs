@@ -17,7 +17,7 @@ public sealed class PluginDiscoveryTests : IDisposable
     {
         var directory = DeployFixture(relativeDirectory);
         File.Move(Path.Combine(directory, "Fixture.dll"), Path.Combine(directory, "Renamed.DLL"));
-        File.Copy(typeof(IPlugin).Assembly.Location, Path.Combine(directory, "F4Forge.Net.dll"));
+        File.Copy(typeof(IPlugin).Assembly.Location, Path.Combine(directory, "F4Forge.dll"));
         File.WriteAllBytes(Path.Combine(directory, "Unmanaged.dll"), [0x4d, 0x5a]);
 
         new PluginLoader(_errors.Add).LoadDirectory(_root);

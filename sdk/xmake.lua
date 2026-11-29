@@ -8,7 +8,7 @@ option_end()
 
 rule("f4forge.sdk.dotnet")
     on_load(function(target)
-        target:add("deps", "F4Forge.Net")
+        target:add("deps", "F4Forge.SDK")
         target:add("files", path.join(os.projectdir(), resource_file), {always_added = true})
         import("core.base.semver")
         local hostdir = get_config("dotnet_host_dir")
@@ -30,15 +30,15 @@ rule("f4forge.sdk.dotnet")
     end)
 rule_end()
 
-target("F4Forge.Net")
+target("F4Forge.SDK")
     set_kind("phony")
     add_deps("F4Forge.Bindings")
     set_policy("build.fence", true)
     on_build(function()
-        os.vrunv("dotnet", {"build", "sdk/src/F4Forge.Net.csproj", "-c", "Release", "-p:F4ForgeBindingsReady=true"})
+        os.vrunv("dotnet", {"build", "sdk/src/F4Forge.csproj", "-c", "Release", "-p:F4ForgeBindingsReady=true"})
 
-        local assembly = sdk_output .. "/F4Forge.Net.dll"
-        local config = sdk_output .. "/F4Forge.Net.runtimeconfig.json"
+        local assembly = sdk_output .. "/F4Forge.dll"
+        local config = sdk_output .. "/F4Forge.runtimeconfig.json"
         -- RC does not track binary inputs. Make the script change with either payload.
         local script = string.format("// %s %s\nF4FORGE_SDK RCDATA \"%s\"\nF4FORGE_CONFIG RCDATA \"%s\"\n",
             hash.sha256(assembly), hash.sha256(config), assembly, config)
@@ -48,9 +48,9 @@ target("F4Forge.Net")
         end
     end)
 
-target("F4Forge.Net.Fixture")
+target("F4Forge.Fixture")
     set_kind("phony")
-    add_deps("F4Forge.Net")
+    add_deps("F4Forge.SDK")
     on_build(function()
         os.vrunv("dotnet", {"build", "tests/dotnet/Fixture/Fixture.csproj", "-c", "Release", "-p:F4ForgeBindingsReady=true"})
         os.vrunv("dotnet", {"build", "examples/HelloWorld/HelloWorld.csproj", "-c", "Release", "-p:F4ForgeBindingsReady=true"})

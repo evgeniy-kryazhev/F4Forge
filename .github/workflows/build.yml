@@ -52,7 +52,7 @@ jobs:
         if: github.event_name == 'push'
         shell: pwsh
         run: |
-          $version = dotnet msbuild sdk/src/F4Forge.Net.csproj -nologo -getProperty:PackageVersion -p:Configuration=Release
+          $version = dotnet msbuild sdk/src/F4Forge.csproj -nologo -getProperty:PackageVersion -p:Configuration=Release
           if ($LASTEXITCODE -ne 0 -or $env:GITHUB_REF_NAME -cne "v$version") {
               throw "Tag '$env:GITHUB_REF_NAME' must match SDK version 'v$version'."
           }
@@ -72,16 +72,16 @@ jobs:
           dotnet test F4Forge.slnx -c Release -p:F4ForgeBindingsReady=true
       - name: Pack the SDK
         if: github.event_name == 'push'
-        run: dotnet pack sdk/src/F4Forge.Net.csproj -c Release --no-build -o build/release
+        run: dotnet pack sdk/src/F4Forge.csproj -c Release --no-build -o build/release
       - uses: NuGet/login@v1
         if: github.event_name == 'push'
         id: login
         with:
           user: ${{ github.repository_owner }}
-      - name: Publish F4Forge.Net
+      - name: Publish F4Forge
         if: github.event_name == 'push'
         env:
           NUGET_TOKEN: ${{ steps.login.outputs.NUGET_API_KEY }}
         run: |
           $version = $env:GITHUB_REF_NAME.Substring(1)
-          dotnet nuget push "build/release/F4Forge.Net.$version.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$env:NUGET_TOKEN" --skip-duplicate
+          dotnet nuget push "build/release/F4Forge.$version.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$env:NUGET_TOKEN" --skip-duplicate

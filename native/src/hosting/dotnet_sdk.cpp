@@ -44,7 +44,7 @@ void f4forge::LoadManagedPlugins(const std::filesystem::path& pluginDirectory)
     std::vector<wchar_t> hostPath(32768);
     auto hostPathSize = hostPath.size();
     if (get_hostfxr_path(hostPath.data(), &hostPathSize, nullptr) != 0) {
-        throw std::runtime_error("Install the .NET 10 x64 runtime to load F4Forge.Net.");
+        throw std::runtime_error("Install the .NET 10 x64 runtime to load F4Forge.");
     }
     const std::unique_ptr<std::remove_pointer_t<HMODULE>, decltype(&FreeLibrary)> library(
         LoadLibraryW(hostPath.data()), &FreeLibrary);
@@ -61,18 +61,18 @@ void f4forge::LoadManagedPlugins(const std::filesystem::path& pluginDirectory)
     const auto result = initialize(configuration.Path().c_str(), nullptr, &context);
     const std::unique_ptr<void, hostfxr_close_fn> contextOwner(context, close);
     if (result < 0 || context == nullptr) {
-        throw std::runtime_error("Cannot initialize .NET using F4Forge.Net.runtimeconfig.json.");
+        throw std::runtime_error("Cannot initialize .NET using F4Forge.runtimeconfig.json.");
     }
 
     const auto load = RuntimeDelegate<load_assembly_bytes_fn>(getDelegate, context, hdt_load_assembly_bytes);
     if (load(assembly.data(), assembly.size(), nullptr, 0, nullptr, nullptr) != 0) {
-        throw std::runtime_error("Cannot load the embedded F4Forge.Net assembly.");
+        throw std::runtime_error("Cannot load the embedded F4Forge assembly.");
     }
     const auto getMethod = RuntimeDelegate<get_function_pointer_fn>(getDelegate, context, hdt_get_function_pointer);
     void* startAddress = nullptr;
-    if (getMethod(L"F4Forge.Hosting.Bootstrap, F4Forge.Net", L"Start", UNMANAGEDCALLERSONLY_METHOD,
+    if (getMethod(L"F4Forge.Hosting.Bootstrap, F4Forge", L"Start", UNMANAGEDCALLERSONLY_METHOD,
             nullptr, nullptr, &startAddress) != 0 || startAddress == nullptr) {
-        throw std::runtime_error("Cannot find the F4Forge.Net bootstrap method.");
+        throw std::runtime_error("Cannot find the F4Forge bootstrap method.");
     }
 
     using StartManaged = int(__cdecl*)(const wchar_t*);

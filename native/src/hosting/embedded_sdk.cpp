@@ -34,7 +34,7 @@ TemporaryRuntimeConfig::TemporaryRuntimeConfig()
         throw std::runtime_error("Cannot name the temporary .NET configuration directory.");
     }
     directory_ = std::filesystem::temp_directory_path() / name;
-    path_ = directory_ / L"F4Forge.Net.runtimeconfig.json";
+    path_ = directory_ / L"F4Forge.runtimeconfig.json";
     if (!std::filesystem::create_directory(directory_)) {
         throw std::runtime_error("Cannot create the temporary .NET configuration directory.");
     }

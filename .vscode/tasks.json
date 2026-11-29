@@ -40,7 +40,7 @@
       "label": "Run .NET tests",
       "type": "process",
       "command": "dotnet",
-      "args": ["test", "tests/dotnet/F4Forge.Net.Tests/F4Forge.Net.Tests.csproj", "-c", "Release"],
+      "args": ["test", "tests/dotnet/F4Forge.Tests/F4Forge.Tests.csproj", "-c", "Release"],
       "problemMatcher": ["$msCompile"]
     },
     {
