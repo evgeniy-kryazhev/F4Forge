@@ -1,9 +1,9 @@
 # F4Forge SDK
 
-Add the `F4Forge.Net` NuGet package to your .NET 10 Windows x64 plugin project. Use the package version matching the installed F4Forge host. A plugin targeting host 0.3.2 uses this reference.
+Add the `F4Forge.Net` NuGet package to your .NET 10 Windows x64 plugin project. Use the package version matching the installed F4Forge host. A plugin targeting host 0.4.0 uses this reference.
 
 ```xml
-<PackageReference Include="F4Forge.Net" Version="0.3.2" ExcludeAssets="runtime" />
+<PackageReference Include="F4Forge.Net" Version="0.4.0" ExcludeAssets="runtime" />
 ```
 
 When developing against a source checkout, you can reference `sdk/src/F4Forge.Net.csproj` directly. Deploy the plugin DLL in `Data/F4Forge/` or a subfolder such as `Data/F4Forge/<plugin>/`. The host searches recursively and supplies the SDK assembly.
