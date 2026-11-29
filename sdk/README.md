@@ -78,6 +78,19 @@ Use at most 24 bits for a regular mod's local ID and 12 bits for a light mod's l
 
 `LoadedMod.FindByNativeName` searches both loaded collections with a live `std::string_view`, such as the result of `Bindings.TESFile.GetFilename`. The caller owns this `NativeValue` and must dispose it. The current binding catalog has no general conversion between a managed filename and `std::string_view`.
 
+## Quests
+
+Import `F4Forge.Quests` and use `Quest.Find(runtimeFormId)` after game data is ready. For a quest defined in a mod, use `loadedMod.LookupForm<Quest>(localId)`. Both return null if the record is missing or has a different type.
+
+```csharp
+if (Quest.Find(questFormId) is { } quest && !quest.SetStage(20))
+{
+    context.Log.Warn("The game rejected quest stage 20.");
+}
+```
+
+`SetStage` accepts a `ushort` stage number and returns the result of `TESQuest.SetStage`. Choose a stage defined by the quest.
+
 ## Actor inventory and equipment
 
 Pass the item's base `GameForm` to `actor.Inventory.GetItemCount(item)`, `actor.Equipment.Equip(item)` or `actor.Equipment.Unequip(item)`. For example, to equip one copy from the player's inventory:

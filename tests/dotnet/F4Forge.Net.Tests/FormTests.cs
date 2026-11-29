@@ -1,5 +1,6 @@
 using F4Forge.Actors;
 using F4Forge.Forms;
+using F4Forge.Quests;
 
 namespace F4Forge.Tests;
 
@@ -13,6 +14,16 @@ public sealed class FormTests
         Assert.Equal((nint)0x1234, perk.Handle);
         Assert.Null(GameForm.Match<Faction>(0x1234, perkType));
         Assert.Null(GameForm.Match<Perk>(0, perkType));
+    }
+
+    [Fact]
+    public void QuestLookupAcceptsOnlyLiveQuestForms()
+    {
+        const int questType = 0x50;
+        var quest = Assert.IsType<Quest>(GameForm.Match<Quest>(0x1234, questType));
+        Assert.Equal((nint)0x1234, quest.Handle);
+        Assert.Null(GameForm.Match<Quest>(0x1234, Perk.FormTypeId));
+        Assert.Null(GameForm.Match<Quest>(0, questType));
     }
 
     [Theory]
