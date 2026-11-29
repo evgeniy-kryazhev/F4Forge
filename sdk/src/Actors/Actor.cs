@@ -30,6 +30,9 @@ public sealed partial record Actor : IGameForm<Actor>
     /// <summary>Views the same live actor as its primary TESObjectREFR base.</summary>
     public WorldObject AsWorldObject() => new(Handle);
 
+    /// <summary>Views the actor as a world reference for CommonLibF4 operations.</summary>
+    public TESObjectREFR AsTESObjectREFR() => new(Handle);
+
     /// <summary>Enables this actor's five instance sources. ActorEvents receives events from all observed actors.</summary>
     public void ObserveEvents()
     {

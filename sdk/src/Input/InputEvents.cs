@@ -3,7 +3,7 @@ namespace F4Forge.Input;
 using F4Forge.Bridge;
 
 /// <summary>Input notifications delivered by Fallout's MenuControls on the notifying thread.</summary>
-public static class InputEvents
+public static partial class InputEvents
 {
     private static readonly Bridge.NamedEvent<Events.ButtonEvent> Button = new(Events.ButtonEvent.Name);
     private static readonly Bridge.NamedEvent<Events.CharacterEvent> Character = new(Events.CharacterEvent.Name);

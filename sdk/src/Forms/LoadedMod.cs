@@ -10,6 +10,9 @@ public sealed class LoadedMod
     /// <summary>The live TESFile address.</summary>
     public nint Handle { get; }
 
+    /// <summary>Accesses the CommonLibF4 operations on this loaded file.</summary>
+    public TESFile AsTESFile() => new(Handle);
+
     /// <summary>Whether the engine treats the file as light, including light-flagged ESPs.</summary>
     public bool IsLight => Bindings.TESFile.IsLight(Handle);
 

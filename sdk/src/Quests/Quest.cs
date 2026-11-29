@@ -14,6 +14,9 @@ public sealed class Quest : IGameForm<Quest>
     /// <summary>The live TESQuest address.</summary>
     public nint Handle { get; }
 
+    /// <summary>Accesses the CommonLibF4 quest operations, including alias lookup.</summary>
+    public TESQuest AsTESQuest() => new(Handle);
+
     /// <summary>Wraps a known TESQuest address. Zero returns null.</summary>
     public static Quest? FromHandle(nint handle) => handle == 0 ? null : new Quest(handle);
 

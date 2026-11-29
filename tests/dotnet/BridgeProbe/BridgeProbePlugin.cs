@@ -3,7 +3,9 @@ using System.Globalization;
 namespace F4Forge.Tests.BridgeProbe;
 
 using F4Forge.Bridge;
+using F4Forge.Geometry;
 using F4Forge.Input;
+using F4Forge.Pipboy;
 using F4Forge.Plugins;
 
 public sealed class BridgeProbePlugin : IPlugin
@@ -54,6 +56,26 @@ public sealed class BridgeProbePlugin : IPlugin
 
     private static void CheckExpandedBindings(nint point)
     {
+        NiPoint3 retainedView;
+        using (var xAxis = NiPoint3.Create(1f, 0f, 0f))
+        using (var yAxis = NiPoint3.Create(0f, 1f, 0f))
+        using (var zAxis = xAxis.Value.Cross(yAxis.Value))
+        {
+            retainedView = zAxis.Value;
+            if (retainedView.SqrLength() != 1f || retainedView.Dot(xAxis.Value) != 0f)
+            {
+                throw new InvalidOperationException("Typed SDK constructors or vector operations returned the wrong result.");
+            }
+        }
+        try
+        {
+            _ = retainedView.Handle;
+            throw new InvalidOperationException("A disposed SDK value still exposed its address.");
+        }
+        catch (ObjectDisposedException)
+        {
+            // The plugin retained a view beyond the lifetime of its owning result.
+        }
         using var axis = Bridge.InvokeValue("RE::NiPoint3::NiPoint3(float, float, float)", 0f, 0f, 1f);
         using var cross = Bindings.NiPoint3.Cross(point, axis.Address);
         if (Bindings.NiPoint3.Length(cross.Address) != 5f)
@@ -81,7 +103,21 @@ public sealed class BridgeProbePlugin : IPlugin
         var lightStates = new List<bool?>();
         using var subscription = Bridge.On<Events.PipboyLightEvent>(Events.PipboyLightEvent.Name,
             (_, data) => lightStates.Add(data.Value));
-        Bridge.InvokeVoid("Test_EmitLightStates");
+        var sdkLightStates = new List<bool?>();
+        void OnLight(object? sender, Events.PipboyLightEvent data) => sdkLightStates.Add(data.Value);
+        PipboyEvents.OnPipboyLight += OnLight;
+        try
+        {
+            Bridge.InvokeVoid("Test_EmitLightStates");
+        }
+        finally
+        {
+            PipboyEvents.OnPipboyLight -= OnLight;
+        }
+        if (sdkLightStates is not [null, false, true])
+        {
+            throw new InvalidOperationException("The Pip-Boy SDK event lost a native light state.");
+        }
         if (lightStates is not [null, false, true])
         {
             throw new InvalidOperationException("An optional event field lost its presence or value.");

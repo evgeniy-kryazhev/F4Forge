@@ -12,6 +12,9 @@ public sealed class GameForm
     /// <summary>The address of the live TESForm.</summary>
     public nint Handle { get; }
 
+    /// <summary>Accesses the CommonLibF4 base form operations.</summary>
+    public TESForm AsTESForm() => new(Handle);
+
     /// <summary>The runtime form ID including the current load index.</summary>
     public uint Id => Bindings.TESForm.GetFormID(Handle);
 

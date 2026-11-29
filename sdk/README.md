@@ -57,6 +57,46 @@ GameEvents.OnObjectLoadChanged += (_, args) =>
 
 `OnDeath` delivers the deceased actor on the thread that raised the event. Use `ActorEvents.OnDeath -= LogDeath` to unsubscribe. Import `F4Forge.Bridge` for `Bridge`, `Bindings`, and `Events`. A plugin that also needs the killer or the dying phase can subscribe to `Events.TESDeathEvent` through `Bridge.On`. Generated methods are available through `Bindings`, for example `Bindings.Actor.IsInCombat(victim.Handle)`.
 
+## CommonLibF4 operations by feature
+
+SDK types live in the namespace for their feature. For example, use `F4Forge.Camera.PlayerCamera`, `F4Forge.Weather.Sky`, `F4Forge.Inventory.BGSInventoryItem`, and `F4Forge.Audio.BSSoundHandle`. The corresponding directories under `sdk/src` use the same names. XML documentation on the typed operations gives the original C++ signature, including its parameter types and const qualifiers.
+
+```csharp
+using F4Forge.Camera;
+using F4Forge.Game;
+
+var calendar = Calendar.GetSingleton();
+if (calendar is not null && PlayerCamera.GetSingleton() is { } camera
+    && camera.TryGetPosition(out var position))
+{
+    context.Log.Info($"Month {calendar.GetMonth()}, camera at {position}");
+}
+```
+
+Use `GameForm.Find<T>` and `LoadedMod.LookupForm<T>` for concrete records implementing `IGameForm<T>`, including `TESObjectWEAP`, `TESObjectCELL` and `TESWeather`. Existing SDK objects can also supply the exact native type for another operation, for example `actor.AsTESObjectREFR()` and `quest.AsTESQuest()`.
+
+Pointer results are borrowed. Keep their source alive and follow the const, buffer length and thread contracts of the original operation. A method returning `OwnedValue<T>` constructs native storage. Read its typed object through `Value` and dispose it on the appropriate engine thread:
+
+```csharp
+using var axis = F4Forge.Geometry.NiPoint3.Create(0f, 0f, 1f);
+float squaredLength = axis.Value.SqrLength();
+```
+
+Opaque records returned by value use `NativeValue`. Native callbacks, raw buffers and some engine-specific parameters still require a compatible native address. The allocation and deletion operators expose the original CommonLibF4 memory operations. Objects borrowed from the game remain game-owned.
+
+Events are also grouped by feature. Use `WorldEvents.OnActivated`, `InventoryEvents.OnContainerChanged`, `InputEvents.OnThumbstick` or `PipboyEvents.OnPipboyLight` for their generated payloads. For an instance event, attach each live source on its notifying thread using the observer documented on the event, then handle notifications from the attached sources. For example:
+
+```csharp
+using F4Forge.Inventory;
+
+if (ActorEquipManager.GetSingleton() is { } manager)
+{
+    InventoryEvents.OnEquipmentChanged += (_, change) =>
+        context.Log.Info($"Equipment change {change.ChangeType}, stack {change.StackID}");
+    manager.ObserveEquipmentChanges();
+}
+```
+
 ## Forms and loaded mods
 
 Import `F4Forge.Forms` to resolve forms by runtime ID, editor ID or file-local ID after game data is ready. `GameForm.Find<T>`, `GameForm.FindByEditorId<T>` and `LoadedMod.LookupForm<T>` check the native record type and return null for a missing form or a type mismatch. The SDK supplies typed views for `Actor`, `Perk`, `Faction`, and `ActorAttribute`. Plugins can implement `IGameForm<T>` for additional record types.

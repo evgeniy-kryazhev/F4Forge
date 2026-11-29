@@ -16,6 +16,9 @@ public sealed partial class WorldObject : IGameForm<WorldObject>
     /// <summary>The TESObjectREFR address, valid for the lifetime of the native reference.</summary>
     public nint Handle { get; }
 
+    /// <summary>Accesses the CommonLibF4 reference operations on the same live object.</summary>
+    public TESObjectREFR AsTESObjectREFR() => new(Handle);
+
     /// <summary>The reference's runtime form ID.</summary>
     public uint FormId => Bindings.TESForm.GetFormID(Handle);
 
