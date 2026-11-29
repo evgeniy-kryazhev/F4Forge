@@ -3,7 +3,7 @@ namespace F4Forge.World;
 using F4Forge.Bridge;
 
 /// <summary>World notifications delivered on the publishing thread.</summary>
-public static class WorldEvents
+public static partial class WorldEvents
 {
     private static readonly Bridge.NamedEvent<Events.CellAttachDetachEvent> CellAttachDetachEventHandlers =
         new(Events.CellAttachDetachEvent.Name);

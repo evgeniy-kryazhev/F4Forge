@@ -3,7 +3,7 @@ namespace F4Forge.Pipboy;
 using F4Forge.Bridge;
 
 /// <summary>Pipboy notifications delivered on the publishing thread.</summary>
-public static class PipboyEvents
+public static partial class PipboyEvents
 {
     private static readonly Bridge.NamedEvent<Events.PipboyLightEvent> PipboyLightEventHandlers =
         new(Events.PipboyLightEvent.Name);

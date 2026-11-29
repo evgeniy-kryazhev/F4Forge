@@ -3,7 +3,7 @@ namespace F4Forge.Forms;
 using F4Forge.Bridge;
 
 /// <summary>Forms notifications delivered on the publishing thread.</summary>
-public static class FormsEvents
+public static partial class FormsEvents
 {
     private static readonly Bridge.NamedEvent<Events.BGSHotloadCompletedEvent> BGSHotloadCompletedEventHandlers =
         new(Events.BGSHotloadCompletedEvent.Name);

@@ -3,7 +3,7 @@ namespace F4Forge.UI;
 using F4Forge.Bridge;
 
 /// <summary>UI notifications delivered on the publishing thread.</summary>
-public static class UIEvents
+public static partial class UIEvents
 {
     private static readonly Bridge.NamedEvent<Events.ApplyColorUpdateEvent> ApplyColorUpdateEventHandlers =
         new(Events.ApplyColorUpdateEvent.Name);

@@ -5,9 +5,12 @@ namespace F4Forge.Tests.BridgeProbe;
 using F4Forge.Bridge;
 using F4Forge.Geometry;
 using F4Forge.Input;
+using F4Forge.Inventory;
 using F4Forge.Pipboy;
 using F4Forge.Plugins;
 using F4Forge.Runtime;
+using F4Forge.Scaleform.Values;
+using InputMap = F4Forge.F4SE.Input.InputMap;
 
 public sealed class BridgeProbePlugin : IPlugin
 {
@@ -173,11 +176,16 @@ public sealed class BridgeProbePlugin : IPlugin
         {
             throw new InvalidOperationException("Native field access, static storage or target layout is incorrect.");
         }
-        var padUp = Bindings.F4SE.InputMap.XInputToScePadOffset(1);
+        var padUp = InputMap.XInputToScePadOffset(1);
         if ((int)NativeEnums.Scaleform__StatBasicValues.kStat_EntryCount != 512 ||
-            padUp == 1 || Bindings.F4SE.InputMap.ScePadOffsetToXInput(padUp) != 1)
+            padUp == 1 || InputMap.ScePadOffsetToXInput(padUp) != 1)
         {
             throw new InvalidOperationException("CommonLibF4 namespace or enum binding is incorrect.");
+        }
+        using var integer = GFxValue.Create(42);
+        if (!integer.Value.IsInt() || integer.Value.GetInt() != 42)
+        {
+            throw new InvalidOperationException("The Scaleform SDK did not preserve the integer value.");
         }
         CheckBitFields();
         CheckExplicitSourceEvent();
@@ -185,18 +193,32 @@ public sealed class BridgeProbePlugin : IPlugin
 
     private static void CheckExplicitSourceEvent()
     {
-        var delivered = false;
-        using var subscription = Bridge.On<SourceEvents.ActorItemEquippedEvent>(
-            SourceEvents.ActorItemEquippedEvent.Name,
-            (sender, payload) => delivered = sender is nint address && address != 0 && payload.Item == 0 && payload.Equipper == 0);
-        Bridge.InvokeVoid("Test_EmitEquippedItem");
-        if (!delivered)
+        var deliveries = 0;
+        void OnEquipped(object? sender, SourceEvents.ActorItemEquippedEvent payload)
         {
-            throw new InvalidOperationException("The generated native sink did not deliver its payload and source address.");
+            if (sender is not nint address || address == 0 || payload.Item != 0 || payload.Equipper != 0)
+            {
+                throw new InvalidOperationException("The equipment notification carried an unexpected source or payload.");
+            }
+            deliveries++;
+        }
+        InventoryEvents.OnActorItemEquipped += OnEquipped;
+        try
+        {
+            Bridge.InvokeVoid("Test_EmitEquippedItem");
+        }
+        finally
+        {
+            InventoryEvents.OnActorItemEquipped -= OnEquipped;
+        }
+        Bridge.InvokeVoid("Test_EmitEquippedItem");
+        if (deliveries != 1)
+        {
+            throw new InvalidOperationException($"Expected exactly one equipment notification, received {deliveries}.");
         }
         try
         {
-            SourceEvents.ActorItemEquippedEvent.ObserveSource(0);
+            InventoryEvents.ObserveActorItemEquipped(0);
             throw new InvalidOperationException("The generated observer accepted a null source.");
         }
         catch (ArgumentException)

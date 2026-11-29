@@ -3,7 +3,7 @@ namespace F4Forge.Game;
 using F4Forge.Bridge;
 
 /// <summary>Gameplay notifications from CommonLibF4.</summary>
-public static class GameEvents
+public static partial class GameEvents
 {
     private static readonly Bridge.NamedEvent<Events.TESLoadGameEvent> GameLoaded = new(Events.TESLoadGameEvent.Name);
     private static readonly Bridge.NamedEvent<Events.DoBeforeNewOrLoadCompletedEvent> BeforeNewOrLoadCompleted =

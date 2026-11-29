@@ -5,7 +5,7 @@ using F4Forge.Bridge;
 using F4Forge.UI;
 
 /// <summary>Inventory notifications delivered on the publishing thread.</summary>
-public static class InventoryEvents
+public static partial class InventoryEvents
 {
     private static readonly Bridge.NamedEvent<Events.ActorEquipManagerEventEvent> ActorEquipManagerEventEventHandlers =
         new(Events.ActorEquipManagerEventEvent.Name);

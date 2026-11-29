@@ -4,12 +4,23 @@ using System.Reflection;
 using System.Reflection.Emit;
 using F4Forge.Bridge;
 using F4Forge.Forms;
+using F4Forge.Strings;
 using F4Forge.Weather;
 
 public sealed class CommonLibCoverageTests
 {
     private const BindingFlags PublicMethods =
         BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(159)]
+    [InlineData(163)] // ActiveEffect has an enum value beyond the end of the record name table.
+    public void FormTypeNamesRejectIdsOutsideTheNativeTable(int formType)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => FormTypeNames.GetName(formType));
+        Assert.Throws<ArgumentOutOfRangeException>(() => FormTypeNames.ToNativeString(formType));
+    }
 
     [Fact]
     public void TypedWeatherLookupPreservesTheFormAddressAndRejectsOtherRecords()
@@ -20,15 +31,14 @@ public sealed class CommonLibCoverageTests
     }
 
     [Fact]
-    public void PluginFacingMethodsReachEveryGeneratedReBindingAndObserver()
+    public void PluginFacingMethodsReachEveryGeneratedBindingAndObserver()
     {
         var assembly = typeof(Bindings).Assembly;
         var features = assembly.GetExportedTypes().Where(type => type.Namespace != typeof(Bindings).Namespace);
-        var generated = typeof(Bindings).GetNestedTypes().Concat(typeof(Events).GetNestedTypes())
-            .SelectMany(type => type.GetMethods(PublicMethods))
-            .Where(method => method.DeclaringType!.DeclaringType == typeof(Bindings)
-                || method.Name.StartsWith("Observe", StringComparison.Ordinal))
-            .ToHashSet();
+        var bindings = NestedTypes(typeof(Bindings)).SelectMany(type => type.GetMethods(PublicMethods));
+        var observers = EventPayloads().SelectMany(type => type.GetMethods(PublicMethods))
+            .Where(method => method.Name.StartsWith("Observe", StringComparison.Ordinal));
+        var generated = bindings.Concat(observers).ToHashSet();
         var pending = new Queue<MethodBase>(features.SelectMany(type => type.GetMethods(PublicMethods)));
         var visited = new HashSet<MethodBase>();
 
@@ -68,7 +78,66 @@ public sealed class CommonLibCoverageTests
             .Where(type => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(EventHandler<>))
             .Select(type => type.GetGenericArguments()[0])
             .ToHashSet();
-        Assert.Empty(typeof(Events).GetNestedTypes().Except(exposed).Select(type => type.Name).Order());
+        Assert.Empty(EventPayloads().Except(exposed).Select(type => type.FullName).Order());
+    }
+
+    private static IEnumerable<Type> EventPayloads() =>
+        typeof(Events).GetNestedTypes().Concat(typeof(SourceEvents).GetNestedTypes());
+
+    [Fact]
+    public void SourceSubscriptionsReceiveOnlyWhileAttachedToTheSdkEvent()
+    {
+        var sdkEvents = typeof(Bindings).Assembly.GetExportedTypes()
+            .Where(type => type.Namespace != typeof(Bindings).Namespace)
+            .SelectMany(type => type.GetEvents(PublicMethods))
+            .Where(info => info.EventHandlerType!.IsGenericType)
+            .ToLookup(info => info.EventHandlerType!);
+        var verify = typeof(CommonLibCoverageTests).GetMethod(nameof(VerifySubscription),
+            BindingFlags.NonPublic | BindingFlags.Static)!;
+        foreach (var payload in typeof(SourceEvents).GetNestedTypes())
+        {
+            var sdkEvent = Assert.Single(sdkEvents[typeof(EventHandler<>).MakeGenericType(payload)]);
+            var route = (string)payload.GetField("Name")!.GetRawConstantValue()!;
+            verify.MakeGenericMethod(payload).Invoke(null, [sdkEvent, route]);
+        }
+    }
+
+    private static void VerifySubscription<T>(EventInfo sdkEvent, string route) where T : struct
+    {
+        var deliveries = 0;
+        var source = (nint)0x1234;
+        void OnEvent(object? sender, T payload)
+        {
+            Assert.Equal(source, Assert.IsType<nint>(sender));
+            Assert.Equal(default(T), payload);
+            deliveries++;
+        }
+
+        EventHandler<T> handler = OnEvent;
+        sdkEvent.AddEventHandler(null, handler);
+        try
+        {
+            Bridge.Publish(route, source, default(T));
+            Assert.Equal(1, deliveries);
+        }
+        finally
+        {
+            sdkEvent.RemoveEventHandler(null, handler);
+        }
+        Bridge.Publish(route, source, default(T));
+        Assert.Equal(1, deliveries);
+    }
+
+    private static IEnumerable<Type> NestedTypes(Type parent)
+    {
+        foreach (var child in parent.GetNestedTypes())
+        {
+            yield return child;
+            foreach (var descendant in NestedTypes(child))
+            {
+                yield return descendant;
+            }
+        }
     }
 
     // Decode instructions so bytes in a literal or branch offset cannot be mistaken for a method call.
