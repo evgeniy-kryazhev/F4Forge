@@ -33,7 +33,9 @@ jobs:
   build:
     needs: check-tag
     if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.check-tag.outputs.on-main == 'true') }}
-    runs-on: windows-2025
+    # libclang 21 reads the MSVC STL when generating the CommonLibF4 bindings.
+    # Use the VS 2022 headers because libclang 21 cannot parse the 14.52 formatter.
+    runs-on: windows-2022
     environment: ${{ github.event_name == 'push' && 'nuget' || 'build' }}
     permissions:
       contents: read
@@ -64,7 +66,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          xmake f -y -p windows -a x64 -m releasedbg
+          xmake f -y -p windows -a x64 -m releasedbg --vs=2022
           xmake build -j 2 F4Forge.Hosting.Tests
           xmake run F4Forge.Hosting.Tests
           dotnet test F4Forge.slnx -c Release -p:F4ForgeBindingsReady=true
