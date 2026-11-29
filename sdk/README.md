@@ -111,6 +111,23 @@ if (Player.GetSingleton() is { } player && WorldObject.Find(referenceFormId) is 
 
 `WorldObject` wraps the 177 catalogued reference operations, including linked references, parent cells, inventory, ownership and 3D. The remaining 18 entries on `Bindings.TESObjectREFR` allocate or free C++ storage. World objects borrow their native references. For operations involving other native records, the method documentation gives the expected C++ types and identifies owned results that need disposal.
 
+## Menus
+
+Import `F4Forge.UI`. Use the engine menu name, such as `"PipboyMenu"` or `"PauseMenu"`. `Menus.IsOpen(name)` returns false when the menu is closed, unknown, or the UI is unavailable.
+
+```csharp
+bool pipboyOpen = Menus.IsOpen("PipboyMenu");
+Menus.OnOpenClose += (_, change) =>
+{
+    if (change.MenuName == "PipboyMenu")
+    {
+        context.Log.Info(change.Opening ? "Pip-Boy opened." : "Pip-Boy closed.");
+    }
+};
+```
+
+Subscribe in `IPlugin.Start`. The SDK registers the UI source automatically. If startup precedes UI availability, it retries on menu updates. Delivery starts once the source is attached. Each handler runs synchronously on the notifying thread. Use `-=` with the same handler to unsubscribe.
+
 ## Keyboard and mouse input
 
 Import `F4Forge.Input` and subscribe in `IPlugin.Start` to observe the input that Fallout 4 delivers to `MenuControls`. Button codes are specific to the device. The example logs the first press of a keyboard key (`Device == 0`) or mouse button (`Device == 1`).
