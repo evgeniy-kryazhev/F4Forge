@@ -1,4 +1,4 @@
-using F4Forge.Actors;
+using F4Forge.Configuration;
 using F4Forge.Game;
 using F4Forge.Input;
 using F4Forge.Plugins;
@@ -9,14 +9,23 @@ public sealed class HelloWorldPlugin : IPlugin
 {
     public void Start(PluginContext context)
     {
-        GameEvents.OnGameLoaded += (_, _) => context.Log.Info("Hello world");
+        var settings = context.Configuration.AddConfiguration<HelloWorldSettings>();
+        context.Configuration.Changed += (_, change) =>
+            context.Log.Info($"{change.PropertyName} = {change.NewValue}");
+        GameEvents.OnGameLoaded += (_, _) => context.Log.Info(settings.Greeting);
         const int keyboardDevice = 0;
         InputEvents.OnButton += (_, button) =>
         {
-            if (button.Device == keyboardDevice && button.Value != 0 && button.HeldDownSecs == 0)
+            if (settings.LogKeyPresses && button.Device == keyboardDevice && button.Value != 0 && button.HeldDownSecs == 0)
             {
                 context.Log.Info($"Keyboard key pressed: {button.IdCode}");
             }
         };
     }
+}
+
+public sealed class HelloWorldSettings : IConfiguration
+{
+    public string Greeting { get; set; } = "Hello world";
+    public bool LogKeyPresses { get; set; } = true;
 }

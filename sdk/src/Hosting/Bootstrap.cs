@@ -5,6 +5,7 @@ namespace F4Forge.Hosting;
 
 using F4Forge.Bridge;
 using F4Forge.Logging;
+using F4Forge.Integrations.DMUI;
 
 internal static unsafe class Bootstrap
 {
@@ -26,7 +27,7 @@ internal static unsafe class Bootstrap
             var logPath = Path.Combine(directory, "F4Forge", "Net.log");
             void WriteLog(string message) => Log(logPath, message);
             var coreLog = new PluginLogger("F4Forge", WriteLog);
-            var loader = new PluginLoader(WriteLog);
+            var loader = new PluginLoader(WriteLog, new ConfigurationMenu(coreLog.Warn));
             if (Interlocked.CompareExchange(ref _loader, loader, null) is not null)
             {
                 return 1;

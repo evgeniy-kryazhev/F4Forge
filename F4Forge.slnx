@@ -8,5 +8,6 @@
         <Project Path="tests/dotnet/F4Forge.Net.Tests/F4Forge.Net.Tests.csproj" />
         <Project Path="tests/dotnet/Fixture/Fixture.csproj" />
         <Project Path="tests/dotnet/FixtureDependency/FixtureDependency.csproj" />
+        <Project Path="tests/dotnet/MenuFixture/MenuFixture.csproj" />
     </Folder>
 </Solution>

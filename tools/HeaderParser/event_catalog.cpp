@@ -347,7 +347,7 @@ void EventCatalog::Emit(std::ostream& header, std::ostream& native, std::ostream
 {
     header << "\nnamespace f4forge {\n";
     managed << "\n/// <summary>Generated CommonLibF4 event payloads. Native addresses are borrowed.</summary>\n"
-               "public static class Events\n{\n";
+               "public static partial class Events\n{\n";
     docs << "\n## CommonLibF4 events\n\n" << events_.size()
          << " event payloads. Subscribe with `Bridge.On<T>(T.Name, handler)`. "
             "Handlers run on the notifying thread. Sender and nint fields are borrowed engine addresses.\n\n"

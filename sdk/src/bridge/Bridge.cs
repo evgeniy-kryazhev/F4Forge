@@ -24,7 +24,8 @@ public static partial class Bridge
         Int64 = 12,
         UInt64 = 13,
         Double = 14,
-        OwnedValue = 15
+        OwnedValue = 15,
+        Callback = 16
     }
 
     internal enum InvokeError : int

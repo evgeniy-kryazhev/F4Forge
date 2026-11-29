@@ -12,6 +12,15 @@ add_requires("libffi 3.4.8")
 includes("tools/HeaderParser")
 includes("sdk/xmake.lua")
 
+local function add_plugin_headers()
+    for _, library in ipairs(os.dirs("native/lib/*")) do
+        if path.filename(library) ~= "commonlibf4" then
+            local headers = path.join(library, "include")
+            add_includedirs(os.isdir(headers) and headers or library, {public = true})
+        end
+    end
+end
+
 target("F4Forge.CommonLibBindings")
     set_kind("static")
     set_default(false)
@@ -19,6 +28,7 @@ target("F4Forge.CommonLibBindings")
     add_packages("libffi", {public = true})
     add_defines("FFI_STATIC_BUILD")
     add_includedirs("native/src/bridge")
+    add_plugin_headers()
     add_cxxflags("/bigobj")
     add_files("build/generated/bindings/AutoRegistry.cpp", {always_added = true})
     add_files("build/generated/bindings/AutoData.cpp", {always_added = true})
@@ -68,9 +78,11 @@ target("F4Forge.Hosting.Tests")
     add_deps("commonlibf4")
     add_deps("F4Forge.Net.Fixture")
     add_includedirs("native/src/bridge")
-    add_files("tests/native/hosting_tests.cpp", "tests/native/hosting_tests.rc")
+    add_plugin_headers()
+    add_files("tests/native/hosting_tests.cpp", "tests/native/menu_probe.cpp", "tests/native/hosting_tests.rc")
     set_pcxxheader("native/lib/commonlibf4/include/F4SE/Impl/PCH.h")
     on_run(function(target)
         os.execv(target:targetfile(), {"--package"})
+        os.execv(target:targetfile(), {"--menu"})
         os.execv(target:targetfile())
     end)

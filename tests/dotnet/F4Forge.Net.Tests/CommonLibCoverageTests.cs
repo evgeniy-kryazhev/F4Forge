@@ -31,11 +31,16 @@ public sealed class CommonLibCoverageTests
     }
 
     [Fact]
-    public void PluginFacingMethodsReachEveryGeneratedBindingAndObserver()
+    public void PluginFacingMethodsReachEveryCommonLibBindingAndObserver()
     {
         var assembly = typeof(Bindings).Assembly;
         var features = assembly.GetExportedTypes().Where(type => type.Namespace != typeof(Bindings).Namespace);
-        var bindings = NestedTypes(typeof(Bindings)).SelectMany(type => type.GetMethods(PublicMethods));
+        // RE types live directly under Bindings. Other pinned CommonLib namespaces retain their own scope.
+        var commonLibTypes = typeof(Bindings).GetNestedTypes()
+            .Concat(NestedTypes(typeof(Bindings.F4SE)))
+            .Concat(NestedTypes(typeof(Bindings.Scaleform)))
+            .Concat(NestedTypes(typeof(Bindings.Std)));
+        var bindings = commonLibTypes.SelectMany(type => type.GetMethods(PublicMethods));
         var observers = EventPayloads().SelectMany(type => type.GetMethods(PublicMethods))
             .Where(method => method.Name.StartsWith("Observe", StringComparison.Ordinal));
         var generated = bindings.Concat(observers).ToHashSet();

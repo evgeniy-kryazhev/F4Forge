@@ -18,7 +18,10 @@ void OnF4SEMessage(F4SE::MessagingInterface::Message* message)
         return;
     }
     try {
-        if (message->type == F4SE::MessagingInterface::kInputLoaded) {
+        if (message->type == F4SE::MessagingInterface::kPostPostLoad) {
+            const f4forge::F4SEValue ready{f4forge::ValueType::Int32, {.integer = 1}};
+            f4forge::PublishEvent("F4SE.PostPostLoad", nullptr, ready);
+        } else if (message->type == F4SE::MessagingInterface::kInputLoaded) {
             f4forge::RegisterCommonLibInputHandler();
         } else if (message->type == F4SE::MessagingInterface::kGameDataReady && message->data) {
             // Retry if MenuControls was unavailable at input initialization.

@@ -6,7 +6,7 @@ option_end()
 target("F4Forge.HeaderParser")
     set_kind("binary")
     set_default(false)
-    add_files("main.cpp", "binding_types.cpp", "record_construction.cpp", "event_catalog.cpp", "data_catalog.cpp")
+    add_files("main.cpp", "binding_types.cpp", "record_construction.cpp", "event_catalog.cpp", "data_catalog.cpp", "plugin_headers.cpp")
     on_load(function(target)
         local root = get_config("llvm_dir") or os.getenv("LLVM_ROOT")
         if not root then
@@ -52,6 +52,21 @@ target("F4Forge.Bindings")
             end
         end
         local files = os.files(path.join(headers, "**.h"))
+        local resources = os.dirs(path.join(llvm, "lib/clang/*"))
+        assert(#resources > 0, "LLVM resource headers are required")
+        table.insert(args, "-resource-dir=" .. resources[1])
+        table.insert(args, "-I" .. path.join(os.projectdir(), "native/src/bridge"))
+        for _, directory in ipairs(os.dirs(path.join(os.projectdir(), "native/lib/*"))) do
+            if path.filename(directory) ~= "commonlibf4" then
+                local root = path.join(directory, "include")
+                if not os.isdir(root) then
+                    root = directory
+                end
+                table.insert(args, "-I" .. root)
+                table.join2(files, os.files(path.join(root, "**.h")))
+            end
+        end
+        table.insert(files, path.join(os.projectdir(), "native/src/bridge/plugin_api.h"))
         table.join2(files, os.files(path.join(common, "lib/commonlib-shared/include/**.h")))
         table.insert(files, parser:targetfile())
         table.insert(files, library)
@@ -59,6 +74,7 @@ target("F4Forge.Bindings")
         table.sort(files)
         local complete = os.isfile(path.join(output, "AutoRegistry.cpp")) and os.isfile(path.join(output, "AutoData.cpp")) and os.isfile(path.join(output, "Bindings.g.cs"))
             and os.isfile(path.join(output, "AutoEventSinks.h")) and os.isfile(path.join(output, "API.md")) and os.isfile(path.join(output, "CommonLibHeaders.h"))
+            and os.isfile(path.join(output, "plugins/NativeAPI.h"))
         depend.on_changed(function()
             local env = parser:toolchain("msvc"):runenvs()
             os.vrunv(parser:targetfile(), args, {envs = env, addenvs = {PATH = path.join(llvm, "bin")}})

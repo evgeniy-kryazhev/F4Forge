@@ -33,7 +33,9 @@ public sealed class LootPlugin : IPlugin
 
 Use `AddConfiguration(() => new LootSettings { Radius = 20 })` for custom construction. Registering the same type again returns the original instance. Registration restores saved values before returning. Context edits persist in a JSON file under `<assembly name>.settings` alongside the plugin DLL. A direct assignment updates the object only. `SetValue` raises `Changed` synchronously on the editing thread when the value returned by the setter's corresponding getter has changed. The event includes both values.
 
-A configuration UI plugin implements `IConfigurationView` alongside `IPlugin`. After discovery, `Attach` receives the contexts of successfully started plugins. A view uses `Sections` to discover settings, `GetValue` to read them, and `SetValue` to edit them. These operations are also available when running without a UI.
+When Dear Modding UI is installed, each plugin with registered configurations gets its own settings page under **F4Forge**, named after its assembly. A single configuration shows its fields directly. Multiple configurations appear as sections on the plugin page. Edits use `SetValue`, so they update the running plugin, persist the new value and raise `Changed` just like an edit made by the plugin itself. Configurations also work without a UI.
+
+To provide your own configuration UI, implement `IConfigurationView` alongside `IPlugin`. After discovery, `Attach` receives the contexts of successfully started plugins. A view uses `Sections` to discover settings, `GetValue` to read them, and `SetValue` to edit them. The loader uses the built-in Dear Modding UI view when no plugin supplies a view.
 
 Add the `F4Forge.Net` NuGet package to your .NET 10 Windows x64 plugin project. Use the package version matching the installed F4Forge host. A plugin targeting host 0.4.0 uses this reference.
 

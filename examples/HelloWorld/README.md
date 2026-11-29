@@ -1,5 +1,7 @@
 # HelloWorld
 
+При установленном Dear Modding UI на странице **F4Forge → HelloWorld** можно изменить приветствие `Greeting` и переключатель `LogKeyPresses`. HelloWorld регистрирует настройки через `AddConfiguration<HelloWorldSettings>()`. Редактор передаёт изменения в `ConfigurationContext.SetValue`, после чего плагин получает событие `Changed`, а контекст сохраняет JSON рядом с DLL.
+
 Плагин пишет `Hello world` при загрузке игры и код клавиши при каждом новом нажатии на клавиатуре.
 
 1. Из корня репозитория собери ядро командой `xmake build F4Forge`, затем пример командой `dotnet build examples/HelloWorld/HelloWorld.csproj -c Release`.

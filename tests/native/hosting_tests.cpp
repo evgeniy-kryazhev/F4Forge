@@ -14,6 +14,8 @@
 #include <string>
 #include <string_view>
 
+void CheckMenuProbe(F4SE::MessagingInterface::EventCallback* onMessage, f4forge::InvokeFunction invoke);
+
 namespace {
 
 void WriteTestAddressLibrary(const std::filesystem::path& path)
@@ -40,11 +42,12 @@ void WriteTestAddressLibrary(const std::filesystem::path& path)
 int main(int argc, char* argv[])
 {
     try {
-        const bool packagedHost = argc == 2 && std::string_view(argv[1]) == "--package";
+        const bool menu = argc == 2 && std::string_view(argv[1]) == "--menu";
+        const bool packagedHost = menu || (argc == 2 && std::string_view(argv[1]) == "--package");
         if (argc > 1 && !packagedHost) {
-            throw std::invalid_argument("Usage: F4Forge.Hosting.Tests [--package]");
+            throw std::invalid_argument("Usage: F4Forge.Hosting.Tests [--package|--menu]");
         }
-        const auto installation = packagedHost ? L"SingleFile-Ω" : L"Invoke-Ω";
+        const auto installation = menu ? L"Menu" : (packagedHost ? L"SingleFile-Ω" : L"Invoke-Ω");
         const auto data = std::filesystem::absolute(std::filesystem::path(L"build/hosting-test") / installation / L"Data");
         const auto plugins = data / L"F4SE/Plugins";
         const auto managedPlugins = data / L"F4Forge";
@@ -73,8 +76,16 @@ int main(int argc, char* argv[])
             }
         }
         const std::filesystem::path binaries = L"tests/dotnet/Fixture/bin/Release/net10.0";
-        for (const auto* name : {L"Fixture.dll", L"FixtureDependency.dll"}) {
-            std::filesystem::copy_file(binaries / name, fixture / name, overwrite);
+        const auto settingsPath = managedPlugins / "HelloWorld.settings/Examples.HelloWorld.HelloWorldSettings.json";
+        if (menu) {
+            std::filesystem::copy_file("examples/HelloWorld/bin/Release/net10.0/HelloWorld.dll", managedPlugins / "HelloWorld.dll", overwrite);
+            std::filesystem::copy_file("tests/dotnet/MenuFixture/bin/Release/net10.0/MenuFixture.dll", managedPlugins / "MenuFixture.dll", overwrite);
+            std::filesystem::remove(managedPlugins / "MenuFixture.settings/F4Forge.Tests.MenuFixture.MenuSettings.json");
+            std::filesystem::remove(settingsPath);
+        } else {
+            for (const auto* name : {L"Fixture.dll", L"FixtureDependency.dll"}) {
+                std::filesystem::copy_file(binaries / name, fixture / name, overwrite);
+            }
         }
 
         const auto marker = fixture / L"initialized.txt";
@@ -119,6 +130,24 @@ int main(int argc, char* argv[])
         }
         if (!onMessage) {
             throw std::runtime_error("The host did not subscribe to F4SE messages.");
+        }
+        if (menu) {
+            const auto invoke = reinterpret_cast<f4forge::InvokeFunction>(GetProcAddress(library.get(), "InvokeFFI"));
+            if (!invoke) {
+                throw std::runtime_error("Packaged host has no InvokeFFI entry point");
+            }
+            CheckMenuProbe(onMessage, invoke);
+            std::ifstream saved(settingsPath);
+            const std::string values{std::istreambuf_iterator<char>(saved), {}};
+            std::ifstream log(logPath, std::ios::binary);
+            log.seekg(static_cast<std::streamoff>(previousLogSize));
+            const std::string entries{std::istreambuf_iterator<char>(log), {}};
+            if (!values.contains("Edited greeting") || !values.contains("false") ||
+                !entries.contains("[HelloWorld] Greeting = Edited greeting") || !entries.contains("[HelloWorld] LogKeyPresses = False")) {
+                throw std::runtime_error("Menu edits did not persist and notify HelloWorld");
+            }
+            std::cout << "Generated plugin routes and synchronous callback edited HelloWorld settings\n";
+            return 0;
         }
         F4SE::MessagingInterface::Message beforeDataReady{"F4SE", F4SE::MessagingInterface::kGameDataReady, 1, nullptr};
         onMessage(&beforeDataReady);

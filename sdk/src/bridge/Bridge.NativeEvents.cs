@@ -14,6 +14,30 @@ public static partial class Bridge
         public int Count;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private unsafe struct CallbackMessage
+    {
+        public ulong* Values;
+        public int Count;
+        public ulong Reply;
+    }
+
+    /// <summary>Arguments from a synchronous plugin callback. Pointer arguments are borrowed for this dispatch.</summary>
+    public sealed class NativeCallback
+    {
+        internal NativeCallback(ulong[] arguments, ulong reply)
+        {
+            Arguments = arguments;
+            Reply = reply;
+        }
+
+        /// <summary>Native argument bits in header declaration order.</summary>
+        public ReadOnlyMemory<ulong> Arguments { get; }
+
+        /// <summary>Scalar result sent to the caller when all handlers return.</summary>
+        public ulong Reply { get; set; }
+    }
+
     internal static unsafe void ConnectNativeEvents(Action<string> reportError)
     {
         _reportNativeEventError = reportError;
@@ -37,6 +61,16 @@ public static partial class Bridge
             object? sender = senderPointer == 0 ? null : (object)senderPointer;
             switch (args->Type)
             {
+                case ValueType.Callback:
+                    var message = (CallbackMessage*)args->Pointer;
+                    if (message == null || message->Count < 0 || (message->Count > 0 && message->Values == null))
+                    {
+                        throw new ArgumentException($"Invalid callback payload for '{name}'.");
+                    }
+                    var call = new NativeCallback(new ReadOnlySpan<ulong>(message->Values, message->Count).ToArray(), message->Reply);
+                    Publish(name, sender, call);
+                    message->Reply = call.Reply;
+                    break;
                 case ValueType.EventSnapshot:
                     var snapshot = (EventSnapshot*)args->Pointer;
                     if (snapshot is null || snapshot->Count < 0 || (snapshot->Count > 0 && snapshot->Fields is null))

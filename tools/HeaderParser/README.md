@@ -1,5 +1,13 @@
 # CommonLibF4 bindings
 
+## Native plugin SDKs
+
+Place the upstream SDK under `native/lib/<library>/` and run `xmake build F4Forge.Bindings`. HeaderParser scans its `include` directory, or the library root when it has no `include` directory. In the same run it writes native C++ operations to `build/generated/bindings/plugins/NativeAPI.h`, then parses those operations with the CommonLibF4 catalog pass. The results appear in the existing `AutoRegistry.cpp`, `Bindings.g.cs` and `API.md`.
+
+Discovery supports named C exports and a `<prefix>_GetAPI` export returning a function table. A versioned getter takes a 32-bit unsigned argument and publishes `<prefix>_ABI_VERSION` in its headers. The host requests that header version before reading slots. An older DLL that declines the version is treated as unavailable. The host locates exports among already-loaded modules and rejects ambiguous matches. C++-only SDKs without a discoverable C entry point are reported in the catalog.
+
+Call generated methods through `Bindings`. Native record factories return `NativeValue` and their generated setters run on the native side. To enable a callback field, subscribe with `Bridge.On<Bridge.NativeCallback>` using its generated `Events` constant and call its generated enable method. The payload lists argument bits in declaration order. Set `Reply` during dispatch for a scalar return. A callback's borrowed pointer arguments are valid only for that call.
+
 Building F4Forge from source requires the Windows x64 LLVM SDK, including `include/clang-c/Index.h`, `lib/libclang.lib`, `bin/libclang.dll` and Clang's resource headers. LLVM 21.1.8 was used with the pinned CommonLibF4 submodule. Set `LLVM_ROOT` to the SDK directory or configure XMake with `xmake f --llvm_dir="C:\Program Files\LLVM"`. LLVM is a build-time dependency. XMake links libffi into the native host.
 
 `xmake build F4Forge.Bindings` regenerates the catalog. Building the host or the managed SDK also runs this target. Outputs are in `build/generated/bindings`:

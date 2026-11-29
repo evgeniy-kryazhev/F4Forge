@@ -22,7 +22,8 @@ enum class ValueType : std::int32_t {
     Int64 = 12,
     UInt64 = 13,
     Double = 14,
-    OwnedValue = 15
+    OwnedValue = 15,
+    Callback = 16
 };
 
 enum class InvokeError : std::int32_t {

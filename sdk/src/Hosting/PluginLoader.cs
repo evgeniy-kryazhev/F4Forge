@@ -6,7 +6,7 @@ using F4Forge.Logging;
 using F4Forge.Configuration;
 using F4Forge.Plugins;
 
-internal sealed class PluginLoader(Action<string> writeLog)
+internal sealed class PluginLoader(Action<string> writeLog, IConfigurationView? builtInView = null)
 {
     private readonly List<IPlugin> _plugins = [];
     private readonly List<PluginConfiguration> _configurations = [];
@@ -31,7 +31,12 @@ internal sealed class PluginLoader(Action<string> writeLog)
             }
         }
         var configurations = Array.AsReadOnly(_configurations.ToArray());
-        foreach (var view in _plugins.OfType<IConfigurationView>())
+        var views = _plugins.OfType<IConfigurationView>().ToList();
+        if (views.Count == 0 && builtInView is not null)
+        {
+            views.Add(builtInView);
+        }
+        foreach (var view in views)
         {
             try
             {
