@@ -1,7 +1,10 @@
 #include "channel.h"
 #include <F4SE/F4SE.h>
 #include <RE/N/NiPoint3.h>
+#include <RE/IDs_VTABLE.h>
 #include <Windows.h>
+#include <algorithm>
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -10,6 +13,29 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+
+namespace {
+
+void WriteTestAddressLibrary(const std::filesystem::path& path)
+{
+    // The F4SE V0 database stores a 64-bit count followed by sorted (ID, RVA) pairs.
+    std::array mappings{
+        REL::IDDB::MAPPING{RE::VTABLE::Actor[0].id(), 0x1000},
+        REL::IDDB::MAPPING{RE::VTABLE::Actor[1].id(), 0x2000},
+        REL::IDDB::MAPPING{RE::VTABLE::Actor.back().id(), 0x3000},
+        REL::IDDB::MAPPING{RE::VTABLE::Setting[0].id(), 0x4000}
+    };
+    std::ranges::sort(mappings, {}, &REL::IDDB::MAPPING::id);
+    const std::uint64_t count = mappings.size();
+    std::ofstream output;
+    output.exceptions(std::ios::badbit | std::ios::failbit);
+    output.open(path, std::ios::binary);
+    output.write(reinterpret_cast<const char*>(&count), sizeof(count));
+    output.write(reinterpret_cast<const char*>(mappings.data()), sizeof(mappings));
+    output.close();
+}
+
+}
 
 int main(int argc, char* argv[])
 {
@@ -25,6 +51,14 @@ int main(int argc, char* argv[])
         const auto fixture = managedPlugins / L"Nested/Fixture";
         std::filesystem::create_directories(plugins);
         std::filesystem::create_directories(fixture);
+        const auto testVersion = REL::GetFileVersion(REX::FModule::GetExecutingModule().GetFileName());
+        if (!testVersion) {
+            throw std::runtime_error("Missing ProductVersion resource for the Address Library test.");
+        }
+        const auto testDatabase = plugins / ("version-" + testVersion->string("-") + ".bin");
+        if (!packagedHost) {
+            WriteTestAddressLibrary(testDatabase);
+        }
 
         constexpr auto overwrite = std::filesystem::copy_options::overwrite_existing;
         const auto plugin = plugins / L"F4Forge.dll";
@@ -34,8 +68,8 @@ int main(int argc, char* argv[])
             if (entry.is_directory() && entry.path() == plugins / L"F4Forge") {
                 continue; // The managed host keeps its log here across runs.
             }
-            if (entry.path() != plugin) {
-                throw std::runtime_error("Expected only F4Forge.dll in the test installation.");
+            if (entry.path() != plugin && (packagedHost || entry.path() != testDatabase)) {
+                throw std::runtime_error("Unexpected file in the F4SE test installation.");
             }
         }
         const std::filesystem::path binaries = L"tests/dotnet/Fixture/bin/Release/net10.0";

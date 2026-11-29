@@ -1,0 +1,15 @@
+#include <winver.h>
+
+// CommonLibF4 selects the Address Library file using the executable's ProductVersion.
+1 VERSIONINFO
+ FILEVERSION 0,0,0,1
+ PRODUCTVERSION 0,0,0,1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "ProductVersion", "0.0.0.1\0"
+        END
+    END
+END

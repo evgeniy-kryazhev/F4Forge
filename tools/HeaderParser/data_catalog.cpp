@@ -116,6 +116,15 @@ void DataCatalog::Read(CXCursor cursor, const std::string& owner, const std::str
     if (type.kind == CXType_LValueReference || type.kind == CXType_RValueReference) {
         type = clang_getCanonicalType(clang_getPointeeType(type));
     }
+    if (owner == "RE::VTABLE" && kind == CXCursor_VarDecl) {
+        const auto record = clang_getTypeDeclaration(type);
+        const auto scope = clang_getCursorSemanticParent(record);
+        const auto element = clang_Type_getTemplateArgumentAsType(type, 0);
+        if (Text(clang_getCursorSpelling(record)) == "array" && Text(clang_getCursorSpelling(scope)) == "std" &&
+            element.kind != CXType_Invalid && Text(clang_getTypeSpelling(clang_getCanonicalType(element))) == "REL::ID") {
+            vtableNames_.insert(name);
+        }
+    }
     auto typeName = Text(clang_getTypeSpelling(type));
     if (typeName.find("(anonymous") != std::string::npos || typeName.find("(unnamed") != std::string::npos) {
         typeName = "decltype(" + owner + "::" + name + ")";
@@ -131,6 +140,70 @@ void DataCatalog::Read(CXCursor cursor, const std::string& owner, const std::str
         return;
     }
     members_.try_emplace(path, Member{owner, name, typeName, scalar, instance, !clang_isConstQualifiedType(type), bitField, false});
+}
+
+void DataCatalog::EmitVTables(std::ostream& native, std::ostream& managed, std::ostream& docs) const
+{
+    native << R"(
+struct VTableEntry {
+    std::wstring_view name;
+    std::span<const REL::ID> ids;
+};
+)";
+    native << "static constexpr std::array<VTableEntry, " << vtableNames_.size() << "> vtables{{\n";
+    // The set's ordinal ordering is also the runtime ordering for these ASCII identifiers.
+    for (const auto& name : vtableNames_) {
+        native << "    {L\"" << name << "\", RE::VTABLE::" << name << "},\n";
+    }
+    native << R"(}};
+
+static const void* ResolveVTableAddress(const wchar_t* name, int tableIndex)
+{
+    if (!name || tableIndex < 0) {
+        return nullptr;
+    }
+    const std::wstring_view key{name};
+    const auto entry = std::ranges::lower_bound(vtables, key, {}, &VTableEntry::name);
+    if (entry == vtables.end() || entry->name != key || static_cast<std::size_t>(tableIndex) >= entry->ids.size()) {
+        return nullptr;
+    }
+    return reinterpret_cast<const void*>(entry->ids[tableIndex].address());
+}
+)";
+    managed << R"(
+/// <summary>Generated lookup for CommonLibF4 virtual table addresses.</summary>
+public static class NativeVTables
+{
+    /// <summary>Resolves a named RE::VTABLE array element through the loaded Address Library.</summary>
+    public static unsafe nint GetAddress(string name, int tableIndex)
+    {
+        System.ArgumentException.ThrowIfNullOrEmpty(name);
+        System.ArgumentOutOfRangeException.ThrowIfNegative(tableIndex);
+        if (name.Contains('\0'))
+        {
+            throw new System.ArgumentException("A table name cannot contain a null character.", nameof(name));
+        }
+        fixed (char* characters = name)
+        {
+            var address = Bridge.Invoke<nint>("NativeVTables.GetAddress", (BridgeArgument)(nint)characters, (BridgeArgument)tableIndex);
+            if (address == 0)
+            {
+                throw new System.ArgumentException($"No CommonLibF4 VTable entry exists for '{name}' at index {tableIndex}.");
+            }
+            return address;
+        }
+    }
+}
+)";
+    docs << "\n## Virtual table addresses\n\n"
+         << vtableNames_.size() << " named arrays in `RE::VTABLE`. "
+         << "Use `F4Forge.Runtime.VTables.GetAddress(\"Actor\", 1)` for the borrowed address of the second table. "
+            "The default index is zero. Names are case-sensitive identifiers from the native data table. "
+            "Each array's extent gives its number of tables. The index selects a table, not a virtual function slot. "
+            "Resolution requires the Address Library for the running game version.\n\n"
+            "Generated binding: `NativeVTables.GetAddress(string name, int tableIndex)`. "
+            "The route `NativeVTables.GetAddress` takes a borrowed null-terminated UTF-16 name (Pointer) and a zero-based Int32 index. "
+            "The native result is a Pointer; invalid selections return zero, and the managed binding throws an argument exception.\n";
 }
 
 void DataCatalog::Emit(std::ostream& native, std::ostream& managed, std::ostream& docs) const
@@ -277,5 +350,7 @@ void DataCatalog::Emit(std::ostream& native, std::ostream& managed, std::ostream
 }
 #pragma warning restore CS1591
 )";
-    native << registrations.str() << "}\n}\n";
+    EmitVTables(native, managed, docs);
+    native << registrations.str()
+           << "    registry.Register(\"NativeVTables.GetAddress\", bindings::Call<&ResolveVTableAddress, const wchar_t*, int>);\n}\n}\n";
 }

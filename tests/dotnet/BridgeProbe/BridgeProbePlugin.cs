@@ -7,6 +7,7 @@ using F4Forge.Geometry;
 using F4Forge.Input;
 using F4Forge.Pipboy;
 using F4Forge.Plugins;
+using F4Forge.Runtime;
 
 public sealed class BridgeProbePlugin : IPlugin
 {
@@ -15,6 +16,7 @@ public sealed class BridgeProbePlugin : IPlugin
         var point = Bridge.Invoke<nint>("Test_GetPoint");
         CheckExpandedBindings(point);
         CheckNativeData();
+        CheckVTableAddresses();
         var squaredLength = Bridge.Invoke<float>("NiPoint3.SqrLength", point);
         var dotProduct = Bindings.NiPoint3.Dot(point, point);
         if (squaredLength != 25f || dotProduct != 25f)
@@ -133,6 +135,31 @@ public sealed class BridgeProbePlugin : IPlugin
         catch (ArgumentException)
         {
             // The source binding exists and checked its borrowed owner before touching the game.
+        }
+    }
+
+    private static void CheckVTableAddresses()
+    {
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        var moduleBase = process.MainModule!.BaseAddress;
+        if (VTables.GetAddress("Actor") != moduleBase + 0x1000 ||
+            VTables.GetAddress("Actor", 1) != moduleBase + 0x2000 ||
+            VTables.GetAddress("Actor", 16) != moduleBase + 0x3000 ||
+            VTables.GetAddress("Setting") != moduleBase + 0x4000)
+        {
+            throw new InvalidOperationException("VTable lookup returned an address different from the test Address Library mapping.");
+        }
+        foreach (var (name, index) in new[] { ("Actor", -1), ("Actor", 17), ("Setting", 1), ("actor", 0), ("Actor\0Other", 0) })
+        {
+            try
+            {
+                VTables.GetAddress(name, index);
+                throw new InvalidOperationException($"VTable lookup accepted '{name}' at index {index}.");
+            }
+            catch (ArgumentException)
+            {
+                // An invalid name or index cannot select an Address Library ID.
+            }
         }
     }
 

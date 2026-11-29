@@ -15,6 +15,8 @@ public:
     void Emit(std::ostream& native, std::ostream& managed, std::ostream& docs) const;
 
 private:
+    void EmitVTables(std::ostream& native, std::ostream& managed, std::ostream& docs) const;
+
     struct Member {
         std::string owner;
         std::string name;
@@ -32,6 +34,7 @@ private:
     };
 
     std::map<std::string, Member> members_;
+    std::set<std::string> vtableNames_;
     std::map<std::string, Enumeration> enums_;
     std::map<std::string, std::pair<long long, long long>> layouts_;
 };
