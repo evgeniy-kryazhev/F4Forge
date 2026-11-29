@@ -1,10 +1,14 @@
 namespace F4Forge.Actors;
 
 using F4Forge.Bridge;
+using F4Forge.Forms;
 
 /// <summary>A borrowed reference to a live Fallout 4 actor. Use it only while the game owns the actor.</summary>
-public sealed partial record Actor
+public sealed partial record Actor : IGameForm<Actor>
 {
+    /// <summary>The CommonLibF4 record type for this form.</summary>
+    public static int FormTypeId => 0x41;
+
     private Actor(nint handle)
     {
         Handle = handle;

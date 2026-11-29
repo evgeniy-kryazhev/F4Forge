@@ -1,10 +1,13 @@
 namespace F4Forge.Actors;
 
-using F4Forge.Bridge;
+using F4Forge.Forms;
 
 /// <summary>A borrowed BGSPerk form.</summary>
-public sealed class Perk
+public sealed class Perk : IGameForm<Perk>
 {
+    /// <summary>The CommonLibF4 record type for this form.</summary>
+    public static int FormTypeId => 0x5F;
+
     private Perk(nint handle)
     {
         Handle = handle;
@@ -17,10 +20,5 @@ public sealed class Perk
     public static Perk? FromHandle(nint handle) => handle == 0 ? null : new Perk(handle);
 
     /// <summary>Finds the form and checks its native form type.</summary>
-    public static Perk? Find(uint formId)
-    {
-        const int formType = 0x5F; // ENUM_FORM_ID for BGSPerk.
-        var address = Bindings.TESForm.GetFormByID(formId);
-        return address != 0 && Bindings.TESForm.GetFormType(address) == formType ? FromHandle(address) : null;
-    }
+    public static Perk? Find(uint formId) => GameForm.Find<Perk>(formId);
 }

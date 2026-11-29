@@ -1,10 +1,13 @@
 namespace F4Forge.Actors;
 
-using F4Forge.Bridge;
+using F4Forge.Forms;
 
 /// <summary>A borrowed TESFaction form.</summary>
-public sealed class Faction
+public sealed class Faction : IGameForm<Faction>
 {
+    /// <summary>The CommonLibF4 record type for this form.</summary>
+    public static int FormTypeId => 0x0E;
+
     private Faction(nint handle)
     {
         Handle = handle;
@@ -17,10 +20,5 @@ public sealed class Faction
     public static Faction? FromHandle(nint handle) => handle == 0 ? null : new Faction(handle);
 
     /// <summary>Finds the form and checks its native form type.</summary>
-    public static Faction? Find(uint formId)
-    {
-        const int formType = 0x0E; // ENUM_FORM_ID for TESFaction.
-        var address = Bindings.TESForm.GetFormByID(formId);
-        return address != 0 && Bindings.TESForm.GetFormType(address) == formType ? FromHandle(address) : null;
-    }
+    public static Faction? Find(uint formId) => GameForm.Find<Faction>(formId);
 }

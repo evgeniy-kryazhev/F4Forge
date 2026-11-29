@@ -57,6 +57,27 @@ GameEvents.OnObjectLoadChanged += (_, args) =>
 
 `OnDeath` delivers the deceased actor on the thread that raised the event. Use `ActorEvents.OnDeath -= LogDeath` to unsubscribe. Import `F4Forge.Bridge` for `Bridge`, `Bindings`, and `Events`. A plugin that also needs the killer or the dying phase can subscribe to `Events.TESDeathEvent` through `Bridge.On`. Generated methods are available through `Bindings`, for example `Bindings.Actor.IsInCombat(victim.Handle)`.
 
+## Forms and loaded mods
+
+Import `F4Forge.Forms` to resolve forms by runtime ID, editor ID or file-local ID after game data is ready. `GameForm.Find<T>`, `GameForm.FindByEditorId<T>` and `LoadedMod.LookupForm<T>` check the native record type and return null for a missing form or a type mismatch. The SDK supplies typed views for `Actor`, `Perk`, `Faction`, and `ActorAttribute`. Plugins can implement `IGameForm<T>` for additional record types.
+
+```csharp
+// The indices and local ID in this example stand for values from the current load order.
+var regular = LoadedMod.FindRegular(0x02);
+var light = LoadedMod.FindLight(0x123);
+uint? runtimeId = light?.LookupFormId(0xABC);
+Perk? perk = light?.LookupForm<Perk>(0xABC);
+GameForm? record = regular?.LookupForm(0x12345);
+if (runtimeId is uint id && LoadedMod.FindOwner(id) is { } owner)
+{
+    context.Log.Info($"Mod index {owner.Index:X}, light {owner.IsLight}");
+}
+```
+
+Use at most 24 bits for a regular mod's local ID and 12 bits for a light mod's local ID. Resolving an ID uses the current load order. Looking up a form also checks the game's form table. Mod and form objects borrow engine addresses. Reacquire them when the game's data changes.
+
+`LoadedMod.FindByNativeName` searches both loaded collections with a live `std::string_view`, such as the result of `Bindings.TESFile.GetFilename`. The caller owns this `NativeValue` and must dispose it. The current binding catalog has no general conversion between a managed filename and `std::string_view`.
+
 ## Keyboard and mouse input
 
 Import `F4Forge.Input` and subscribe in `IPlugin.Start` to observe the input that Fallout 4 delivers to `MenuControls`. Button codes are specific to the device. The example logs the first press of a keyboard key (`Device == 0`) or mouse button (`Device == 1`).

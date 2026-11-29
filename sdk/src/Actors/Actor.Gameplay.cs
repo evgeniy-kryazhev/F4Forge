@@ -4,15 +4,12 @@ using System.Runtime.InteropServices;
 namespace F4Forge.Actors;
 
 using F4Forge.Bridge;
+using F4Forge.Forms;
 
 public sealed partial record Actor
 {
     /// <summary>Finds a live actor reference by its form ID.</summary>
-    public static Actor? Find(uint formId)
-    {
-        var address = Bindings.TESForm.GetFormByID(formId);
-        return address != 0 && Bindings.TESForm.IsActor(address) ? FromHandle(address) : null;
-    }
+    public static Actor? Find(uint formId) => GameForm.Find<Actor>(formId);
 
     /// <summary>The reference's world position.</summary>
     public Vector3 Position => ReadVector(Bindings.TESObjectREFR.GetPosition(Handle));
