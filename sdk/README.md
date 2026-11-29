@@ -1,5 +1,40 @@
 # F4Forge SDK
 
+## Plugin configuration
+
+A plugin registers its settings through `PluginContext.Configuration`. The context reflects public instance properties with public getters and setters, including inherited properties. Indexers and init-only properties are excluded. The returned object stays live for the plugin session.
+
+```csharp
+using F4Forge.Configuration;
+using F4Forge.Plugins;
+
+public sealed class LootSettings : IConfiguration
+{
+    public int Radius { get; set; } = 15;
+}
+
+public sealed class LootPlugin : IPlugin
+{
+    public void Start(PluginContext context)
+    {
+        var configuration = context.Configuration;
+        var settings = configuration.AddConfiguration<LootSettings>();
+        configuration.Changed += (_, change) =>
+        {
+            if (ReferenceEquals(change.Configuration, settings))
+            {
+                context.Log.Info($"{change.PropertyName} changed from {change.OldValue} to {change.NewValue}.");
+            }
+        };
+        configuration.SetValue(settings, nameof(LootSettings.Radius), 30);
+    }
+}
+```
+
+Use `AddConfiguration(() => new LootSettings { Radius = 20 })` for custom construction. Registering the same type again returns the original instance. Registration restores saved values before returning. Context edits persist in a JSON file under `<assembly name>.settings` alongside the plugin DLL. A direct assignment updates the object only. `SetValue` raises `Changed` synchronously on the editing thread when the value returned by the setter's corresponding getter has changed. The event includes both values.
+
+A configuration UI plugin implements `IConfigurationView` alongside `IPlugin`. After discovery, `Attach` receives the contexts of successfully started plugins. A view uses `Sections` to discover settings, `GetValue` to read them, and `SetValue` to edit them. These operations are also available when running without a UI.
+
 Add the `F4Forge.Net` NuGet package to your .NET 10 Windows x64 plugin project. Use the package version matching the installed F4Forge host. A plugin targeting host 0.4.0 uses this reference.
 
 ```xml

@@ -1,6 +1,7 @@
 namespace F4Forge.Plugins;
 
 using F4Forge.Logging;
+using F4Forge.Configuration;
 
 /// <summary>Information supplied by the host when starting a plugin.</summary>
 public class PluginContext
@@ -15,6 +16,9 @@ public class PluginContext
         Directory = directory;
         Log = log;
     }
+
+    /// <summary>Registers, reads and edits this plugin's live settings.</summary>
+    public ConfigurationContext Configuration { get; internal init; } = new();
 
     /// <summary>The absolute path to the directory containing the plugin assembly.</summary>
     public string Directory { get; internal init; }

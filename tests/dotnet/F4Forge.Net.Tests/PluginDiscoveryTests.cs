@@ -45,6 +45,24 @@ public sealed class PluginDiscoveryTests : IDisposable
     }
 
     [Fact]
+    public void ConfigurationViewEditsTheLiveInstanceOfSuccessfulPlugins()
+    {
+        var failed = DeployFixture("A");
+        File.WriteAllText(Path.Combine(failed, "configuration-view"), "");
+        File.WriteAllText(Path.Combine(failed, "fail-start"), "");
+        var working = DeployFixture("B");
+        File.WriteAllText(Path.Combine(working, "configuration-view"), "");
+
+        var loader = new PluginLoader(_errors.Add);
+        loader.LoadDirectory(_root);
+
+        Assert.Single(_errors);
+        Assert.Equal(["Fixture"], File.ReadAllLines(Path.Combine(working, "configuration-view.txt")));
+        Assert.Equal("27", File.ReadAllText(Path.Combine(working, "live-radius.txt")));
+        Assert.False(File.Exists(Path.Combine(failed, "configuration-view.txt")));
+    }
+
+    [Fact]
     public void CreatesMissingPluginDirectory()
     {
         var directory = Path.Combine(_root, "F4Forge");

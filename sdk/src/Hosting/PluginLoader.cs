@@ -3,11 +3,13 @@ using System.Reflection;
 namespace F4Forge.Hosting;
 
 using F4Forge.Logging;
+using F4Forge.Configuration;
 using F4Forge.Plugins;
 
 internal sealed class PluginLoader(Action<string> writeLog)
 {
     private readonly List<IPlugin> _plugins = [];
+    private readonly List<PluginConfiguration> _configurations = [];
 
     public int LoadedPluginCount => _plugins.Count;
 
@@ -26,6 +28,18 @@ internal sealed class PluginLoader(Action<string> writeLog)
             catch (Exception exception)
             {
                 writeLog($"{path}: {exception}");
+            }
+        }
+        var configurations = Array.AsReadOnly(_configurations.ToArray());
+        foreach (var view in _plugins.OfType<IConfigurationView>())
+        {
+            try
+            {
+                view.Attach(configurations);
+            }
+            catch (Exception exception)
+            {
+                writeLog($"Cannot attach configuration view {view.GetType().FullName}: {exception}");
             }
         }
     }
@@ -65,10 +79,15 @@ internal sealed class PluginLoader(Action<string> writeLog)
             }
 
             var plugin = (IPlugin)Activator.CreateInstance(entries[0])!;
-            var log = new PluginLogger(name.Name ?? Path.GetFileNameWithoutExtension(path), writeLog);
-            var pluginContext = new PluginContext(Path.GetDirectoryName(path)!, log);
+            var pluginName = name.Name ?? Path.GetFileNameWithoutExtension(path);
+            var log = new PluginLogger(pluginName, writeLog);
+            var directory = Path.GetDirectoryName(path)!;
+            var settingsDirectory = Path.Combine(directory, pluginName + ".settings");
+            var configuration = new ConfigurationContext(new ConfigurationStore(settingsDirectory, log.Warn));
+            var pluginContext = new PluginContext(directory, log) { Configuration = configuration };
             plugin.Start(pluginContext);
             _plugins.Add(plugin);
+            _configurations.Add(new PluginConfiguration(pluginName, configuration));
             initialized = true;
         }
         finally
