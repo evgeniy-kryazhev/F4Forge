@@ -32,7 +32,10 @@ std::optional<EventField> ReadField(CXCursor field, std::size_t index, bool inpu
     const auto slot = "fields[" + std::to_string(index) + "]";
     name = ManagedIdentifier(name);
     auto type = clang_getCanonicalType(clang_getCursorType(field));
-    if (inputSnapshot && type.kind == CXType_Record && QualifiedName(clang_getTypeDeclaration(type)) == "REX::TEnumSet") {
+    const auto record = QualifiedName(clang_getTypeDeclaration(type));
+    bool additional = false;
+    if (type.kind == CXType_Record && record == "REX::TEnumSet") {
+        additional = !inputSnapshot;
         type = clang_getCanonicalType(clang_Type_getTemplateArgumentAsType(type, 0));
         value += ".get()";
     }
@@ -57,24 +60,42 @@ std::optional<EventField> ReadField(CXCursor field, std::size_t index, bool inpu
         return EventField{name, "float", "std::bit_cast<std::uint32_t>(" + value + ")",
             "System.BitConverter.UInt32BitsToSingle((uint)" + slot + ")"};
     case CXType_Pointer:
+        additional = inputSnapshot;
+        managed = "nint";
+        break;
+    case CXType_LValueReference:
+        managed = "nint";
+        value = "std::addressof(" + value + ")";
+        additional = true;
+        break;
+    case CXType_Record:
+        if (record == "RE::detail::BSFixedString") {
+            const auto character = clang_Type_getTemplateArgumentAsType(type, 0);
+            const auto decoder = character.kind == CXType_WChar ? "PtrToStringUni" : "PtrToStringUTF8";
+            return EventField{name, "string?", "reinterpret_cast<std::uint64_t>(" + value + ".c_str())",
+                "System.Runtime.InteropServices.Marshal." + std::string(decoder) + "((nint)" + slot + ")", true};
+        }
+        if (record == "RE::BSPointerHandle") {
+            // get_handle is non-const. Copy the handle bits through the public C++ value type.
+            return EventField{name, "uint", "decltype(" + value + ")(" + value + ").get_handle()", "(uint)" + slot, true};
+        }
         if (inputSnapshot) {
             return std::nullopt;
         }
         managed = "nint";
-        break;
-    case CXType_Record:
-        if (inputSnapshot || QualifiedName(clang_getTypeDeclaration(type)) != "RE::NiPointer") {
-            return std::nullopt;
+        if (record == "RE::NiPointer") {
+            value += ".get()";
+        } else {
+            value = "std::addressof(" + value + ")";
+            additional = true;
         }
-        managed = "nint";
-        value += ".get()";
         break;
     default:
         return std::nullopt;
     }
     const auto cast = managed == "nint" ? "reinterpret_cast" : "static_cast";
     return EventField{name, managed, std::string(cast) + "<std::uint64_t>(" + value + ")",
-        "unchecked((" + managed + ")" + slot + ")"};
+        "unchecked((" + managed + ")" + slot + ")", additional};
 }
 
 void ReadFields(CXCursor definition, EventDeclaration& event)
@@ -83,7 +104,30 @@ void ReadFields(CXCursor definition, EventDeclaration& event)
         const auto kind = clang_getCursorKind(member);
         if (kind == CXCursor_CXXBaseSpecifier) {
             const auto baseType = clang_getCanonicalType(clang_getCursorType(member));
-            if (event.isInputCallback && clang_getCXXAccessSpecifier(member) == CX_CXXPublic) {
+            if (clang_getCXXAccessSpecifier(member) == CX_CXXPublic &&
+                QualifiedName(clang_getTypeDeclaration(baseType)) == "RE::BSTValueEvent") {
+                auto type = clang_getCanonicalType(clang_Type_getTemplateArgumentAsType(baseType, 0));
+                if (type.kind == CXType_Enum) {
+                    type = clang_getCanonicalType(clang_getEnumDeclIntegerType(clang_getTypeDeclaration(type)));
+                }
+                const auto slot = "fields[" + std::to_string(event.fields.size()) + "]";
+                std::string managed;
+                std::string decode;
+                if (type.kind == CXType_Bool) {
+                    managed = "bool";
+                    decode = "(uint)" + slot + " != 0";
+                } else if (type.kind == CXType_UInt || type.kind == CXType_Int) {
+                    managed = type.kind == CXType_UInt ? "uint" : "int";
+                    decode = "unchecked((" + managed + ")" + slot + ")";
+                } else {
+                    event.omitted.push_back("base " + Text(clang_getTypeSpelling(baseType)));
+                    continue;
+                }
+                // Bit 32 distinguishes an absent value from false or numerical zero.
+                event.fields.push_back({"Value", managed + "?",
+                    "event.optionalValue.has_value() ? (std::uint64_t{1} << 32) | static_cast<std::uint32_t>(*event.optionalValue) : 0",
+                    slot + " == 0 ? null : " + decode, true});
+            } else if (clang_getCXXAccessSpecifier(member) == CX_CXXPublic) {
                 ReadFields(clang_getCursorDefinition(clang_getTypeDeclaration(baseType)), event);
             } else {
                 event.omitted.push_back("base " + Text(clang_getTypeSpelling(baseType)));
@@ -151,6 +195,9 @@ void EventCatalog::ReadScope(CXCursor scope, const std::filesystem::path& includ
         if (access == CX_CXXPrivate || access == CX_CXXProtected) {
             continue;
         }
+        if (kind == CXCursor_CXXBaseSpecifier || kind == CXCursor_FieldDecl) {
+            ReadInstanceSource(scope, child);
+        }
         if (inputUser && kind == CXCursor_CXXMethod && clang_CXXMethod_isVirtual(child)) {
             ReadInputCallback(child);
         }
@@ -191,6 +238,27 @@ void EventCatalog::ReadSource(CXCursor getter)
     AddEvent(clang_Type_getTemplateArgumentAsType(sourceType, 0), QualifiedName(getter), false);
 }
 
+void EventCatalog::ReadInstanceSource(CXCursor owner, CXCursor member)
+{
+    const auto type = clang_getCanonicalType(clang_getCursorType(member));
+    if (QualifiedName(clang_getTypeDeclaration(type)) != "RE::BSTEventSource") {
+        return;
+    }
+    const auto ownerName = QualifiedName(owner);
+    const auto payload = clang_Type_getTemplateArgumentAsType(type, 0);
+    auto* event = AddEvent(payload, {}, false);
+    if (!event) {
+        return;
+    }
+    std::string field;
+    auto method = "Observe" + ManagedIdentifier(ownerName.substr(4));
+    if (clang_getCursorKind(member) == CXCursor_FieldDecl) {
+        field = Text(clang_getCursorSpelling(member));
+        method += ManagedIdentifier(field);
+    }
+    event->instanceSources.emplace(method, InstanceEventSource{ownerName, field});
+}
+
 void EventCatalog::ReadInputCallback(CXCursor callback)
 {
     const auto name = Text(clang_getCursorSpelling(callback));
@@ -223,22 +291,30 @@ void EventCatalog::ReadInputCallback(CXCursor callback)
     AddEvent(payload, name, true);
 }
 
-void EventCatalog::AddEvent(CXType payloadType, std::string sourceMethod, bool isInputCallback)
+EventDeclaration* EventCatalog::AddEvent(CXType payloadType, std::string sourceMethod, bool isInputCallback)
 {
     const auto payload = clang_getCanonicalType(payloadType);
     const auto definition = clang_getCursorDefinition(clang_getTypeDeclaration(payload));
-    const auto nativeType = QualifiedName(definition);
-    if (!nativeType.starts_with("RE::")) {
-        return;
+    const auto declaration = clang_getTypeDeclaration(payload);
+    const auto nativeType = QualifiedName(declaration);
+    if (!nativeType.starts_with("RE::") || !clang_Cursor_isNull(clang_getSpecializedCursorTemplate(declaration))) {
+        return nullptr;
     }
     const auto route = nativeType.substr(4);
     const auto managedName = ManagedIdentifier(route);
-    EventDeclaration event{nativeType, managedName, std::move(sourceMethod), isInputCallback, {}, {}};
-    ReadFields(definition, event);
-    const auto [found, inserted] = events_.emplace(route, event);
-    if (!inserted && found->second.sourceMethod != event.sourceMethod) {
-        throw std::runtime_error("Multiple event sources for " + nativeType);
+    auto [found, inserted] = events_.try_emplace(route, EventDeclaration{nativeType, managedName, {}, false, {}, {}, {}});
+    auto& event = found->second;
+    if (inserted) {
+        event.isInputCallback = isInputCallback;
+        ReadFields(definition, event);
     }
+    if (!sourceMethod.empty()) {
+        if (!event.sourceMethod.empty() && event.sourceMethod != sourceMethod) {
+            throw std::runtime_error("Multiple global event sources for " + nativeType);
+        }
+        event.sourceMethod = std::move(sourceMethod);
+    }
+    return &event;
 }
 
 void EventCatalog::Emit(std::ostream& header, std::ostream& native, std::ostream& managed, std::ostream& docs) const
@@ -258,13 +334,19 @@ void EventCatalog::Emit(std::ostream& header, std::ostream& native, std::ostream
         managed << "    /// <summary>Snapshot of " << event.nativeType << ".</summary>\n"
                 << "    public readonly record struct " << event.managedName << '(';
         docs << "| `" << route << "` | `Events." << event.managedName << "` | ";
+        bool firstParameter = true;
         for (std::size_t index = 0; index < event.fields.size(); ++index) {
             const auto& field = event.fields[index];
             if (index > 0) {
-                managed << ", ";
                 docs << ", ";
             }
-            managed << field.managedType << ' ' << field.name;
+            if (!field.additional) {
+                if (!firstParameter) {
+                    managed << ", ";
+                }
+                managed << field.managedType << ' ' << field.name;
+                firstParameter = false;
+            }
             docs << '`' << field.managedType << ' ' << field.name << '`';
             header << "            " << field.pack << ",\n";
         }
@@ -274,7 +356,20 @@ void EventCatalog::Emit(std::ostream& header, std::ostream& native, std::ostream
         }
         docs << " |\n";
         managed << ")\n    {\n        /// <summary>Event name for Bridge.On.</summary>\n"
-                << "        public const string Name = \"" << route << "\";\n    }\n\n";
+                << "        public const string Name = \"" << route << "\";\n";
+        for (const auto& field : event.fields) {
+            if (field.additional) {
+                managed << "        /// <summary>Projected native event member.</summary>\n"
+                        << "        public " << field.managedType << ' ' << field.name << " { get; init; }\n";
+            }
+        }
+        for (const auto& [method, source] : event.instanceSources) {
+            managed << "        /// <summary>Forward events from this live " << source.owner
+                    << " instance for its lifetime. Repeated registration is idempotent.</summary>\n"
+                    << "        public static void " << method << "(nint owner) =>\n"
+                    << "            global::F4Forge.Bridge.Bridge.InvokeVoid(\"" << event.managedName << "." << method << "\", owner);\n";
+        }
+        managed << "    }\n\n";
         header << "        };\n    }\n};\n";
     }
     managed << "}\n\npublic static partial class Bridge\n{\n"
@@ -286,19 +381,54 @@ void EventCatalog::Emit(std::ostream& header, std::ostream& native, std::ostream
         const auto payload = "Events." + event.managedName;
         managed << "            case " << payload << ".Name when fields.Length == " << event.fields.size() << ":\n"
                 << "                Publish(name, sender, new " << payload << '(';
-        for (std::size_t index = 0; index < event.fields.size(); ++index) {
-            if (index > 0) {
-                managed << ", ";
+        bool firstParameter = true;
+        for (const auto& field : event.fields) {
+            if (!field.additional) {
+                if (!firstParameter) {
+                    managed << ", ";
+                }
+                managed << field.unpack;
+                firstParameter = false;
             }
-            managed << event.fields[index].unpack;
         }
-        managed << "));\n                break;\n";
+        managed << ")";
+        if (std::ranges::any_of(event.fields, &EventField::additional)) {
+            managed << " { ";
+            for (const auto& field : event.fields) {
+                if (field.additional) {
+                    managed << field.name << " = " << field.unpack << ", ";
+                }
+            }
+            managed << "}";
+        }
+        managed << ");\n                break;\n";
         if (event.isInputCallback) {
             inputs.push_back(&event);
             continue;
         }
+        if (event.sourceMethod.empty()) {
+            continue;
+        }
         native << "    if (auto* source = " << event.sourceMethod << "()) {\n"
                << "        source->RegisterSink(&CommonLibEventSink<" << event.nativeType << ">::Instance());\n    }\n";
+    }
+    native << "}\n";
+    native << "void RegisterCommonLibSourceBindings(MethodRegistry& registry)\n{\n";
+    docs << "\n### Instance event sources\n\nCall the observer on the notifying thread with a live owner address. "
+            "Subscribe with Bridge.On. The sender is the event-source subobject. The engine owns the source and its sink list.\n\n";
+    for (const auto& [route, event] : events_) {
+        for (const auto& [method, source] : event.instanceSources) {
+            native << "    registry.Register(\"" << event.managedName << "." << method << "\", bindings::Call<+[]("
+                   << source.owner << "& owner) {\n";
+            if (source.field.empty()) {
+                native << "        auto& source = static_cast<RE::BSTEventSource<" << event.nativeType << ">&>(owner);\n";
+            } else {
+                native << "        auto& source = owner." << source.field << ";\n";
+            }
+            native << "        source.RegisterSink(&CommonLibEventSink<" << event.nativeType << ">::Instance());\n"
+                   << "    }, " << source.owner << "&>);\n";
+            docs << "- `Events." << event.managedName << "." << method << "(owner)` accepts `" << source.owner << "*`.\n";
+        }
     }
     native << "}\n";
     EmitInputHandler(header, native, inputs);

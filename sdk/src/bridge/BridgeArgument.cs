@@ -22,6 +22,34 @@ public readonly struct BridgeArgument
     public static implicit operator BridgeArgument(float value) =>
         new(new Bridge.F4SEValue { Type = Bridge.ValueType.Float, Number = value });
 
+    /// <summary>Pass a Int8 value.</summary>
+    public static implicit operator BridgeArgument(sbyte value) =>
+        new(new Bridge.F4SEValue { Type = Bridge.ValueType.Int8, Payload = unchecked((ulong)value) });
+
+    /// <summary>Pass a UInt8 value.</summary>
+    public static implicit operator BridgeArgument(byte value) =>
+        new(new Bridge.F4SEValue { Type = Bridge.ValueType.UInt8, Payload = unchecked((ulong)value) });
+
+    /// <summary>Pass a Int16 value.</summary>
+    public static implicit operator BridgeArgument(short value) =>
+        new(new Bridge.F4SEValue { Type = Bridge.ValueType.Int16, Payload = unchecked((ulong)value) });
+
+    /// <summary>Pass a UInt16 value.</summary>
+    public static implicit operator BridgeArgument(ushort value) =>
+        new(new Bridge.F4SEValue { Type = Bridge.ValueType.UInt16, Payload = unchecked((ulong)value) });
+
+    /// <summary>Pass a Int64 value.</summary>
+    public static implicit operator BridgeArgument(long value) =>
+        new(new Bridge.F4SEValue { Type = Bridge.ValueType.Int64, Payload = unchecked((ulong)value) });
+
+    /// <summary>Pass a UInt64 value.</summary>
+    public static implicit operator BridgeArgument(ulong value) =>
+        new(new Bridge.F4SEValue { Type = Bridge.ValueType.UInt64, Payload = unchecked((ulong)value) });
+
+    /// <summary>Pass a Double value.</summary>
+    public static implicit operator BridgeArgument(double value) =>
+        new(new Bridge.F4SEValue { Type = Bridge.ValueType.Double, Payload = BitConverter.DoubleToUInt64Bits(value) });
+
     /// <summary>Pass a Boolean value.</summary>
     public static implicit operator BridgeArgument(bool value) =>
         new(new Bridge.F4SEValue { Type = Bridge.ValueType.Bool, Boolean = value ? (byte)1 : (byte)0 });

@@ -14,7 +14,15 @@ enum class ValueType : std::int32_t {
     Float = 4,
     Pointer = 5,
     String = 6,
-    EventSnapshot = 7
+    EventSnapshot = 7,
+    Int8 = 8,
+    UInt8 = 9,
+    Int16 = 10,
+    UInt16 = 11,
+    Int64 = 12,
+    UInt64 = 13,
+    Double = 14,
+    OwnedValue = 15
 };
 
 enum class InvokeError : std::int32_t {

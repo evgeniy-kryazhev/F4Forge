@@ -16,7 +16,15 @@ public static partial class Bridge
         Float = 4,
         Pointer = 5,
         String = 6,
-        EventSnapshot = 7
+        EventSnapshot = 7,
+        Int8 = 8,
+        UInt8 = 9,
+        Int16 = 10,
+        UInt16 = 11,
+        Int64 = 12,
+        UInt64 = 13,
+        Double = 14,
+        OwnedValue = 15
     }
 
     internal enum InvokeError : int
@@ -66,6 +74,15 @@ public static partial class Bridge
         return Unsafe.As<ulong, T>(ref result.Payload);
     }
 
+    /// <summary>Invokes an operation that returns an owned C++ record by value.</summary>
+    public static NativeValue InvokeValue(string name, params ReadOnlySpan<BridgeArgument> arguments)
+    {
+        var owner = new NativeValue();
+        var result = InvokeCore(name, arguments, ValueType.OwnedValue);
+        owner.Initialize(result.Pointer);
+        return owner;
+    }
+
     private static ValueType ResultType<T>() where T : unmanaged
     {
         if (typeof(T) == typeof(int))
@@ -87,6 +104,34 @@ public static partial class Bridge
         if (typeof(T) == typeof(nint))
         {
             return ValueType.Pointer;
+        }
+        if (typeof(T) == typeof(sbyte))
+        {
+            return ValueType.Int8;
+        }
+        if (typeof(T) == typeof(byte))
+        {
+            return ValueType.UInt8;
+        }
+        if (typeof(T) == typeof(short))
+        {
+            return ValueType.Int16;
+        }
+        if (typeof(T) == typeof(ushort))
+        {
+            return ValueType.UInt16;
+        }
+        if (typeof(T) == typeof(long))
+        {
+            return ValueType.Int64;
+        }
+        if (typeof(T) == typeof(ulong))
+        {
+            return ValueType.UInt64;
+        }
+        if (typeof(T) == typeof(double))
+        {
+            return ValueType.Double;
         }
         throw new NotSupportedException($"Unsupported bridge result type {typeof(T)}.");
     }
@@ -123,6 +168,10 @@ public static partial class Bridge
         }
         if (result.Type != expected)
         {
+            if (result.Type == ValueType.OwnedValue)
+            {
+                NativeValue.Release((NativeValue.Header*)result.Pointer);
+            }
             throw new InvalidOperationException($"'{name}' returned an unexpected result type: {result.Type}.");
         }
         return result;

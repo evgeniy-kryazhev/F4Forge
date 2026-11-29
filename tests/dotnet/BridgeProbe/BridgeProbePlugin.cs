@@ -11,6 +11,7 @@ public sealed class BridgeProbePlugin : IPlugin
     public void Start(PluginContext context)
     {
         var point = Bridge.Invoke<nint>("Test_GetPoint");
+        CheckExpandedBindings(point);
         var squaredLength = Bridge.Invoke<float>("NiPoint3.SqrLength", point);
         var dotProduct = Bindings.NiPoint3.Dot(point, point);
         if (squaredLength != 25f || dotProduct != 25f)
@@ -49,6 +50,52 @@ public sealed class BridgeProbePlugin : IPlugin
         CheckInputEvents();
         var resultPath = Path.Combine(context.Directory, "bridge-result.txt");
         File.WriteAllText(resultPath, sum.ToString(CultureInfo.InvariantCulture));
+    }
+
+    private static void CheckExpandedBindings(nint point)
+    {
+        using var axis = Bridge.InvokeValue("RE::NiPoint3::NiPoint3(float, float, float)", 0f, 0f, 1f);
+        using var cross = Bindings.NiPoint3.Cross(point, axis.Address);
+        if (Bindings.NiPoint3.Length(cross.Address) != 5f)
+        {
+            throw new InvalidOperationException("Construction, record return or out-of-line method failed.");
+        }
+        var component = Bridge.Invoke<nint>("RE::NiPoint3::operator[](unsigned long long) const", cross.Address, 1UL);
+        if (System.Runtime.InteropServices.Marshal.PtrToStructure<float>(component) != -3f)
+        {
+            throw new InvalidOperationException("Incorrect reference return or 64-bit index.");
+        }
+
+        var sample = Bridge.Invoke<nint>("Test_GetVariadicSample");
+        if (!Bridge.Invoke<bool>("Test_CheckVarargs", sample, 3, (short)-321, 1.25f, 0xFEED0123456789ABUL))
+        {
+            throw new InvalidOperationException("Incorrect C variadic promotions.");
+        }
+
+        using var rectangle = Bridge.InvokeValue("RE::NiRect<float>::NiRect(float, float, float, float)", 1f, 2f, 3f, 4f);
+        if (System.Runtime.InteropServices.Marshal.PtrToStructure<float>(rectangle.Address) != 1f)
+        {
+            throw new InvalidOperationException("Incorrect concrete template constructor.");
+        }
+
+        var lightStates = new List<bool?>();
+        using var subscription = Bridge.On<Events.PipboyLightEvent>(Events.PipboyLightEvent.Name,
+            (_, data) => lightStates.Add(data.Value));
+        Bridge.InvokeVoid("Test_EmitLightStates");
+        if (lightStates is not [null, false, true])
+        {
+            throw new InvalidOperationException("An optional event field lost its presence or value.");
+        }
+
+        try
+        {
+            Events.MenuOpenCloseEvent.ObserveUI(0);
+            throw new InvalidOperationException("The instance observer accepted a null UI.");
+        }
+        catch (ArgumentException)
+        {
+            // The source binding exists and checked its borrowed owner before touching the game.
+        }
     }
 
     private static void CheckCommonLibEvent()

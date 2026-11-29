@@ -12,6 +12,12 @@ struct EventField {
     std::string managedType;
     std::string pack;
     std::string unpack;
+    bool additional = false;
+};
+
+struct InstanceEventSource {
+    std::string owner;
+    std::string field;
 };
 
 struct EventDeclaration {
@@ -21,6 +27,7 @@ struct EventDeclaration {
     bool isInputCallback;
     std::vector<EventField> fields;
     std::vector<std::string> omitted;
+    std::map<std::string, InstanceEventSource> instanceSources;
 };
 
 class EventCatalog {
@@ -31,8 +38,9 @@ public:
 
 private:
     void ReadSource(CXCursor getter);
+    void ReadInstanceSource(CXCursor owner, CXCursor member);
     void ReadInputCallback(CXCursor callback);
-    void AddEvent(CXType payload, std::string sourceMethod, bool isInputCallback);
+    EventDeclaration* AddEvent(CXType payload, std::string sourceMethod, bool isInputCallback);
     std::map<std::string, EventDeclaration> events_;
     std::map<std::string, std::string> skippedInputCallbacks_;
 };

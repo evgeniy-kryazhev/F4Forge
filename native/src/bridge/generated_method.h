@@ -3,6 +3,9 @@
 #include "method_registry.h"
 #include <ffi.h>
 #include <array>
+#include <bit>
+#include <memory>
+#include <cstring>
 #include <functional>
 #include <type_traits>
 
@@ -19,9 +22,13 @@ inline void Register(MethodRegistry& registry, const char* signature, const char
 template<class T> struct WireType { using Type = T; };
 template<class T> struct WireType<T*> { using Type = void*; };
 template<class T> struct WireType<T&> { using Type = void*; };
+template<class T> struct WireType<T&&> { using Type = void*; };
+template<> struct WireType<std::nullptr_t> { using Type = void*; };
 template<> struct WireType<bool> { using Type = std::uint8_t; };
 template<class T> requires std::is_enum_v<T>
 struct WireType<T> { using Type = std::underlying_type_t<T>; };
+template<class T> requires (std::is_class_v<T> || std::is_union_v<T>)
+struct WireType<T> { using Type = void*; };
 template<class T> using Wire = typename WireType<T>::Type;
 
 template<class T>
@@ -29,16 +36,25 @@ constexpr ValueType Tag()
 {
     if constexpr (std::is_enum_v<T>) {
         return Tag<std::underlying_type_t<T>>();
-    } else if constexpr (std::is_pointer_v<T> || std::is_reference_v<T>) {
+    } else if constexpr (std::is_null_pointer_v<T> || std::is_pointer_v<T> || std::is_reference_v<T> || std::is_class_v<T> || std::is_union_v<T>) {
         return ValueType::Pointer;
     } else if constexpr (std::is_same_v<T, bool>) {
         return ValueType::Bool;
-    } else if constexpr (std::is_same_v<T, int>) {
+    } else if constexpr (std::is_integral_v<T> && sizeof(T) == 4 && std::is_signed_v<T>) {
         return ValueType::Int32;
-    } else if constexpr (std::is_same_v<T, unsigned int>) {
+    } else if constexpr (std::is_integral_v<T> && sizeof(T) == 4 && !std::is_signed_v<T>) {
         return ValueType::UInt32;
     } else if constexpr (std::is_same_v<T, float>) {
         return ValueType::Float;
+    } else if constexpr (std::is_same_v<T, double> || std::is_same_v<T, long double>) {
+        static_assert(sizeof(T) == sizeof(double));
+        return ValueType::Double;
+    } else if constexpr (std::is_integral_v<T> && sizeof(T) == 1) {
+        return std::is_signed_v<T> ? ValueType::Int8 : ValueType::UInt8;
+    } else if constexpr (std::is_integral_v<T> && sizeof(T) == 2) {
+        return std::is_signed_v<T> ? ValueType::Int16 : ValueType::UInt16;
+    } else if constexpr (std::is_integral_v<T> && sizeof(T) == 8) {
+        return std::is_signed_v<T> ? ValueType::Int64 : ValueType::UInt64;
     } else {
         static_assert(std::is_void_v<T>, "Unsupported binding type");
         return ValueType::Void;
@@ -56,6 +72,20 @@ ffi_type* FfiType()
         return &ffi_type_sint32;
     } else if constexpr (Tag<T>() == ValueType::UInt32) {
         return &ffi_type_uint32;
+    } else if constexpr (Tag<T>() == ValueType::Double) {
+        return &ffi_type_double;
+    } else if constexpr (Tag<T>() == ValueType::Int8) {
+        return &ffi_type_sint8;
+    } else if constexpr (Tag<T>() == ValueType::UInt8) {
+        return &ffi_type_uint8;
+    } else if constexpr (Tag<T>() == ValueType::Int16) {
+        return &ffi_type_sint16;
+    } else if constexpr (Tag<T>() == ValueType::UInt16) {
+        return &ffi_type_uint16;
+    } else if constexpr (Tag<T>() == ValueType::Int64) {
+        return &ffi_type_sint64;
+    } else if constexpr (Tag<T>() == ValueType::UInt64) {
+        return &ffi_type_uint64;
     } else {
         static_assert(Tag<T>() == ValueType::Float);
         return &ffi_type_float;
@@ -65,8 +95,16 @@ ffi_type* FfiType()
 template<class T>
 decltype(auto) Decode(Wire<T> value)
 {
-    if constexpr (std::is_reference_v<T>) {
+    if constexpr (std::is_null_pointer_v<T>) {
+        return nullptr;
+    } else if constexpr (std::is_rvalue_reference_v<T>) {
+        return std::move(*static_cast<std::remove_reference_t<T>*>(value));
+    } else if constexpr (std::is_lvalue_reference_v<T>) {
         return *static_cast<std::remove_reference_t<T>*>(value);
+    } else if constexpr (std::is_class_v<T> || std::is_union_v<T>) {
+        return *static_cast<const T*>(value);
+    } else if constexpr (std::is_pointer_v<T>) {
+        return reinterpret_cast<T>(value);
     } else {
         return static_cast<T>(value);
     }
@@ -79,17 +117,10 @@ F4SEValue Encode(T value)
     if constexpr (std::is_enum_v<T>) {
         result = Encode(static_cast<std::underlying_type_t<T>>(value));
     } else if constexpr (std::is_pointer_v<T>) {
-        result.pointer = value;
-    } else if constexpr (std::is_same_v<T, bool>) {
-        result.boolean = value;
-    } else if constexpr (std::is_same_v<T, int>) {
-        result.integer = value;
-    } else if constexpr (std::is_same_v<T, unsigned int>) {
-        result.unsignedInteger = value;
-    } else if constexpr (std::is_same_v<T, float>) {
-        result.number = value;
+        result.storage = reinterpret_cast<std::uintptr_t>(value);
     } else {
-        static_assert(sizeof(T) == 0, "Unsupported binding result");
+        static_assert(std::is_arithmetic_v<T> && sizeof(T) <= sizeof(result.storage));
+        std::memcpy(&result.storage, &value, sizeof(T));
     }
     return result;
 }
@@ -105,16 +136,17 @@ template<class... Args>
 F4SEValue InvokeThunk(std::span<const F4SEValue> arguments, void (*thunk)(F4SEValue*, Wire<Args>...) noexcept)
 {
     constexpr std::array<ValueType, sizeof...(Args)> tags{Tag<Args>()...};
-    constexpr std::array<bool, sizeof...(Args)> required{std::is_reference_v<Args>...};
+    constexpr std::array<bool, sizeof...(Args)> required{(std::is_reference_v<Args> || std::is_class_v<Args> || std::is_union_v<Args>)...};
     if (arguments.size() != tags.size()) {
         return {ValueType::Error, {.error = InvokeError::InvalidArguments}};
     }
+    constexpr std::array<bool, sizeof...(Args)> nullOnly{std::is_null_pointer_v<Args>...};
     F4SEValue result{};
     auto* output = &result;
     std::array<void*, 1 + sizeof...(Args)> slots{&output};
     for (std::size_t index = 0; index < arguments.size(); ++index) {
         const auto& value = arguments[index];
-        if (value.type != tags[index] || (required[index] && !value.pointer)) {
+        if (value.type != tags[index] || (required[index] && !value.pointer) || (nullOnly[index] && value.pointer)) {
             return {ValueType::Error, {.error = InvokeError::InvalidArguments}};
         }
         slots[index + 1] = const_cast<void*>(static_cast<const void*>(&value.storage));
@@ -128,14 +160,45 @@ F4SEValue InvokeThunk(std::span<const F4SEValue> arguments, void (*thunk)(F4SEVa
     return result;
 }
 
+struct OwnedResultHeader {
+    const void* address;
+    void (*destroy)(const void*) noexcept;
+    const void* owner;
+};
+
+template<class T>
+struct OwnedResult {
+    OwnedResultHeader header;
+    T value;
+};
+
+template<class T, class... Args>
+T Construct(Args... arguments)
+{
+    return T(std::forward<Args>(arguments)...);
+}
+
 template<auto Method, class... Args>
 F4SEValue Call(std::span<const F4SEValue> arguments) noexcept
 {
     return InvokeThunk<Args...>(arguments, +[](F4SEValue* result, Wire<Args>... values) noexcept {
         try {
-            if constexpr (std::is_void_v<std::invoke_result_t<decltype(Method), Args...>>) {
+            using Result = std::invoke_result_t<decltype(Method), Args...>;
+            if constexpr (std::is_void_v<Result>) {
                 std::invoke(Method, Decode<Args>(values)...);
                 *result = {ValueType::Void, {}};
+            } else if constexpr (std::is_reference_v<Result>) {
+                auto&& reference = std::invoke(Method, Decode<Args>(values)...);
+                *result = Encode(std::addressof(reference));
+            } else if constexpr (std::is_class_v<Result> || std::is_union_v<Result>) {
+                // Aggregate initialization constructs the return value directly in its final storage.
+                using Box = OwnedResult<Result>;
+                auto box = std::unique_ptr<Box>(new Box{{}, std::invoke(Method, Decode<Args>(values)...)});
+                box->header.address = std::addressof(box->value);
+                box->header.destroy = [](const void* address) noexcept { delete static_cast<const Box*>(address); };
+                box->header.owner = box.get();
+                *result = {ValueType::OwnedValue, {.pointer = &box->header}};
+                box.release();
             } else {
                 *result = Encode(std::invoke(Method, Decode<Args>(values)...));
             }
