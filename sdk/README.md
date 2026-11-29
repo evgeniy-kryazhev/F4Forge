@@ -78,6 +78,22 @@ Use at most 24 bits for a regular mod's local ID and 12 bits for a light mod's l
 
 `LoadedMod.FindByNativeName` searches both loaded collections with a live `std::string_view`, such as the result of `Bindings.TESFile.GetFilename`. The caller owns this `NativeValue` and must dispose it. The current binding catalog has no general conversion between a managed filename and `std::string_view`.
 
+## Actor inventory and equipment
+
+Pass the item's base `GameForm` to `actor.Inventory.GetItemCount(item)`, `actor.Equipment.Equip(item)` or `actor.Equipment.Unequip(item)`. For example, to equip one copy from the player's inventory:
+
+```csharp
+if (Player.GetSingleton() is { } actor && GameForm.Find(itemFormId) is { } item)
+{
+    if (actor.Inventory.GetItemCount(item) > 0 && actor.Equipment.Equip(item))
+    {
+        context.Log.Info($"Equipped item {item.Id:X8}.");
+    }
+}
+```
+
+`TryGetItemCount(item, out var count)` preserves the game's success flag and accepts `countComponent: true` for crafting components. Equipment calls default to one item from stack 0 and let the engine choose the slot. Use the optional `count` and `stackId` arguments to target another quantity or stack. Both operations request immediate processing with sounds and return false if the form is not a bound object, the equipment manager is unavailable, or the game rejects the request. Use these views on the game thread while the actor and form are alive.
+
 ## World objects
 
 Import `F4Forge.World` to work with placed references. `WorldObject.Find(runtimeFormId)`, `GameForm.As<WorldObject>()` and `LoadedMod.LookupForm<WorldObject>(localId)` recognize reference-derived records, including actors. A missing reference or a base item record returns null. Use `Actor.AsWorldObject()` when you already have an actor.

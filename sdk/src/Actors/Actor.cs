@@ -21,6 +21,12 @@ public sealed partial record Actor : IGameForm<Actor>
     /// <summary>The form ID of this actor reference.</summary>
     public uint FormId => Bindings.TESForm.GetFormID(Handle);
 
+    /// <summary>Queries item counts in this actor's live inventory.</summary>
+    public ActorInventory Inventory => new(AsWorldObject());
+
+    /// <summary>Equips and unequips inventory items on this actor.</summary>
+    public ActorEquipment Equipment => new(this);
+
     /// <summary>Views the same live actor as its primary TESObjectREFR base.</summary>
     public WorldObject AsWorldObject() => new(Handle);
 
