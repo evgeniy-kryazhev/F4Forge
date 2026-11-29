@@ -62,6 +62,58 @@ public sealed class ActorTests : IDisposable
         Assert.NotEqual(actor, Actor.FromHandle(0xFEED));
     }
 
+    [Theory]
+    [InlineData(typeof(Bindings.Actor), typeof(Actor))]
+    [InlineData(typeof(Bindings.PlayerCharacter), typeof(PlayerCharacter))]
+    public void PublicSdkCoversEveryDeclaredBinding(Type bindings, Type sdk)
+    {
+        var aliases = new Dictionary<string, string>
+        {
+            ["GetCannibal"] = "IsCannibal",
+            ["GetGhost"] = "IsGhost",
+            ["GetNPC"] = "BaseNpcAddress",
+            ["GetBodyPartData"] = "BodyPartDataAddress",
+            ["GetCombatGroup"] = "CombatGroupAddress",
+            ["GetCombatStyle"] = "CombatStyleAddress",
+            ["GetSpeakingAnimArchType"] = "SpeakingAnimationArchetypeAddress",
+            ["GetCurrentFireLocation"] = "TryGetCurrentFireLocation",
+            ["GetDifficultyLevel"] = "Difficulty",
+            ["HasLOSToTarget"] = "HasLineOfSightTo",
+            ["KillImpl"] = "Kill",
+            ["QLastRiddenMount"] = "GetLastRiddenMount",
+            ["QSpeakingDone"] = "IsSpeakingDone",
+        };
+        foreach (var method in bindings.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static))
+        {
+            var name = aliases.GetValueOrDefault(method.Name, method.Name);
+            var property = name.StartsWith("Get", StringComparison.Ordinal) ? name[3..] : name;
+            Assert.True(sdk.GetMember(name).Length > 0 || sdk.GetProperty(property) is not null,
+                $"Missing SDK member for {bindings.Name}.{method.Name}");
+        }
+    }
+
+    [Fact]
+    public void PerkEventPreservesSenderAndStopsAfterUnsubscribe()
+    {
+        var received = new List<(object?, Events.PerkValueEventsPerkValueChangedEvent)>();
+        var payload = new Events.PerkValueEventsPerkValueChangedEvent(1, 0x20, 3) { Owner = 2u };
+        void OnPerk(object? sender, Events.PerkValueEventsPerkValueChangedEvent data) => received.Add((sender, data));
+
+        ActorEvents.OnPerkValueChanged += OnPerk;
+        try
+        {
+            Bridge.Publish(Events.PerkValueEventsPerkValueChangedEvent.Name, (nint)0x10, payload);
+        }
+        finally
+        {
+            ActorEvents.OnPerkValueChanged -= OnPerk;
+        }
+        Bridge.Publish(Events.PerkValueEventsPerkValueChangedEvent.Name, null, payload);
+        var delivery = Assert.Single(received);
+        Assert.Equal((nint)0x10, Assert.IsType<nint>(delivery.Item1));
+        Assert.Equal(payload, delivery.Item2);
+    }
+
     public void Dispose()
     {
         Directory.Delete(_directory, recursive: true);

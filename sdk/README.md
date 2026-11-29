@@ -27,6 +27,24 @@ public sealed class DeathLogPlugin : IPlugin
 
 `Player.GetSingleton()` reads the current player and returns null when unavailable. `Actor.Handle` exposes the borrowed native address for calls through `Bridge.Invoke`. Use actor references only while their game objects are alive.
 
+### Actors and the player
+
+`Actor.Find(formId)` resolves a live actor reference. `Player.Current` exposes player-specific operations and its `Actor` property provides the shared actor API. For example, a plugin can read the player's position, level and perk rank from a game callback.
+
+```csharp
+if (Player.Current is { } player && Perk.Find(perkFormId) is { } perk)
+{
+    var actor = player.Actor;
+    var (heading, looking) = actor.GetEyeAngles();
+    context.Log.Info($"Level {actor.Level}, position {actor.Position}, eye angles {heading}/{looking}");
+    context.Log.Info($"Perk rank {actor.GetPerkRank(perk)}, difficulty {player.Difficulty}");
+}
+```
+
+The SDK covers the catalogued methods declared by `RE::Actor` and `RE::PlayerCharacter`. Some engine operations require borrowed native objects such as an equipment instance or a perk visitor. The corresponding SDK methods document their C++ argument types. Dispose returned `NativeValue` objects on the appropriate engine thread.
+
+For actor-specific event sources, subscribe to an event such as `ActorEvents.OnPerkValueChanged` and call `actor.ObserveEvents()` on each live actor of interest. `player.ObserveEvents()` also enables the player's four additional sources. Registration is idempotent. Subscribers receive all observed sources, and the sender holds the native event-source address. Global events such as `ActorEvents.OnEnterSneaking` and `ActorEvents.OnDeath` are available without instance registration.
+
 Import `F4Forge.Game` and subscribe in `IPlugin.Start` to receive game events on the thread that raised them.
 
 ```csharp

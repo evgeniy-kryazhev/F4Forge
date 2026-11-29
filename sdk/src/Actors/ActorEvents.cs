@@ -5,7 +5,7 @@ namespace F4Forge.Actors;
 using F4Forge.Bridge;
 
 /// <summary>Gameplay events for actors.</summary>
-public static class ActorEvents
+public static partial class ActorEvents
 {
     private static readonly Lock Gate = new();
     private static Action<Actor>? _deathHandlers;
