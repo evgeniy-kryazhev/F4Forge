@@ -1,0 +1,85 @@
+name: Build F4Forge
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  check-tag:
+    if: github.event_name == 'push' && github.event.created && !github.event.deleted
+    runs-on: ubuntu-latest
+    outputs:
+      on-main: ${{ steps.check.outputs.on-main }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check that the tagged commit belongs to main
+        id: check
+        shell: bash
+        run: |
+          main=$(git branch --remotes --list origin/main --contains HEAD)
+          if [[ -n "$main" ]]; then
+            echo 'on-main=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Skipping a tag outside main.'
+          fi
+
+  build:
+    needs: check-tag
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.check-tag.outputs.on-main == 'true') }}
+    runs-on: windows-2025
+    environment: ${{ github.event_name == 'push' && 'nuget' || 'build' }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Check the SDK version against the tag
+        if: github.event_name == 'push'
+        shell: pwsh
+        run: |
+          $version = dotnet msbuild sdk/src/F4Forge.Net.csproj -nologo -getProperty:PackageVersion -p:Configuration=Release
+          if ($LASTEXITCODE -ne 0 -or $env:GITHUB_REF_NAME -cne "v$version") {
+              throw "Tag '$env:GITHUB_REF_NAME' must match SDK version 'v$version'."
+          }
+      - uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: '3.1.2'
+      - name: Install libclang
+        run: choco upgrade llvm --version=21.1.8 --allow-downgrade --yes
+      - name: Build F4Forge.dll and run tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          xmake f -y -p windows -a x64 -m releasedbg
+          xmake build -j 2 F4Forge.Hosting.Tests
+          xmake run F4Forge.Hosting.Tests
+          dotnet test F4Forge.slnx -c Release -p:F4ForgeBindingsReady=true
+      - name: Pack the SDK
+        if: github.event_name == 'push'
+        run: dotnet pack sdk/src/F4Forge.Net.csproj -c Release --no-build -o build/release
+      - uses: NuGet/login@v1
+        if: github.event_name == 'push'
+        id: login
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Publish F4Forge.Net
+        if: github.event_name == 'push'
+        env:
+          NUGET_TOKEN: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          dotnet nuget push "build/release/F4Forge.Net.$version.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$env:NUGET_TOKEN" --skip-duplicate
