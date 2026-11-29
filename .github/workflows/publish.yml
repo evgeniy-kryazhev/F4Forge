@@ -1,0 +1,67 @@
+name: Publish F4Forge
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: ./.github/actions/build-release
+
+  publish:
+    if: github.event_name == 'release'
+    runs-on: windows-2025
+    environment: nuget
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: ./.github/actions/build-release
+        id: build
+        with:
+          release-tag: ${{ github.event.release.tag_name }}
+
+      - name: Attach F4Forge.dll to the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$env:RELEASE_TAG" build/dist/F4Forge.dll --clobber
+
+      - name: Authenticate with NuGet Trusted Publishing
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      - name: Publish SDK to NuGet
+        env:
+          NUGET_TOKEN: ${{ steps.login.outputs.NUGET_API_KEY }}
+          VERSION: ${{ steps.build.outputs.version }}
+        run: dotnet nuget push "build/release/F4Forge.Net.$env:VERSION.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$env:NUGET_TOKEN" --skip-duplicate
+
+      - name: Publish the mod ZIP to Nexus Mods
+        uses: Nexus-Mods/upload-action@f6e1e2ea683dfe8f88cccf642c6e0e69ab66825e # v1.0.0-beta.8
+        with:
+          api_key: ${{ secrets.NEXUSMODS_API_KEY }}
+          file_id: ${{ vars.NEXUSMODS_FILE_ID }}
+          filename: build/release/F4Forge-${{ steps.build.outputs.version }}.zip
+          version: ${{ steps.build.outputs.version }}
+          display_name: F4Forge ${{ steps.build.outputs.version }}
+          category: main
