@@ -2,7 +2,7 @@
     <PropertyGroup>
         <AssemblyName>F4Forge.Net</AssemblyName>
         <RootNamespace>F4Forge</RootNamespace>
-        <Version>0.4.0</Version>
+        <Version>0.4.1</Version>
         <PackageId>F4Forge.Net</PackageId>
         <Authors>F4Forge contributors</Authors>
         <Description>Managed SDK for writing C# Fallout 4 plugins for the F4Forge F4SE host.</Description>
