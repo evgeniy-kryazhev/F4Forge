@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "F4Forge contributors",
+  "classifications": ["Games", "Fallout 4"],
+  "identity": "F4Forge.Templates.Plugin.CSharp",
+  "name": "F4Forge C# plugin for Fallout 4",
+  "shortName": "f4forge-plugin",
+  "sourceName": "F4ForgePlugin",
+  "preferNameDirectory": true,
+  "sources": [
+    {
+      "modifiers": [
+        { "exclude": ["dist/**"] }
+      ]
+    }
+  ],
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  }
+}

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <PackageId>F4Forge.Templates</PackageId>
+        <PackageType>Template</PackageType>
+        <Authors>F4Forge contributors</Authors>
+        <Description>Project templates for writing C# Fallout 4 plugins for F4Forge.</Description>
+        <RepositoryUrl>https://github.com/evgeniy-kryazhev/F4Forge</RepositoryUrl>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+        <EnableDefaultItems>false</EnableDefaultItems>
+        <IncludeBuildOutput>false</IncludeBuildOutput>
+        <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+        <!-- NuGet must include the hidden .template.config directory. -->
+        <NoDefaultExcludes>true</NoDefaultExcludes>
+    </PropertyGroup>
+    <ItemGroup>
+        <Content Include="F4Forge.Plugin/**/*"
+                 Exclude="F4Forge.Plugin/bin/**;F4Forge.Plugin/obj/**;F4Forge.Plugin/dist/**"
+                 PackagePath="content/F4Forge.Plugin/%(RecursiveDir)%(Filename)%(Extension)" />
+        <Content Include="README.md" PackagePath="/" />
+    </ItemGroup>
+</Project>

@@ -14,6 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       on-main: ${{ steps.check.outputs.on-main }}
+      templates-changed: ${{ steps.templates.outputs.changed }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,6 +29,19 @@ jobs:
             echo 'on-main=true' >> "$GITHUB_OUTPUT"
           else
             echo 'Skipping a tag outside main.'
+          fi
+      - name: Check for template changes since the previous release
+        id: templates
+        if: steps.check.outputs.on-main == 'true'
+        shell: bash
+        run: |
+          if ! previous=$(git describe --tags --match 'v[0-9]*' --abbrev=0 HEAD^ 2>/dev/null); then
+            # On the first release, compare the tagged files with an empty tree.
+            previous=$(git hash-object -t tree /dev/null)
+          fi
+          changes=$(git diff --name-only "$previous" HEAD -- templates/)
+          if [[ -n "$changes" ]]; then
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
           fi
 
   build:
@@ -69,6 +83,18 @@ jobs:
       - name: Pack the SDK
         if: github.event_name == 'push'
         run: dotnet pack sdk/F4Forge.Common/F4Forge.Common.csproj -c Release --no-build -o build/release
+      - name: Pack and verify project templates
+        if: needs.check-tag.outputs.templates-changed == 'true'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          dotnet pack templates/F4Forge.Templates.csproj -c Release -p:PackageVersion=$version -o build/release
+          dotnet new install "./build/release/F4Forge.Templates.$version.nupkg"
+          dotnet new f4forge-plugin -n ExamplePlugin -o build/template-check/ExamplePlugin
+          if (!(Test-Path -LiteralPath build/template-check/ExamplePlugin/ExamplePlugin.csproj)) {
+            throw "The packaged template did not generate the plugin project."
+          }
       - uses: NuGet/login@v1
         if: github.event_name == 'push'
         id: login
@@ -81,3 +107,10 @@ jobs:
         run: |
           $version = $env:GITHUB_REF_NAME.Substring(1)
           dotnet nuget push "build/release/F4Forge.$version.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$env:NUGET_TOKEN" --skip-duplicate
+      - name: Publish F4Forge.Templates
+        if: needs.check-tag.outputs.templates-changed == 'true'
+        env:
+          NUGET_TOKEN: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          dotnet nuget push "build/release/F4Forge.Templates.$version.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$env:NUGET_TOKEN" --skip-duplicate
