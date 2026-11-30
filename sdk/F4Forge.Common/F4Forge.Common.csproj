@@ -7,7 +7,7 @@
         <Nullable>enable</Nullable>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <RootNamespace>F4Forge</RootNamespace>
-        <Version>0.4.1</Version>
+        <Version>0.4.2</Version>
         <PackageId>F4Forge</PackageId>
         <Authors>F4Forge contributors</Authors>
         <Description>Managed SDK for writing C# Fallout 4 plugins for the F4Forge F4SE host.</Description>
