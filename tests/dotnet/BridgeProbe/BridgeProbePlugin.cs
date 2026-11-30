@@ -20,7 +20,7 @@ public sealed class BridgeProbePlugin : IPlugin
         CheckExpandedBindings(point);
         CheckNativeData();
         CheckVTableAddresses();
-        var squaredLength = Bridge.Invoke<float>("NiPoint3.SqrLength", point);
+        var squaredLength = Bridge.Invoke<float>("RE::NiPoint3::SqrLength() const", point);
         var dotProduct = Bindings.NiPoint3.Dot(point, point);
         if (squaredLength != 25f || dotProduct != 25f)
         {

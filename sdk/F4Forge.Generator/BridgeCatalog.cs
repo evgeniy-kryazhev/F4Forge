@@ -389,7 +389,6 @@ internal sealed class BridgeCatalog(HashSet<string> symbols)
                     managed.AppendLine($"        public const string {name}Callback{parameterIndex} = \"{eventName}\";");
                     catalog.AppendLine($"\n- Callback parameter {parameterIndex} of `{route}` publishes `{eventName}`.");
                 }
-                registrations.AppendLine($"    registry.Register(\"{managedOwner}.{name}\", registry.Find(\"{route}\"));");
                 catalog.AppendLine($"\n- `{route}` → `Bindings.{managedOwner}.{name}`");
             }
             managed.AppendLine("    }");
