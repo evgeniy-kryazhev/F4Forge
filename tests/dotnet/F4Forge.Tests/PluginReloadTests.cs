@@ -92,7 +92,7 @@ public sealed class PluginReloadTests : IDisposable
         });
         Deploy(Target, "old");
         loader.LoadDirectory(_root);
-        var button = new Events.ButtonEvent(0, 0, 0, 0, 0, 30, false, 1, 0);
+        var button = new Events.ButtonEvent { Device = 0, IdCode = 30, Value = 1 };
         var inputDispatch = Task.Run(() => Bridge.Publish(Events.ButtonEvent.Name, null, button));
         var gameDispatch = Task.Run(() => Bridge.Publish(Events.TESLoadGameEvent.Name, null, new Events.TESLoadGameEvent()));
         try
@@ -150,7 +150,7 @@ public sealed class PluginReloadTests : IDisposable
     {
         log.Clear();
         Bridge.Publish(Events.TESLoadGameEvent.Name, null, new Events.TESLoadGameEvent());
-        var press = new Events.ButtonEvent(0, 0, 0, 0, 0, 30, false, 1, 0);
+        var press = new Events.ButtonEvent { Device = 0, IdCode = 30, Value = 1 };
         Bridge.Publish(Events.ButtonEvent.Name, null, press);
         string[] expected =
         [

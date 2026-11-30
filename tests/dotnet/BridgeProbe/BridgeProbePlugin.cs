@@ -89,7 +89,8 @@ public sealed class BridgeProbePlugin : IPlugin
             throw new InvalidOperationException("Construction, record return or out-of-line method failed.");
         }
         var component = Bridge.Invoke<nint>("RE::NiPoint3::operator[](unsigned long long) const", cross.Address, 1UL);
-        if (System.Runtime.InteropServices.Marshal.PtrToStructure<float>(component) != -3f)
+        if (component != NativeData.RE__NiPoint3.Address_y(cross.Address) ||
+            NativeData.RE__NiPoint3.Read_y(cross.Address) != -3f)
         {
             throw new InvalidOperationException("Incorrect reference return or 64-bit index.");
         }
@@ -101,17 +102,16 @@ public sealed class BridgeProbePlugin : IPlugin
         }
 
         using var rectangle = Bridge.InvokeValue("RE::NiRect<float>::NiRect(float, float, float, float)", 1f, 2f, 3f, 4f);
-        if (System.Runtime.InteropServices.Marshal.PtrToStructure<float>(rectangle.Address) != 1f ||
-            NativeData.RE__NiRect_3Cfloat_3E.Read_left(rectangle.Address) != 1f)
+        if (NativeData.RE__NiRect_3Cfloat_3E.Read_left(rectangle.Address) != 1f)
         {
             throw new InvalidOperationException("Incorrect concrete template constructor.");
         }
 
         var lightStates = new List<bool?>();
         using var subscription = Bridge.On<Events.PipboyLightEvent>(Events.PipboyLightEvent.Name,
-            (_, data) => lightStates.Add(data.Value));
+            (_, data) => lightStates.Add(data.OptionalValue));
         var sdkLightStates = new List<bool?>();
-        void OnLight(object? sender, Events.PipboyLightEvent data) => sdkLightStates.Add(data.Value);
+        void OnLight(object? sender, Events.PipboyLightEvent data) => sdkLightStates.Add(data.OptionalValue);
         PipboyEvents.OnPipboyLight += OnLight;
         try
         {

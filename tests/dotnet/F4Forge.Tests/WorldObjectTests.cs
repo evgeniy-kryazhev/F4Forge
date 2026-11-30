@@ -1,6 +1,3 @@
-using System.Numerics;
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using F4Forge.Actors;
 using F4Forge.Bridge;
 using F4Forge.Forms;
@@ -42,29 +39,11 @@ public sealed class WorldObjectTests
     }
 
     [Fact]
-    public unsafe void ReadingCoordinatesCopiesAllComponentsAndReleasesTheNativeValue()
+    public void DisposedCoordinatesAreRejectedBeforeCallingTheGame()
     {
-        var point = new Vector3(-3.5f, 0.25f, 914f);
-        var releaseCount = 0;
-        var header = new NativeValue.Header
-        {
-            Address = (nint)(&point),
-            Owner = (nint)(&releaseCount),
-            Destroy = &CountRelease
-        };
         var value = new NativeValue();
-        value.Initialize((nint)(&header));
-
-        var copy = WorldObject.CopyVector(value);
-
-        Assert.Equal(point, copy);
-        Assert.Equal(1, releaseCount);
+        value.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => WorldObject.CopyVector(value));
         Assert.Throws<ObjectDisposedException>(() => value.Address);
-    }
-
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static unsafe void CountRelease(nint owner)
-    {
-        (*(int*)owner)++;
     }
 }

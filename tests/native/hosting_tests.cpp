@@ -79,7 +79,7 @@ int main(int argc, char* argv[])
         const std::filesystem::path binaries = L"tests/dotnet/Fixture/bin/Release/net10.0";
         const auto settingsPath = managedPlugins / "HelloWorld.settings/Examples.HelloWorld.HelloWorldSettings.json";
         if (menu) {
-            std::filesystem::copy_file("examples/HelloWorld/bin/Release/net10.0/HelloWorld.dll", managedPlugins / "HelloWorld.dll", overwrite);
+            std::filesystem::copy_file("tests/dotnet/ReloadFixture/bin/Release/net10.0/HelloWorld.dll", managedPlugins / "HelloWorld.dll", overwrite);
             std::filesystem::copy_file("tests/dotnet/MenuFixture/bin/Release/net10.0/MenuFixture.dll", managedPlugins / "MenuFixture.dll", overwrite);
             std::filesystem::remove(managedPlugins / "MenuFixture.settings/F4Forge.Tests.MenuFixture.MenuSettings.json");
             std::filesystem::remove(settingsPath);

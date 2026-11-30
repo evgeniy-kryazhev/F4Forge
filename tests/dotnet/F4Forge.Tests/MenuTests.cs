@@ -21,7 +21,7 @@ public sealed class MenuTests
         var observed = new List<nint>();
         var notifications = new MenuNotifications(() => ui, observed.Add);
         var received = new List<Events.MenuOpenCloseEvent>();
-        var opened = new Events.MenuOpenCloseEvent(true) { MenuName = "PipboyMenu" };
+        var opened = new Events.MenuOpenCloseEvent("PipboyMenu", true);
         var closed = opened with { Opening = false };
         void OnChange(object? sender, Events.MenuOpenCloseEvent change) => received.Add(change);
 
@@ -66,7 +66,7 @@ public sealed class MenuTests
         notifications.Add(OnChange);
         try
         {
-            Bridge.Publish(Events.MenuOpenCloseEvent.Name, null, new Events.MenuOpenCloseEvent(true));
+            Bridge.Publish(Events.MenuOpenCloseEvent.Name, null, new Events.MenuOpenCloseEvent(null, true));
             Assert.Equal(1, calls);
         }
         finally

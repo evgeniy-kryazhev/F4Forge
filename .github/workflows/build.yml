@@ -33,8 +33,6 @@ jobs:
   build:
     needs: check-tag
     if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.check-tag.outputs.on-main == 'true') }}
-    # libclang 21 reads the MSVC STL when generating the CommonLibF4 bindings.
-    # Use the VS 2022 headers because libclang 21 cannot parse the 14.52 formatter.
     runs-on: windows-2022
     environment: ${{ github.event_name == 'push' && 'nuget' || 'build' }}
     permissions:
@@ -52,15 +50,13 @@ jobs:
         if: github.event_name == 'push'
         shell: pwsh
         run: |
-          $version = dotnet msbuild sdk/src/F4Forge.csproj -nologo -getProperty:PackageVersion -p:Configuration=Release
+          $version = dotnet msbuild sdk/F4Forge.Common/F4Forge.Common.csproj -nologo -getProperty:PackageVersion -p:Configuration=Release
           if ($LASTEXITCODE -ne 0 -or $env:GITHUB_REF_NAME -cne "v$version") {
               throw "Tag '$env:GITHUB_REF_NAME' must match SDK version 'v$version'."
           }
       - uses: xmake-io/github-action-setup-xmake@v1
         with:
           xmake-version: '3.1.2'
-      - name: Install libclang
-        run: choco upgrade llvm --version=21.1.8 --allow-downgrade --yes
       - name: Build F4Forge.dll and run tests
         shell: pwsh
         run: |
@@ -69,10 +65,10 @@ jobs:
           xmake f -y -p windows -a x64 -m releasedbg --vs=2022
           xmake build -j 2 F4Forge.Hosting.Tests
           xmake run F4Forge.Hosting.Tests
-          dotnet test F4Forge.slnx -c Release -p:F4ForgeBindingsReady=true
+          dotnet test tests/dotnet/F4Forge.Tests/F4Forge.Tests.csproj -c Release -p:F4ForgeBindingsReady=true
       - name: Pack the SDK
         if: github.event_name == 'push'
-        run: dotnet pack sdk/src/F4Forge.csproj -c Release --no-build -o build/release
+        run: dotnet pack sdk/F4Forge.Common/F4Forge.Common.csproj -c Release --no-build -o build/release
       - uses: NuGet/login@v1
         if: github.event_name == 'push'
         id: login

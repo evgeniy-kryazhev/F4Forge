@@ -7,9 +7,28 @@
 #include <memory>
 #include <cstring>
 #include <functional>
+#include <tuple>
 #include <type_traits>
 
 namespace f4forge::bindings {
+
+template<class Result, class... Arguments>
+struct SignatureTypes {
+    using Return = Result;
+    template<std::size_t Index>
+    using Argument = std::tuple_element_t<Index, std::tuple<Arguments...>>;
+};
+
+// These declarations are used only by decltype. Overload deduction preserves
+// native template arguments that the CppSharp AST does not serialize.
+template<class R, class... A>
+SignatureTypes<R, A...> SignatureOf(R (*)(A...));
+
+template<class R, class C, class... A>
+SignatureTypes<R, A...> SignatureOf(R (C::*)(A...));
+
+template<class R, class C, class... A>
+SignatureTypes<R, A...> SignatureOf(R (C::*)(A...) const);
 
 inline void Register(MethodRegistry& registry, const char* signature, const char* shortName, MethodHandler handler)
 {
@@ -34,7 +53,9 @@ template<class T> using Wire = typename WireType<T>::Type;
 template<class T>
 constexpr ValueType Tag()
 {
-    if constexpr (std::is_enum_v<T>) {
+    if constexpr (!std::is_same_v<T, std::remove_cv_t<T>>) {
+        return Tag<std::remove_cv_t<T>>();
+    } else if constexpr (std::is_enum_v<T>) {
         return Tag<std::underlying_type_t<T>>();
     } else if constexpr (std::is_null_pointer_v<T> || std::is_pointer_v<T> || std::is_reference_v<T> || std::is_class_v<T> || std::is_union_v<T>) {
         return ValueType::Pointer;
@@ -116,6 +137,8 @@ F4SEValue Encode(T value)
     F4SEValue result{Tag<T>(), {}};
     if constexpr (std::is_enum_v<T>) {
         result = Encode(static_cast<std::underlying_type_t<T>>(value));
+    } else if constexpr (std::is_null_pointer_v<T>) {
+        result.storage = 0;
     } else if constexpr (std::is_pointer_v<T>) {
         result.storage = reinterpret_cast<std::uintptr_t>(value);
     } else {
@@ -160,18 +183,6 @@ F4SEValue InvokeThunk(std::span<const F4SEValue> arguments, void (*thunk)(F4SEVa
     return result;
 }
 
-struct OwnedResultHeader {
-    const void* address;
-    void (*destroy)(const void*) noexcept;
-    const void* owner;
-};
-
-template<class T>
-struct OwnedResult {
-    OwnedResultHeader header;
-    T value;
-};
-
 template<class T, class... Args>
 T Construct(Args... arguments)
 {
@@ -191,14 +202,12 @@ F4SEValue Call(std::span<const F4SEValue> arguments) noexcept
                 auto&& reference = std::invoke(Method, Decode<Args>(values)...);
                 *result = Encode(std::addressof(reference));
             } else if constexpr (std::is_class_v<Result> || std::is_union_v<Result>) {
-                // Aggregate initialization constructs the return value directly in its final storage.
-                using Box = OwnedResult<Result>;
-                auto box = std::unique_ptr<Box>(new Box{{}, std::invoke(Method, Decode<Args>(values)...)});
-                box->header.address = std::addressof(box->value);
-                box->header.destroy = [](const void* address) noexcept { delete static_cast<const Box*>(address); };
-                box->header.owner = box.get();
-                *result = {ValueType::OwnedValue, {.pointer = &box->header}};
-                box.release();
+                // Direct initialization supports immovable C++ results.
+                struct Storage { Result value; };
+                std::shared_ptr<Storage> owner(new Storage{std::invoke(Method, Decode<Args>(values)...)});
+                const auto address = std::addressof(owner->value);
+                TrackOwnedResult(std::shared_ptr<const void>(std::move(owner), address));
+                *result = {ValueType::OwnedValue, {.pointer = address}};
             } else {
                 *result = Encode(std::invoke(Method, Decode<Args>(values)...));
             }

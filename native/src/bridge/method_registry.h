@@ -3,6 +3,7 @@
 #include "channel.h"
 
 #include <map>
+#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -23,6 +24,7 @@ private:
 // The linked host supplies its bindings once, before the registry is published.
 void RegisterHostMethods(MethodRegistry& registry);
 void RegisterCommonLibMethods(MethodRegistry& registry);
+void TrackOwnedResult(std::shared_ptr<const void> value);
 const MethodRegistry& GetMethodRegistry();
 
 }

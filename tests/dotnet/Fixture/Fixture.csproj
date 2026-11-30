@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <ItemGroup>
-        <ProjectReference Include="../../../sdk/src/F4Forge.csproj" />
+        <ProjectReference Include="../../../sdk/F4Forge.Common/F4Forge.Common.csproj" />
         <ProjectReference Include="../FixtureDependency/FixtureDependency.csproj" />
     </ItemGroup>
 </Project>

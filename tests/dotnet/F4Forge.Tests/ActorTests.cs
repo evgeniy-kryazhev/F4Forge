@@ -96,7 +96,7 @@ public sealed class ActorTests : IDisposable
     public void PerkEventPreservesSenderAndStopsAfterUnsubscribe()
     {
         var received = new List<(object?, Events.PerkValueEventsPerkValueChangedEvent)>();
-        var payload = new Events.PerkValueEventsPerkValueChangedEvent(1, 0x20, 3) { Owner = 2u };
+        var payload = new Events.PerkValueEventsPerkValueChangedEvent(1, 2, 0x20, 3);
         void OnPerk(object? sender, Events.PerkValueEventsPerkValueChangedEvent data) => received.Add((sender, data));
 
         ActorEvents.OnPerkValueChanged += OnPerk;
