@@ -104,6 +104,9 @@ int main(int argc, char* argv[])
         if (!library) {
             throw std::runtime_error("Cannot load the packaged F4Forge.dll.");
         }
+        if (packagedHost && !GetProcAddress(library.get(), "F4SEPlugin_Version")) {
+            throw std::runtime_error("Missing F4SEPlugin_Version export in the packaged host.");
+        }
         using LoadPlugin = bool (*)(const F4SE::LoadInterface*);
         const auto load = reinterpret_cast<LoadPlugin>(GetProcAddress(library.get(), "F4SEPlugin_Load"));
         if (load == nullptr) {

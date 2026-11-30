@@ -54,6 +54,8 @@ target("F4Forge")
         description = "Managed plugin loader"
     })
     on_config(function(target)
+        -- Include the F4SE version export even before CommonLib generates its source on a clean build.
+        target:add("files", path.join(target:autogendir(), "commonlibf4-plugin.cpp"), {always_added = true})
         -- CommonLib normally installs the PDB alongside the plugin.
         target:set("installfiles", target:targetfile(), {prefixdir = "F4SE/Plugins"})
     end)
