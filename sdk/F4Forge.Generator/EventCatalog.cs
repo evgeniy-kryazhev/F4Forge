@@ -16,7 +16,7 @@ internal sealed class EventCatalog
         public string? InputHandler { get; set; }
     }
 
-    private sealed record Slot(string Name, string Type, string Encode, string Decode);
+    private sealed record Slot(string Name, string Type, string Encode, string Decode, string? Prepare = null);
 
     public void Read(Function function)
     {
@@ -108,7 +108,7 @@ internal sealed class EventCatalog
         return source;
     }
 
-    public void Write(StringBuilder header, StringBuilder managed, StringBuilder views, StringBuilder registrations,
+    public void Write(StringBuilder header, BridgeCSharpSources managed, BridgeCSharpSources views, StringBuilder registrations,
         StringBuilder native, StringBuilder catalog, Action<Declaration, string> gap)
     {
         if (sources.Count == 0)
@@ -151,8 +151,15 @@ internal sealed class EventCatalog
             registrations.AppendLine($"    registry.Register(\"{observe}\", bindings::Call<+[](RE::BSTEventSource<{payload}>& source) {{ source.RegisterSink(&CommonLibEventSink<{payload}>::Instance()); }}, RE::BSTEventSource<{payload}>&>);");
             header.AppendLine($"template <> struct EventBinding<{payload}> {{");
             header.AppendLine($"    static constexpr auto Name = \"{route}\";");
-            header.AppendLine($"    static std::array<std::uint64_t, {slots.Count}> Snapshot([[maybe_unused]] const {payload}& event)\n    {{");
-            header.AppendLine($"        return {{ {string.Join(", ", slots.Select(slot => slot.Encode))} }};\n    }}\n}};");
+            header.AppendLine($"    static void WithSnapshot([[maybe_unused]] const {payload}& event, auto&& publish)\n    {{");
+            foreach (var slot in slots)
+            {
+                if (slot.Prepare is not null)
+                {
+                    header.AppendLine(slot.Prepare);
+                }
+            }
+            header.AppendLine($"        publish(std::array<std::uint64_t, {slots.Count}>{{ {string.Join(", ", slots.Select(slot => slot.Encode))} }});\n    }}\n}};");
             foreach (var getter in source.StaticGetters)
             {
                 native.AppendLine($"    if (auto* source = {getter}()) {{\n        source->RegisterSink(&CommonLibEventSink<{payload}>::Instance());\n    }}");
@@ -161,23 +168,23 @@ internal sealed class EventCatalog
             {
                 input.Add((payload, handler));
             }
-            managed.AppendLine($"\npublic static partial class {group}\n{{");
+            managed.WriteLine($"\npublic static partial class {group}\n{{");
             var parameters = string.Join(", ", slots.Select(slot => $"{slot.Type} @{slot.Name}"));
-            managed.AppendLine($"    public readonly record struct {name}({parameters})\n    {{");
-            managed.AppendLine($"        public const string Name = \"{route}\";");
-            managed.AppendLine($"        public static void ObserveSource(nint source) => Bridge.InvokeVoid(\"{observe}\", (BridgeArgument)source);");
-            views.AppendLine($"namespace F4Forge.CommonLib.Generated.EventSources\n{{\n    public readonly struct {name}(nint address)\n    {{");
-            views.AppendLine($"        public void Observe() => {group}.{name}.ObserveSource(address);");
+            managed.WriteLine($"    public readonly record struct {name}({parameters})\n    {{");
+            managed.WriteLine($"        public const string Name = \"{route}\";");
+            managed.EmitInvoke("ObserveSource", "void", [("nint", "source")], observe);
+            views.WriteLine($"namespace F4Forge.CommonLib.Generated.EventSources\n{{\n    public readonly struct {name}(nint address)\n    {{");
+            views.EmitMethod("Observe", "void", [], $"{group}.{name}.ObserveSource(address)", isStatic: false);
             foreach (var (method, owner) in source.Owners)
             {
                 var target = owner.Field is null ? $"static_cast<RE::BSTEventSource<{payload}>&>(owner)" : "owner." + owner.Field;
                 var ownerRoute = route + "." + method;
                 registrations.AppendLine($"    registry.Register(\"{ownerRoute}\", bindings::Call<+[]({owner.Owner}& owner) {{ {target}.RegisterSink(&CommonLibEventSink<{payload}>::Instance()); }}, {owner.Owner}&>);");
-                managed.AppendLine($"        public static void {method}(nint owner) => Bridge.InvokeVoid(\"{ownerRoute}\", (BridgeArgument)owner);");
-                views.AppendLine($"        public static void {method}(nint owner) => {group}.{name}.{method}(owner);");
+                managed.EmitInvoke(method, "void", [("nint", "owner")], ownerRoute);
+                views.EmitMethod(method, "void", [("nint", "owner")], $"{group}.{name}.{method}(owner)");
             }
-            managed.AppendLine("    }\n}");
-            views.AppendLine("    }\n}");
+            managed.WriteLine("    }\n}");
+            views.WriteLine("    }\n}");
             dispatch.AppendLine($"            case {group}.{name}.Name when fields.Length == {slots.Count}:");
             dispatch.AppendLine($"                Publish(name, sender, new {group}.{name}({string.Join(", ", slots.Select(slot => slot.Decode))}));\n                break;");
             catalog.AppendLine($"- `{payload}` → `{group}.{name}` ({slots.Count} snapshot fields)");
@@ -185,10 +192,10 @@ internal sealed class EventCatalog
         native.AppendLine("}");
         WriteInputHandler(header, native, input);
         header.AppendLine("}");
-        managed.AppendLine("\npublic static partial class Bridge\n{");
-        managed.AppendLine("    private static void PublishCommonLibEvent(string name, object? sender, System.ReadOnlySpan<ulong> fields)\n    {\n        switch (name)\n        {");
-        managed.Append(dispatch);
-        managed.AppendLine("            default: throw new System.ArgumentException($\"Invalid native event or snapshot length for {name}.\");\n        }\n    }\n}");
+        managed.WriteLine("\npublic static partial class Bridge\n{");
+        managed.WriteLine("    private static void PublishCommonLibEvent(string name, object? sender, System.ReadOnlySpan<ulong> fields)\n    {\n        switch (name)\n        {");
+        managed.Write(dispatch.ToString());
+        managed.WriteLine("            default: throw new System.ArgumentException($\"Invalid native event or snapshot length for {name}.\");\n        }\n    }\n}");
     }
 
     private IEnumerable<Field> SnapshotFields(Class record, HashSet<string> visited)
@@ -254,8 +261,10 @@ internal sealed class EventCatalog
             {
                 var wide = type.Native.Contains("wchar_t", StringComparison.Ordinal) || type.Native.StartsWith("RE::BSFixedStringW", StringComparison.Ordinal);
                 var copy = wide ? "PtrToStringUni" : "PtrToStringUTF8";
-                return new Slot(property, "string?", $"reinterpret_cast<std::uintptr_t>({value}.c_str())",
-                    $"global::System.Runtime.InteropServices.Marshal.{copy}(unchecked((nint){bits}))");
+                var storage = $"text{index}";
+                return new Slot(property, "string?", $"{storage} ? reinterpret_cast<std::uintptr_t>({storage}->c_str()) : 0",
+                    $"global::System.Runtime.InteropServices.Marshal.{copy}(unchecked((nint){bits}))",
+                    $"        const auto {storage} = CopyEventText({value}.c_str());");
             }
             if (type.Native.StartsWith("RE::BSPointerHandle<", StringComparison.Ordinal))
             {

@@ -4,6 +4,8 @@
 #include <RE/B/BSTEvent.h>
 #include <array>
 #include <bit>
+#include <optional>
+#include <string>
 
 namespace f4forge {
 
@@ -16,13 +18,24 @@ struct EventSnapshot {
 template <class Event>
 struct EventBinding;
 
+// Managed string marshalling reads only bridge-owned storage during synchronous delivery.
+template <class Char>
+std::optional<std::basic_string<Char>> CopyEventText(const Char* text)
+{
+    if (!text) {
+        return std::nullopt;
+    }
+    return std::basic_string<Char>(text);
+}
+
 template <class Event>
 void PublishCommonLibEvent(const Event& event, const void* sender)
 {
-    const auto fields = EventBinding<Event>::Snapshot(event);
-    const EventSnapshot snapshot{fields.data(), static_cast<std::int32_t>(fields.size())};
-    const F4SEValue payload{ValueType::EventSnapshot, {.pointer = &snapshot}};
-    PublishEvent(EventBinding<Event>::Name, sender, payload);
+    EventBinding<Event>::WithSnapshot(event, [sender](const auto& fields) {
+        const EventSnapshot snapshot{fields.data(), static_cast<std::int32_t>(fields.size())};
+        const F4SEValue payload{ValueType::EventSnapshot, {.pointer = &snapshot}};
+        PublishEvent(EventBinding<Event>::Name, sender, payload);
+    });
 }
 
 template <class Event>

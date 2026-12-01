@@ -165,7 +165,13 @@ internal static class Program
 
         var includes = prefixes.Concat(headers).Select(header =>
             IsInside(root, header) ? Path.GetRelativePath(root, header) : header);
-        catalog.Write(output, includes, parts);
+        CppSharp.TextGenerator.SetLineEndingType(CppSharp.NewLineType.Host);
+        var context = new CppSharp.Generators.BindingContext(new CppSharp.DriverOptions(), options)
+        {
+            TargetInfo = result.TargetInfo
+        };
+        context.TypeMaps = new CppSharp.Types.TypeMapDatabase(context);
+        catalog.Write(output, includes, parts, context);
         Console.WriteLine($"Generated {catalog.MethodCount} bridge methods in {output}.");
     }
 

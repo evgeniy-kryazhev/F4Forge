@@ -45,7 +45,7 @@ internal sealed class PluginCatalog
         }
     }
 
-    public void Write(StringBuilder native, StringBuilder managed, StringBuilder catalog, Action<Declaration, string> gap)
+    public void Write(StringBuilder native, BridgeCSharpSources managed, StringBuilder catalog, Action<Declaration, string> gap)
     {
         foreach (var getter in getters.DistinctBy(function => function.Name))
         {
@@ -62,8 +62,8 @@ internal sealed class PluginCatalog
             var resolve = $"plugins::Resolve<decltype(&::{getter.Name})>(\"{getter.Name}\", [](auto get) {{ return get({version}); }})";
             var available = prefix + ".Host.IsAvailable";
             native.AppendLine($"    registry.Register(\"{available}\", bindings::Call<+[]() {{ return {resolve} != nullptr; }}>);");
-            managed.AppendLine($"\npublic static partial class Bindings\n{{\n    public static class {prefix}\n    {{");
-            managed.AppendLine($"        public static class Host\n        {{\n            public static bool IsAvailable() => Bridge.Invoke<bool>(\"{available}\");\n        }}");
+            managed.WriteLine($"\npublic static partial class Bindings\n{{\n    public static class {prefix}\n    {{");
+            managed.WriteLine($"        public static class Host\n        {{\n            public static bool IsAvailable() => Bridge.Invoke<bool>(\"{available}\");\n        }}");
             var tables = new Dictionary<string, string> { [table.Name] = resolve };
             foreach (var field in Elements(table.FieldsCount, table.GetFields))
             {
@@ -84,7 +84,7 @@ internal sealed class PluginCatalog
                 }
                 var tableResolver = tables.GetValueOrDefault(name);
                 var route = prefix + "." + shortName;
-                managed.AppendLine($"        public static class @{shortName}\n        {{");
+                managed.WriteLine($"        public static class @{shortName}\n        {{");
                 if (tableResolver is null)
                 {
                     WriteMethod(native, managed, route + ".Create", "Create", "NativeValue", [], $"{name}{{}}");
@@ -134,16 +134,17 @@ internal sealed class PluginCatalog
                             [owner, new BridgeType("bool", "bool")], $"a0.{field.Name} = a1 ? {callback} : nullptr");
                     }
                 }
-                managed.AppendLine("        }");
+                managed.WriteLine("        }");
             }
-            managed.AppendLine("    }\n}");
-            managed.AppendLine("\npublic static partial class Events\n{");
+            managed.WriteLine("    }\n}");
+            managed.WriteLine("\npublic static partial class Events\n{");
             foreach (var callback in callbacks)
             {
-                managed.AppendLine($"    public const string {callback} = \"{callback}\";");
+                managed.WriteLine($"    public const string {callback} = \"{callback}\";");
             }
-            managed.AppendLine("}");
-            managed.AppendLine($"\npublic static partial class NativeEnums\n{{\n    public enum {prefix}__Constants : uint\n    {{");
+            managed.WriteLine("}");
+            managed.WriteLine("\npublic static partial class NativeEnums\n{");
+            var constants = new List<(string Name, ulong Value)>();
             foreach (var (name, expression) in macros.Where(pair => pair.Key.StartsWith(prefix + "_", StringComparison.Ordinal)))
             {
                 var literal = expression.Trim().TrimEnd('u', 'U', 'l', 'L');
@@ -155,21 +156,21 @@ internal sealed class PluginCatalog
                 }
                 if (uint.TryParse(literal, style, CultureInfo.InvariantCulture, out var number))
                 {
-                    managed.AppendLine($"        @{name[(prefix.Length + 1)..]} = {number}u,");
+                    constants.Add(("@" + name[(prefix.Length + 1)..], number));
                 }
             }
-            managed.AppendLine("    }\n}");
+            managed.EmitEnum(prefix + "__Constants", "uint", constants);
+            managed.WriteLine("}");
             catalog.AppendLine($"- `{getter.Name}` → `Bindings.{prefix}` ({tables.Count} native function tables, {callbacks.Count} callback channels)");
         }
     }
 
-    private static void WriteMethod(StringBuilder native, StringBuilder managed, string route, string method,
+    private static void WriteMethod(StringBuilder native, BridgeCSharpSources managed, string route, string method,
         string result, IReadOnlyList<BridgeType> parameters, string expression, string? availability = null)
     {
-        var declaration = string.Join(", ", parameters.Select((type, i) => $"{type.Managed} a{i}"));
+        var declaration = parameters.Select((type, index) => (type.Managed, $"a{index}")).ToArray();
         var signature = string.Join(", ", parameters.Select((type, i) => $"{type.Native} a{i}"));
         var nativeTypes = string.Concat(parameters.Select(type => ", " + type.Native));
-        var arguments = string.Concat(parameters.Select((_, i) => $", (BridgeArgument)a{i}"));
         var body = result == "void" ? expression + ";" : "return " + expression + ";";
         var handler = $"bindings::Call<+[]({signature}) {{ {body} }}{nativeTypes}>";
         if (availability is not null)
@@ -177,7 +178,6 @@ internal sealed class PluginCatalog
             handler = $"+[](std::span<const F4SEValue> arguments) noexcept -> F4SEValue {{ {availability} {{ return {{ValueType::Error, {{.error = InvokeError::RegistryUnavailable}}}}; }} return {handler}(arguments); }}";
         }
         native.AppendLine($"    registry.Register(\"{route}\", {handler});");
-        var invoke = result switch { "void" => "InvokeVoid", "NativeValue" => "InvokeValue", _ => $"Invoke<{result}>" };
-        managed.AppendLine($"            public static {result} @{method}({declaration}) => Bridge.{invoke}(\"{route}\"{arguments});");
+        managed.EmitInvoke("@" + method, result, declaration, route, indentation: 12);
     }
 }
