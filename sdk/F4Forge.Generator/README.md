@@ -12,7 +12,9 @@ The first argument is the public include directory. The second is the output dir
 
 From the repository root, run `xmake build F4Forge.Bindings` to process the pinned CommonLibF4, F4SE and Scaleform entry headers together with the DearModdingUI C ABI. Run `xmake build F4Forge.CommonLibBindings` to compile the generated C++.
 
-CppSharp parses the native headers and emits C# method signatures and enums through its `CSharpSources` generator. F4Forge projects native declarations onto the bridge ABI, supplies the `Bridge.Invoke` method bodies, and generates matching native registrations and event adapters. Native handles, owned return values and variadic arguments use the bridge's wire types. Plugin table calls and synchronous callback translation run in the native bridge.
+CppSharp parses the native headers. Its declaration-context converter and AST visitor enumerate the declarations, including nested types and class members. The bridge retains the parser nodes for ABI details and selects concrete template instantiations for the same visitor.
+
+F4Forge projects the wire API into two CppSharp translation units. `CSharpSources.Process` generates the files, namespaces and nested declarations from that model. The backend supplies bridge-specific record and handle declarations, method bodies, native registrations and event adapters. Plugin table calls and synchronous callback translation run in the native bridge.
 
 The parser uses a temporary compatibility overlay for the pinned headers. The native compiler builds against the original submodules.
 

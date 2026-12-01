@@ -68,10 +68,7 @@ internal sealed class DataCatalog
                     return reinterpret_cast<const void*>(found->ids[index].address());
                 }, const wchar_t*, int>);
             """);
-        managed.WriteLine("""
-
-            public static class NativeVTables
-            {
+        managed.Type("NativeVTables").Members.Add("""
                 public static unsafe nint GetAddress(string name, int tableIndex)
                 {
                     System.ArgumentException.ThrowIfNullOrEmpty(name);
@@ -86,7 +83,6 @@ internal sealed class DataCatalog
                         return address;
                     }
                 }
-            }
             """);
         catalog.AppendLine($"- `NativeVTables.GetAddress` resolves {vtables.Count} named virtual tables.");
     }
@@ -126,7 +122,7 @@ internal sealed class DataCatalog
 
     public void Write(BridgeCSharpSources managed, Func<StringBuilder> nextBlock, StringBuilder staticRegistrations, StringBuilder catalog, Action<Declaration, string> gap)
     {
-        managed.WriteLine("\npublic static partial class NativeEnums\n{");
+        var enumTypes = managed.Type("NativeEnums");
         foreach (var (name, enumeration) in enums)
         {
             var underlying = BridgeType.Scalar(enumeration.BuiltinType.Type);
@@ -137,33 +133,31 @@ internal sealed class DataCatalog
             }
             var items = Elements(enumeration.ItemsCount, enumeration.GetItems)
                 .Select(item => ("@" + item.Name, item.Value));
-            managed.EmitEnum("@" + ScopeName(name), underlying.Managed, items);
+            enumTypes.EmitEnum("@" + ScopeName(name), underlying.Managed, items);
             catalog.AppendLine($"- `{name}` → `NativeEnums.{ScopeName(name)}`");
         }
-        managed.WriteLine("}");
 
-        managed.WriteLine("\npublic static class NativeLayouts\n{");
+        var layouts = managed.Type("NativeLayouts");
         foreach (var (name, record) in records)
         {
             if (record.Layout is { Size: > 0, Alignment: > 0 } layout)
             {
-                managed.WriteLine($"    public static (int Size, int Alignment) @{ScopeName(name)} => ({layout.Size}, {layout.Alignment});");
+                layouts.Members.Add($"public static (int Size, int Alignment) @{ScopeName(name)} => ({layout.Size}, {layout.Alignment});");
             }
         }
-        managed.WriteLine("}");
 
-        managed.WriteLine("\npublic static class NativeData\n{");
+        var data = managed.Type("NativeData");
         foreach (var (owner, record) in records)
         {
             var native = nextBlock();
-            managed.WriteLine($"    public static class @{ScopeName(owner)}\n    {{");
+            var accessors = managed.Type("@" + ScopeName(owner), data);
             if (staticMembers.TryGetValue(owner, out var members))
             {
                 foreach (var name in members)
                 {
                     var route = $"{owner}::{name}.address";
                     staticRegistrations.AppendLine($"    registry.Register(\"{route}\", bindings::Call<+[]() {{ return std::addressof(::{owner}::{name}); }}>);");
-                    managed.EmitInvoke("Address_" + name, "nint", [], route);
+                    accessors.EmitInvoke("Address_" + name, "nint", [], route);
                     catalog.AppendLine($"- `{route}` → `NativeData.{ScopeName(owner)}.Address_{name}`");
                 }
             }
@@ -186,7 +180,7 @@ internal sealed class DataCatalog
                 if (!field.IsBitField)
                 {
                     native.AppendLine($"    registry.Register(\"{route}.address\", bindings::Call<+[]({owner}& self) -> const volatile void* {{ return std::addressof(self.{name}); }}, {owner}&>);");
-                    managed.EmitInvoke("Address_" + name, "nint", [("nint", "self")], route + ".address");
+                    accessors.EmitInvoke("Address_" + name, "nint", [("nint", "self")], route + ".address");
                     catalog.AppendLine($"- `{route}.address` → `NativeData.{ScopeName(owner)}.Address_{name}`");
                 }
                 if (mapped is null || (mapped.Managed == "nint" && valueType is not PointerType { Modifier: PointerType.TypeModifier.Pointer }))
@@ -195,17 +189,15 @@ internal sealed class DataCatalog
                     continue;
                 }
                 native.AppendLine($"    registry.Register(\"{route}.get\", bindings::Call<+[]({owner}& self) {{ return self.{name}; }}, {owner}&>);");
-                managed.EmitInvoke("Read_" + name, mapped.Managed, [("nint", "self")], route + ".get");
+                accessors.EmitInvoke("Read_" + name, mapped.Managed, [("nint", "self")], route + ".get");
                 if (!field.QualifiedType.Qualifiers.IsConst && !mapped.Native.StartsWith("const ", StringComparison.Ordinal) &&
                     record is not ClassTemplateSpecialization)
                 {
                     native.AppendLine($"    registry.Register(\"{route}.set\", bindings::Call<+[]({owner}& self, {mapped.Native} value) {{ self.{name} = value; }}, {owner}&, {mapped.Native}>);");
-                    managed.EmitInvoke("Write_" + name, "void", [("nint", "self"), (mapped.Managed, "value")], route + ".set");
+                    accessors.EmitInvoke("Write_" + name, "void", [("nint", "self"), (mapped.Managed, "value")], route + ".set");
                 }
                 catalog.AppendLine($"- `{route}` → `NativeData.{ScopeName(owner)}.Read_{name}`");
             }
-            managed.WriteLine("    }");
         }
-        managed.WriteLine("}");
     }
 }

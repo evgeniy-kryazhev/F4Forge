@@ -38,7 +38,7 @@ internal static class Program
             }
             catch (Exception error)
             {
-                Console.Error.WriteLine(error.Message);
+                Console.Error.WriteLine(error);
             }
         }, 64 * 1024 * 1024);
         worker.Start();
@@ -154,12 +154,13 @@ internal static class Program
         using var result = ClangParser.ParseSourceFiles(headers, options);
         CheckResult(result);
         using var nativeContext = options.ASTContext;
+        var declarations = new BridgeDeclarationVisitor();
         var catalog = new BridgeCatalog(symbols);
         foreach (var unit in Elements(nativeContext.TranslationUnitsCount, nativeContext.GetTranslationUnits))
         {
             if (!unit.IsSystemHeader && IsInside(root, unit.FileName))
             {
-                catalog.Read(unit);
+                catalog.Read(unit, declarations);
             }
         }
 

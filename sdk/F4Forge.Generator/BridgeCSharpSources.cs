@@ -10,9 +10,82 @@ internal sealed class BridgeCSharpSources : CSharpSources
     private static readonly TagType OwnedValue = new(new Class { Name = "NativeValue" });
     private static readonly TagType VariableArguments = new(new Class { Name = "BridgeArgument" });
 
-    internal BridgeCSharpSources(BindingContext context) : base(context)
+    private readonly Dictionary<(DeclarationContext Parent, string Name), BridgeClass> classes = [];
+    private readonly string defaultNamespace;
+
+    internal BridgeCSharpSources(BindingContext context, string filename, string defaultNamespace)
+        : base(context, [new TranslationUnit(filename) { Module = new Module("F4Forge") { OutputNamespace = "" } }])
     {
+        this.defaultNamespace = defaultNamespace;
         TypePrinter = new WireTypePrinter(context);
+    }
+
+    internal BridgeClass Type(string name, DeclarationContext? parent = null, string? namespaceName = null,
+        string? constructorParameters = null, bool eventPayload = false)
+    {
+        parent ??= TranslationUnit.FindCreateNamespace(namespaceName ?? defaultNamespace);
+        if (classes.TryGetValue((parent, name), out var existing))
+        {
+            return existing;
+        }
+        var declaration = new BridgeClass
+        {
+            Name = name,
+            Namespace = parent,
+            Access = AccessSpecifier.Public,
+            IsStatic = constructorParameters is null,
+            ConstructorParameters = constructorParameters,
+            EventPayload = eventPayload
+        };
+        parent.Declarations.Add(declaration);
+        classes.Add((parent, name), declaration);
+        return declaration;
+    }
+
+    public override void GenerateUsings()
+    {
+        WriteLine("#nullable enable");
+        WriteLine("#pragma warning disable CS1591");
+        WriteLine("using global::F4Forge.Bridge;");
+    }
+
+    public override void GenerateClassSpecifier(Class declaration)
+    {
+        var bridgeType = (BridgeClass)declaration;
+        if (bridgeType.ConstructorParameters is null)
+        {
+            base.GenerateClassSpecifier(declaration);
+            return;
+        }
+        var kind = bridgeType.EventPayload ? "record struct" : "struct";
+        Write($"public readonly {kind} {bridgeType.Name}({bridgeType.ConstructorParameters})");
+    }
+
+    public override bool VisitClassDecl(Class declaration)
+    {
+        // The projected classes contain bridge calls, so they need no CppSharp interop layout.
+        GenerateClassSpecifier(declaration);
+        NewLine();
+        WriteOpenBraceAndIndent();
+        VisitDeclContext(declaration);
+        foreach (var member in ((BridgeClass)declaration).Members)
+        {
+            WriteLine(member);
+        }
+        foreach (var method in declaration.Methods)
+        {
+            Write("public ");
+            GenerateMethodSpecifier(method);
+            WriteLine($" => {method.Body};");
+        }
+        UnindentAndWriteCloseBrace();
+        return true;
+    }
+
+    internal string Render()
+    {
+        Process();
+        return Generate();
     }
 
     private sealed class WireTypePrinter(BindingContext context) : CSharpTypePrinter(context)
@@ -77,74 +150,80 @@ internal sealed class BridgeCSharpSources : CSharpSources
         return new QualifiedType(type);
     }
 
-    internal void EmitMethod(string name, string result, IEnumerable<(string Type, string Name)> parameters,
-        string expression, bool isStatic = true, int indentation = 8, bool isVariadic = false)
+    internal sealed class BridgeClass : Class
     {
-        var method = new Method
-        {
-            Name = name,
-            IsStatic = isStatic,
-            ReturnType = ProjectType(result)
-        };
-        foreach (var (type, parameterName) in parameters)
-        {
-            method.Parameters.Add(new Parameter { Name = parameterName, QualifiedType = ProjectType(type) });
-        }
-        if (isVariadic)
-        {
-            method.Parameters.Add(new Parameter
-            {
-                Name = "variableArguments",
-                QualifiedType = new QualifiedType(VariableArguments)
-            });
-        }
-        Write(new string(' ', indentation) + "public ");
-        GenerateMethodSpecifier(method);
-        WriteLine($" => {expression};");
-    }
+        internal string? ConstructorParameters { get; init; }
+        internal bool EventPayload { get; init; }
+        internal List<string> Members { get; } = [];
 
-    internal void EmitEnum(string name, string underlying, IEnumerable<(string Name, ulong Value)> items)
-    {
-        var declaration = new Enumeration
+        internal void EmitMethod(string name, string result, IEnumerable<(string Type, string Name)> parameters,
+            string expression, bool isStatic = true, bool isVariadic = false)
         {
-            Name = name,
-            Access = AccessSpecifier.Public,
-            BuiltinType = Scalar(underlying)
-        };
-        foreach (var (itemName, value) in items)
-        {
-            declaration.AddItem(new Enumeration.Item
+            var method = new Method
             {
-                Name = itemName,
-                Namespace = declaration,
-                Value = value,
-                ExplicitValue = true
-            });
+                Name = name,
+                IsStatic = isStatic,
+                ReturnType = ProjectType(result)
+            };
+            foreach (var (type, parameterName) in parameters)
+            {
+                method.Parameters.Add(new Parameter { Name = parameterName, QualifiedType = ProjectType(type) });
+            }
+            if (isVariadic)
+            {
+                method.Parameters.Add(new Parameter
+                {
+                    Name = "variableArguments",
+                    QualifiedType = new QualifiedType(VariableArguments)
+                });
+            }
+            method.Namespace = this;
+            method.Body = expression;
+            Methods.Add(method);
         }
-        Indent();
-        declaration.Visit(this);
-        Unindent();
-    }
 
-    internal void EmitInvoke(string name, string result, IReadOnlyList<(string Type, string Name)> parameters,
-        string route, int indentation = 8, bool isVariadic = false)
-    {
-        var invoke = result switch
+        internal void EmitEnum(string name, string underlying, IEnumerable<(string Name, ulong Value)> items)
         {
-            "void" => "InvokeVoid",
-            "NativeValue" => "InvokeValue",
-            _ => $"Invoke<{result}>"
-        };
-        var arguments = parameters.Select(parameter => "(BridgeArgument)" + parameter.Name).ToList();
-        if (isVariadic)
-        {
-            arguments.Add("..variableArguments");
-            var packed = $"(global::System.ReadOnlySpan<BridgeArgument>)[{string.Join(", ", arguments)}]";
-            arguments.Clear();
-            arguments.Add(packed);
+            var declaration = new Enumeration
+            {
+                Name = name,
+                Access = AccessSpecifier.Public,
+                BuiltinType = Scalar(underlying)
+            };
+            foreach (var (itemName, value) in items)
+            {
+                declaration.AddItem(new Enumeration.Item
+                {
+                    Name = itemName,
+                    Namespace = declaration,
+                    Value = value,
+                    ExplicitValue = true
+                });
+            }
+            declaration.Namespace = this;
+            Declarations.Add(declaration);
         }
-        arguments.Insert(0, $"\"{route}\"");
-        var expression = $"Bridge.{invoke}({string.Join(", ", arguments)})";
-        EmitMethod(name, result, parameters, expression, indentation: indentation, isVariadic: isVariadic);
+
+        internal void EmitInvoke(string name, string result, IReadOnlyList<(string Type, string Name)> parameters,
+            string route, bool isVariadic = false)
+        {
+            var invoke = result switch
+            {
+                "void" => "InvokeVoid",
+                "NativeValue" => "InvokeValue",
+                _ => $"Invoke<{result}>"
+            };
+            var arguments = parameters.Select(parameter => "(BridgeArgument)" + parameter.Name).ToList();
+            if (isVariadic)
+            {
+                arguments.Add("..variableArguments");
+                var packed = $"(global::System.ReadOnlySpan<BridgeArgument>)[{string.Join(", ", arguments)}]";
+                arguments.Clear();
+                arguments.Add(packed);
+            }
+            arguments.Insert(0, $"\"{route}\"");
+            var expression = $"Bridge.{invoke}({string.Join(", ", arguments)})";
+            EmitMethod(name, result, parameters, expression, isVariadic: isVariadic);
+        }
     }
 }

@@ -41,29 +41,31 @@ internal sealed class EventCatalog
                 ReadOwner(owner, parent.Type, null);
             }
         }
-        foreach (var field in Elements(record.FieldsCount, record.GetFields))
+    }
+
+    public void ReadField(Class owner, Field field)
+    {
+        if (field.Access == AccessSpecifier.Public)
         {
-            if (field.Access == AccessSpecifier.Public)
-            {
-                ReadOwner(owner, field.QualifiedType.Type, field.Name);
-            }
+            ReadOwner(owner.QualifiedName(), field.QualifiedType.Type, field.Name);
         }
-        foreach (var method in Elements(record.MethodsCount, record.GetMethods))
+    }
+
+    public void ReadMethod(Class owner, Method method)
+    {
+        if (method.Access != AccessSpecifier.Public || method.IsDeleted || method.IsDependent)
         {
-            if (method.Access != AccessSpecifier.Public || method.IsDeleted || method.IsDependent)
-            {
-                continue;
-            }
-            if (method.IsStatic)
-            {
-                Read((Function)method);
-            }
-            if (owner == "RE::BSInputEventUser" && method.IsVirtual && method.Name.StartsWith("On", StringComparison.Ordinal) &&
-                method.ParametersCount == 1 && BridgeType.TypedView.Visit(method.GetParameters(0).QualifiedType.Type) is PointerType pointer &&
-                BridgeType.TypedView.Visit(pointer.QualifiedPointee.Type) is TagType payload)
-            {
-                Find(payload.Declaration.QualifiedName()).InputHandler = method.Name;
-            }
+            return;
+        }
+        if (method.IsStatic)
+        {
+            Read((Function)method);
+        }
+        if (owner.QualifiedName() == "RE::BSInputEventUser" && method.IsVirtual && method.Name.StartsWith("On", StringComparison.Ordinal) &&
+            method.ParametersCount == 1 && BridgeType.TypedView.Visit(method.GetParameters(0).QualifiedType.Type) is PointerType pointer &&
+            BridgeType.TypedView.Visit(pointer.QualifiedPointee.Type) is TagType payload)
+        {
+            Find(payload.Declaration.QualifiedName()).InputHandler = method.Name;
         }
     }
 
@@ -168,23 +170,21 @@ internal sealed class EventCatalog
             {
                 input.Add((payload, handler));
             }
-            managed.WriteLine($"\npublic static partial class {group}\n{{");
+            var events = managed.Type(group);
             var parameters = string.Join(", ", slots.Select(slot => $"{slot.Type} @{slot.Name}"));
-            managed.WriteLine($"    public readonly record struct {name}({parameters})\n    {{");
-            managed.WriteLine($"        public const string Name = \"{route}\";");
-            managed.EmitInvoke("ObserveSource", "void", [("nint", "source")], observe);
-            views.WriteLine($"namespace F4Forge.CommonLib.Generated.EventSources\n{{\n    public readonly struct {name}(nint address)\n    {{");
-            views.EmitMethod("Observe", "void", [], $"{group}.{name}.ObserveSource(address)", isStatic: false);
+            var recordType = managed.Type(name, events, constructorParameters: parameters, eventPayload: true);
+            recordType.Members.Add($"public const string Name = \"{route}\";");
+            recordType.EmitInvoke("ObserveSource", "void", [("nint", "source")], observe);
+            var view = views.Type(name, namespaceName: "F4Forge.CommonLib.Generated.EventSources", constructorParameters: "nint address");
+            view.EmitMethod("Observe", "void", [], $"{group}.{name}.ObserveSource(address)", isStatic: false);
             foreach (var (method, owner) in source.Owners)
             {
                 var target = owner.Field is null ? $"static_cast<RE::BSTEventSource<{payload}>&>(owner)" : "owner." + owner.Field;
                 var ownerRoute = route + "." + method;
                 registrations.AppendLine($"    registry.Register(\"{ownerRoute}\", bindings::Call<+[]({owner.Owner}& owner) {{ {target}.RegisterSink(&CommonLibEventSink<{payload}>::Instance()); }}, {owner.Owner}&>);");
-                managed.EmitInvoke(method, "void", [("nint", "owner")], ownerRoute);
-                views.EmitMethod(method, "void", [("nint", "owner")], $"{group}.{name}.{method}(owner)");
+                recordType.EmitInvoke(method, "void", [("nint", "owner")], ownerRoute);
+                view.EmitMethod(method, "void", [("nint", "owner")], $"{group}.{name}.{method}(owner)");
             }
-            managed.WriteLine("    }\n}");
-            views.WriteLine("    }\n}");
             dispatch.AppendLine($"            case {group}.{name}.Name when fields.Length == {slots.Count}:");
             dispatch.AppendLine($"                Publish(name, sender, new {group}.{name}({string.Join(", ", slots.Select(slot => slot.Decode))}));\n                break;");
             catalog.AppendLine($"- `{payload}` → `{group}.{name}` ({slots.Count} snapshot fields)");
@@ -192,10 +192,9 @@ internal sealed class EventCatalog
         native.AppendLine("}");
         WriteInputHandler(header, native, input);
         header.AppendLine("}");
-        managed.WriteLine("\npublic static partial class Bridge\n{");
-        managed.WriteLine("    private static void PublishCommonLibEvent(string name, object? sender, System.ReadOnlySpan<ulong> fields)\n    {\n        switch (name)\n        {");
-        managed.Write(dispatch.ToString());
-        managed.WriteLine("            default: throw new System.ArgumentException($\"Invalid native event or snapshot length for {name}.\");\n        }\n    }\n}");
+        managed.Type("Bridge").Members.Add(
+            "private static void PublishCommonLibEvent(string name, object? sender, System.ReadOnlySpan<ulong> fields)\n{\n    switch (name)\n    {\n" +
+            dispatch + "        default: throw new System.ArgumentException($\"Invalid native event or snapshot length for {name}.\");\n    }\n}");
     }
 
     private IEnumerable<Field> SnapshotFields(Class record, HashSet<string> visited)
