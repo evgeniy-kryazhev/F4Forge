@@ -212,16 +212,39 @@ public sealed class CliLaunchTests : IDisposable
         var types = model.GetProperty("types");
         Assert.Contains(types.EnumerateArray(), type => type.GetProperty("qualifiedName").GetString() == "RE::TESForm");
         Assert.Contains(types.EnumerateArray(), type => type.GetProperty("qualifiedName").GetString() == "Scaleform::GFx::Movie");
+        Assert.Contains(types.EnumerateArray(), type =>
+            type.GetProperty("qualifiedName").GetString() == "REX::W32::D3D12_COMMAND_LIST_TYPE");
+        var relocationId = Assert.Single(types.EnumerateArray(),
+            type => type.GetProperty("qualifiedName").GetString() == "REL::ID");
+        Assert.Contains(relocationId.GetProperty("fields").EnumerateArray(), field =>
+            field.GetProperty("name").GetString() == "m_id" && field.GetProperty("access").GetString() == "Private");
 
         var methods = model.GetProperty("methods");
         Assert.Contains(methods.EnumerateArray(), method => method.GetProperty("qualifiedName").GetString() == "RE::TESForm::GetFormID");
         Assert.Contains(methods.EnumerateArray(), method => method.GetProperty("qualifiedName").GetString() == "F4SE::Init");
+        Assert.Contains(methods.EnumerateArray(), method =>
+            method.GetProperty("qualifiedName").GetString() == "REL::ID::address");
+        Assert.Contains(methods.EnumerateArray(), method =>
+            method.GetProperty("qualifiedName").GetString() == "RE::BSCRC32<std::basic_string_view<CharT>>::operator()" &&
+            method.GetProperty("returnType").GetProperty("elementType").GetProperty("spelling").GetString() == "unsigned int");
+        Assert.Contains(methods.EnumerateArray(), method =>
+            method.GetProperty("qualifiedName").GetString() == "RE::BSCRC32<std::int32_t>::operator()" &&
+            method.GetProperty("parameters")[0].GetProperty("type").GetProperty("spelling").GetString() == "int");
+        Assert.Contains(methods.EnumerateArray(), method =>
+            method.GetProperty("qualifiedName").GetString() == "RE::ACTOR_BASE_DATA::ACTOR_BASE_DATA" &&
+            method.GetProperty("isImplicit").GetBoolean());
 
         var loadGame = Assert.Single(model.GetProperty("events").EnumerateArray(),
             item => item.GetProperty("payload").GetProperty("declarationName").GetString() == "RE::TESLoadGameEvent");
         Assert.Contains(loadGame.GetProperty("endpoints").EnumerateArray(), endpoint =>
             endpoint.GetProperty("kind").GetString() == "SourceGetter" &&
             endpoint.GetProperty("declarationName").GetString() == "RE::TESLoadGameEvent::GetEventSource");
+
+        var radsDisplay = Assert.Single(model.GetProperty("events").EnumerateArray(),
+            item => item.GetProperty("payload").GetProperty("declarationName").GetString() == "RE::CurrentRadsDisplayMagnitude");
+        Assert.Contains(radsDisplay.GetProperty("endpoints").EnumerateArray(), endpoint =>
+            endpoint.GetProperty("kind").GetString() == "SinkField" &&
+            endpoint.GetProperty("declarationName").GetString() == "RE::PowerArmorGeometry::radsCount");
     }
 
     private Task<CliResult> RunCli(params string[] arguments)

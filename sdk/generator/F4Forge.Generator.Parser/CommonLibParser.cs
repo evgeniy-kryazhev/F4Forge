@@ -22,25 +22,28 @@ public class CommonLibParser
     /// If omitted, all headers under the directory are included once in path order.
     /// </param>
     /// <param name="options">Clang options supplied by the caller, including dependency paths and defines.</param>
+    /// <param name="additionalHeaderDirectories">Other library include roots to scan with the primary directory.</param>
     public CppCompilation Parse(
         DirectoryInfo directory,
         IEnumerable<string>? entryHeaders = null,
-        CppParserOptions? options = null)
+        CppParserOptions? options = null,
+        IEnumerable<DirectoryInfo>? additionalHeaderDirectories = null)
     {
-        return ParseCore(directory, entryHeaders, options, static (compilation, _) => compilation);
+        return ParseCore(directory, entryHeaders, options, additionalHeaderDirectories, static (compilation, _) => compilation);
     }
 
     /// <summary>Parses declarations and verifies their external definitions against COFF archives.</summary>
     public NativeLibraryModel ParseModel(
         DirectoryInfo directory,
         CppParserOptions? options = null,
-        IEnumerable<string>? archivePaths = null)
+        IEnumerable<string>? archivePaths = null,
+        IEnumerable<DirectoryInfo>? additionalHeaderDirectories = null)
     {
         var symbols = CoffArchiveSymbols.Read(archivePaths ?? []);
-        return ParseCore(directory, null, options, (compilation, parserOptions) =>
+        return ParseCore(directory, null, options, additionalHeaderDirectories, (compilation, parserOptions) =>
         {
             var model = CommonLibModelBuilder.Build(compilation);
-            return symbols.Count == 0 ? model : ClangArchiveDeclarations.Verify(model, compilation, parserOptions, symbols);
+            return ClangArchiveDeclarations.Verify(model, compilation, parserOptions, symbols);
         });
     }
 
@@ -48,6 +51,7 @@ public class CommonLibParser
         DirectoryInfo directory,
         IEnumerable<string>? entryHeaders,
         CppParserOptions? options,
+        IEnumerable<DirectoryInfo>? additionalHeaderDirectories,
         Func<CppCompilation, CppParserOptions, TResult> project)
     {
         ArgumentNullException.ThrowIfNull(directory);
@@ -58,11 +62,17 @@ public class CommonLibParser
             throw new DirectoryNotFoundException($"Include directory not found: {includeDirectory}");
         }
 
+        var includeRoots = new[] { includeDirectory }
+            .Concat(additionalHeaderDirectories?.Select(root => root.FullName) ?? [])
+            .Distinct()
+            .ToArray();
         var headers = new List<string>();
         if (entryHeaders is null)
         {
-            headers.AddRange(Directory.EnumerateFiles(includeDirectory, "*", SearchOption.AllDirectories)
+            headers.AddRange(includeRoots
+                .SelectMany(root => Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
                 .Where(IsHeader)
+                .Distinct()
                 .Order(StringComparer.Ordinal));
         }
         else
@@ -86,7 +96,7 @@ public class CommonLibParser
         }
 
         var parserOptions = options?.Clone() ?? new CppParserOptions();
-        parserOptions.IncludeFolders.Insert(0, includeDirectory);
+        parserOptions.IncludeFolders.InsertRange(0, includeRoots);
         if (entryHeaders is null)
         {
             return ParseDiscoveredHeaders(headers, parserOptions, project);

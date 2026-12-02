@@ -8,20 +8,21 @@ public static class LibraryInput
 {
     public static CppCompilation Parse(DirectoryInfo library, bool parseFunctionBodies = false)
     {
-        var (directory, options) = GetInputs(library, parseFunctionBodies);
-        return new CommonLibParser().Parse(directory, options: options);
+        var (directory, options, additionalHeaders) = GetInputs(library, parseFunctionBodies);
+        return new CommonLibParser().Parse(directory, options: options, additionalHeaderDirectories: additionalHeaders);
     }
 
     public static NativeLibraryModel ParseModel(DirectoryInfo library, bool parseFunctionBodies, IReadOnlyList<FileInfo> archives)
     {
-        var (directory, options) = GetInputs(library, parseFunctionBodies);
+        var (directory, options, additionalHeaders) = GetInputs(library, parseFunctionBodies);
         var archivePaths = archives.Count == 0 && parseFunctionBodies
             ? FindWorkspaceArchives(directory)
             : archives.Select(archive => archive.FullName);
-        return new CommonLibParser().ParseModel(directory, options, archivePaths);
+        return new CommonLibParser().ParseModel(directory, options, archivePaths, additionalHeaders);
     }
 
-    private static (DirectoryInfo Directory, CppParserOptions Options) GetInputs(DirectoryInfo library, bool parseFunctionBodies)
+    private static (DirectoryInfo Directory, CppParserOptions Options, IReadOnlyList<DirectoryInfo> AdditionalHeaders)
+        GetInputs(DirectoryInfo library, bool parseFunctionBodies)
     {
         var includeDirectory = new DirectoryInfo(Path.Combine(library.FullName, "include"));
         if (!includeDirectory.Exists)
@@ -42,13 +43,14 @@ public static class LibraryInput
                 includePaths.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         }
 
-        // The CommonLibF4 checkout ships its shared headers in a sibling submodule.
+        var additionalHeaders = new List<DirectoryInfo>();
+        // The shared submodule declares part of the CommonLibF4 API in its own include tree.
         if (includeDirectory.Parent is { } parent)
         {
             var sharedHeaders = Path.Combine(parent.FullName, "lib", "commonlib-shared", "include");
             if (Directory.Exists(sharedHeaders))
             {
-                options.SystemIncludeFolders.Insert(0, sharedHeaders);
+                additionalHeaders.Add(new DirectoryInfo(sharedHeaders));
                 CommonLibHeaders.AddDependencies(options.SystemIncludeFolders);
                 options.TargetCpu = CppTargetCpu.X86_64;
                 options.TargetAbi = "msvc";
@@ -64,7 +66,7 @@ public static class LibraryInput
             }
         }
 
-        return (includeDirectory, options);
+        return (includeDirectory, options, additionalHeaders);
     }
 
     private static IEnumerable<string> FindWorkspaceArchives(DirectoryInfo includeDirectory)

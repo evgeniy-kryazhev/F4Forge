@@ -2,6 +2,11 @@
 
 F4Forge is an F4SE host for C# plugins in Fallout 4. The native host uses C++23 and CommonLibF4. The managed SDK targets .NET 10 on Windows x64.
 
+## Mandatory change scope
+
+- Make the smallest change that satisfies the user's request. Reuse existing code, models, and APIs wherever they meet the requirement.
+- Edit only files and code directly required by the task. Do not include unrelated refactoring, renaming, reformatting, fixes, or configuration changes. Report unrelated findings separately.
+
 ## Mandatory native bridge
 
 - Keep dependencies one-way (`SDK → bridge → CommonLibF4`). The bridge must work independently of the high-level SDK. Its implementation and generated routes must not reference SDK types or depend on SDK naming or feature conventions.

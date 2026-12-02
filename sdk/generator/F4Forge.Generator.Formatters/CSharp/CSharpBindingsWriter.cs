@@ -170,6 +170,7 @@ public static class CSharpBindingsWriter
         reserved.UnionWith(["Equals", "Finalize", "GetHashCode", "GetType", "MemberwiseClone", "ReferenceEquals", "ToString"]);
         var originalMethodNames = scope.Methods.Select(method => method.Name).ToHashSet(StringComparer.Ordinal);
         var signatures = new HashSet<(string Name, string ParameterTypes)>();
+        var hasMembers = false;
         foreach (var method in scope.Methods)
         {
             // Pointers, references, and multiple native integer types can share a C# signature.
@@ -186,12 +187,23 @@ public static class CSharpBindingsWriter
                     !signatures.Add((methodName, parameterTypes)));
             }
 
+            if (hasMembers)
+            {
+                writer.WriteLineNoTabs(string.Empty);
+            }
+
             WriteMethod(writer, methodName, method);
+            hasMembers = true;
         }
 
         reserved.UnionWith(signatures.Select(signature => signature.Name));
         foreach (var (childName, child) in scope.Children)
         {
+            if (hasMembers)
+            {
+                writer.WriteLineNoTabs(string.Empty);
+            }
+
             var managedName = childName;
             if (childName == name)
             {
@@ -199,6 +211,7 @@ public static class CSharpBindingsWriter
             }
 
             WriteScope(writer, managedName, child);
+            hasMembers = true;
         }
 
         writer.Indent--;
@@ -229,7 +242,6 @@ public static class CSharpBindingsWriter
 
         writer.WriteLine($"public static {method.ReturnType} @{name}({parameters})");
         writer.WriteLine($"    => {Bridge}.{call}(\"{method.Route}\"{arguments});");
-        writer.WriteLine();
     }
 
     private sealed class BindingScope

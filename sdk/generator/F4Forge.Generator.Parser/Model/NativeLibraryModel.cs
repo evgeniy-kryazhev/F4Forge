@@ -131,7 +131,11 @@ public sealed record NativeMethod(
     public bool IsDeleted { get; init; }
     public bool IsDefaulted { get; init; }
     public bool IsVariadic { get; init; }
+    /// <summary>Whether the compiler declared the method implicitly.</summary>
+    public bool IsImplicit { get; init; }
     public IReadOnlyList<string> TemplateParameters { get; init; } = [];
+    /// <summary>The compiler-substituted template arguments of a concrete method instance.</summary>
+    public IReadOnlyList<NativeTemplateArgument> TemplateArguments { get; init; } = [];
 }
 
 public sealed record NativeParameter(string Name, NativeTypeReference Type, string? DefaultValue);

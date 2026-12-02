@@ -64,7 +64,7 @@ internal static class CommonLibEventDiscovery
             return;
         }
 
-        if (source.TemplateName == "RE::BSTEventSink" && allowSink)
+        if (allowSink && source.TemplateName is ("RE::BSTEventSink" or "RE::BSTValueEventSink"))
         {
             var sinkKind = endpoint.Kind == NativeEventEndpointKind.SourceBase
                 ? NativeEventEndpointKind.SinkBase
