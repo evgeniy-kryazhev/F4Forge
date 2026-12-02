@@ -4,7 +4,6 @@ using F4Forge.Generator.Formatters;
 using F4Forge.Generator.Formatters.Cpp;
 using F4Forge.Generator.Formatters.CSharp;
 using F4Forge.Generator.Formatters.Json;
-using F4Forge.Generator.Parser;
 
 var defaultFormatter = new JsonModelFormatter();
 var cppFormatter = new CppModelFormatter();
@@ -32,24 +31,29 @@ var formatOption = new Option<string>("--format", "-f")
     DefaultValueFactory = _ => defaultFormatter.Format,
 };
 formatOption.AcceptOnlyFromAmong(formatters.Keys.ToArray());
+var archiveOption = new Option<FileInfo[]>("--archive")
+{
+    Description = "Native COFF library used to verify out-of-line definitions. Repeat for additional libraries.",
+};
 
 var command = new RootCommand("Parse a C++ library and export its declaration model. Use INCLUDE for additional header paths.");
 command.Arguments.Add(libraryArgument);
 command.Options.Add(outputOption);
 command.Options.Add(formatOption);
+command.Options.Add(archiveOption);
 command.SetAction(result => Export(
     result.GetRequiredValue(libraryArgument),
     result.GetRequiredValue(outputOption),
-    formatters[result.GetRequiredValue(formatOption)]));
+    formatters[result.GetRequiredValue(formatOption)],
+    result.GetValue(archiveOption) ?? []));
 
 return command.Parse(args).Invoke();
 
-static int Export(DirectoryInfo library, DirectoryInfo output, IModelFormatter formatter)
+static int Export(DirectoryInfo library, DirectoryInfo output, IModelFormatter formatter, FileInfo[] archives)
 {
     try
     {
-        var compilation = LibraryInput.Parse(library, parseFunctionBodies: formatter.RequiresFunctionBodies);
-        var model = CommonLibModelBuilder.Build(compilation);
+        var model = LibraryInput.ParseModel(library, formatter.RequiresFunctionBodies, archives);
         output.Create();
         var outputPath = Path.Combine(output.FullName, $"model.{formatter.Format}");
         formatter.Write(outputPath, model);

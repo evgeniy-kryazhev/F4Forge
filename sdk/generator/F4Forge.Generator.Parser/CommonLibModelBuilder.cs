@@ -185,6 +185,7 @@ public static class CommonLibModelBuilder
                 CppClass record => new NativeTypeReference(RecordName(record), RecordKind(record))
                 {
                     DeclarationName = RecordName(record),
+                    Access = Access(record.Visibility),
                     TemplateName = TemplateName(record),
                     TemplateArguments = record.TemplateSpecializedArguments.Select(ReadTemplateArgument).ToArray(),
                 },

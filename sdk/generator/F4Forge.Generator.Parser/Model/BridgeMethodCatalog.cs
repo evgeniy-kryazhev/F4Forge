@@ -37,7 +37,10 @@ public static partial class BridgeMethodCatalog
         foreach (var group in registrations.GroupBy(entry => entry.Route, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal))
         {
             var declarations = group.DistinctBy(entry => entry.Method.Location).ToArray();
-            if (declarations.Length == 1)
+            // Header redeclarations may share an exact linker symbol. Collapsed overloads cannot.
+            var archiveSymbol = declarations[0].Method.ArchiveSymbol;
+            if (declarations.Length == 1 || (archiveSymbol is not null &&
+                declarations.All(entry => entry.Method.ArchiveSymbol == archiveSymbol)))
             {
                 unique.Add(declarations[0]);
                 continue;
@@ -71,7 +74,7 @@ public static partial class BridgeMethodCatalog
         {
             return "the declaration is an open template or cannot be named from the bridge";
         }
-        if (!(method.IsInline && method.HasBody) && !method.IsVirtual)
+        if (!(method.IsInline && method.HasBody) && !method.IsVirtual && method.ArchiveSymbol is null)
         {
             return "an out-of-line implementation has not been verified against a native archive";
         }
@@ -85,7 +88,9 @@ public static partial class BridgeMethodCatalog
             return "the AST does not provide an includable declaration path";
         }
 
-        var result = FormatType(method.ReturnType, types, allowVoid: true);
+        var archiveTypes = method.ArchiveSymbol is not null;
+        var result = FormatType(method.ReturnType, types, allowVoid: true, archiveTypes: archiveTypes,
+            allowRecordValue: archiveTypes);
         if (result is null)
         {
             return "the return type has no supported bridge projection";
@@ -94,7 +99,7 @@ public static partial class BridgeMethodCatalog
         var arguments = new List<string>();
         foreach (var parameter in method.Parameters)
         {
-            var type = FormatType(RemoveParameterQualification(parameter.Type), types);
+            var type = FormatType(RemoveParameterQualification(parameter.Type), types, archiveTypes: archiveTypes);
             if (type is null)
             {
                 return "a parameter type has no supported bridge projection";
@@ -130,7 +135,9 @@ public static partial class BridgeMethodCatalog
         NativeTypeReference? type,
         IReadOnlyDictionary<string, NativeType> types,
         bool indirect = false,
-        bool allowVoid = false)
+        bool allowVoid = false,
+        bool archiveTypes = false,
+        bool allowRecordValue = false)
     {
         if (type is null)
         {
@@ -142,9 +149,9 @@ public static partial class BridgeMethodCatalog
             case NativeTypeKind.Primitive:
                 return Scalars.Contains(type.Spelling) || (allowVoid && type.Spelling == "void") ? type.Spelling : null;
             case NativeTypeKind.Alias:
-                return FormatType(type.ElementType, types, indirect, allowVoid);
+                return FormatType(type.ElementType, types, indirect, allowVoid, archiveTypes, allowRecordValue);
             case NativeTypeKind.Qualified:
-                var qualified = FormatType(type.ElementType, types, indirect, allowVoid);
+                var qualified = FormatType(type.ElementType, types, indirect, allowVoid, archiveTypes, allowRecordValue);
                 return (qualified, type.Qualifier) switch
                 {
                     ({ } name, "Const") => name + " const",
@@ -152,25 +159,63 @@ public static partial class BridgeMethodCatalog
                     _ => null,
                 };
             case NativeTypeKind.Pointer:
-                var pointee = FormatType(type.ElementType, types, indirect: true, allowVoid: true);
+                var pointee = FormatType(type.ElementType, types, indirect: true, allowVoid: true, archiveTypes: archiveTypes);
                 return pointee is null ? null : pointee + "*";
             case NativeTypeKind.Reference:
-                var referent = FormatType(type.ElementType, types, indirect: true);
+                var referent = FormatType(type.ElementType, types, indirect: true, archiveTypes: archiveTypes);
                 return referent is null ? null : referent + "&";
             case NativeTypeKind.Class:
             case NativeTypeKind.Struct:
             case NativeTypeKind.Union:
+                return indirect || allowRecordValue ? FormatRecord(type, types, archiveTypes) : null;
             case NativeTypeKind.Enum:
-                if ((indirect || type.Kind == NativeTypeKind.Enum) && type.DeclarationName is { } declaration &&
-                    IsAccessible(declaration, types))
-                {
-                    return declaration;
-                }
-
-                return null;
+                return type.DeclarationName is { } declaration && IsAccessible(declaration, types) ? declaration : null;
             default:
                 return null;
         }
+    }
+
+    private static string? FormatRecord(NativeTypeReference type, IReadOnlyDictionary<string, NativeType> types, bool archiveTypes)
+    {
+        if (type.Access is NativeAccess.Private or NativeAccess.Protected || type.DeclarationName is not { } name)
+        {
+            return null;
+        }
+
+        if (IsAccessible(name, types))
+        {
+            return name;
+        }
+
+        // Archive signatures can reference system headers outside the projected declaration catalog.
+        if (!archiveTypes || (types.TryGetValue(name, out var declaration) &&
+            declaration.Access is NativeAccess.Private or NativeAccess.Protected))
+        {
+            return null;
+        }
+
+        if (type.TemplateName is not { } template)
+        {
+            return !types.ContainsKey(name) && QualifiedIdentifier().IsMatch(name) ? name : null;
+        }
+        if (!QualifiedIdentifier().IsMatch(template) || type.TemplateArguments.Count == 0)
+        {
+            return null;
+        }
+
+        var arguments = new List<string>();
+        foreach (var argument in type.TemplateArguments)
+        {
+            var spelling = FormatType(argument.Type, types, indirect: true, allowVoid: true, archiveTypes: true);
+            if (spelling is null)
+            {
+                return null;
+            }
+
+            arguments.Add(spelling);
+        }
+
+        return $"{template}<{string.Join(", ", arguments)}>";
     }
 
     private static bool IsAccessible(string name, IReadOnlyDictionary<string, NativeType> types)

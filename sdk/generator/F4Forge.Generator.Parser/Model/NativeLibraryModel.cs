@@ -40,6 +40,7 @@ public enum NativeTypeKind
 public sealed record NativeTypeReference(string Spelling, NativeTypeKind Kind)
 {
     public string? DeclarationName { get; init; }
+    public NativeAccess Access { get; init; }
     public NativeTypeReference? ElementType { get; init; }
     public int? ArrayLength { get; init; }
     public string? Qualifier { get; init; }
@@ -125,6 +126,8 @@ public sealed record NativeMethod(
     public bool IsFinal { get; init; }
     public bool IsInline { get; init; }
     public bool HasBody { get; init; }
+    /// <summary>The decorated symbol present in a supplied native archive, if verified.</summary>
+    public string? ArchiveSymbol { get; init; }
     public bool IsDeleted { get; init; }
     public bool IsDefaulted { get; init; }
     public bool IsVariadic { get; init; }

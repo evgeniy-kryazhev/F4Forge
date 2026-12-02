@@ -16,6 +16,7 @@ public sealed class CliLaunchTests : IDisposable
         Assert.Contains("<library>", result.StandardOutput);
         Assert.Contains("--output", result.StandardOutput);
         Assert.Contains("--format", result.StandardOutput);
+        Assert.Contains("--archive", result.StandardOutput);
         Assert.Contains("json", result.StandardOutput);
         Assert.Contains("cpp", result.StandardOutput);
         Assert.Contains("cs", result.StandardOutput);
@@ -143,6 +144,20 @@ public sealed class CliLaunchTests : IDisposable
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains("yaml", result.StandardError);
         Assert.Contains("json", result.StandardError);
+        Assert.False(Directory.Exists(outputDirectory));
+    }
+
+    [Fact]
+    public async Task RejectsMalformedArchive()
+    {
+        var archivePath = Path.Combine(testDirectory.FullName, "invalid.lib");
+        var outputDirectory = Path.Combine(testDirectory.FullName, "result");
+        File.WriteAllBytes(archivePath, new byte[68]);
+
+        var result = await RunCli(testDirectory.FullName, "--archive", archivePath, "-o", outputDirectory, "-f", "cpp");
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("Invalid COFF archive symbol index", result.StandardError);
         Assert.False(Directory.Exists(outputDirectory));
     }
 

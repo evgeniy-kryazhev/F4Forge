@@ -1,11 +1,27 @@
 using CppAst;
 using F4Forge.Generator.Parser;
+using F4Forge.Generator.Parser.Model;
 
 namespace F4Forge.Generator.Cli;
 
 public static class LibraryInput
 {
     public static CppCompilation Parse(DirectoryInfo library, bool parseFunctionBodies = false)
+    {
+        var (directory, options) = GetInputs(library, parseFunctionBodies);
+        return new CommonLibParser().Parse(directory, options: options);
+    }
+
+    public static NativeLibraryModel ParseModel(DirectoryInfo library, bool parseFunctionBodies, IReadOnlyList<FileInfo> archives)
+    {
+        var (directory, options) = GetInputs(library, parseFunctionBodies);
+        var archivePaths = archives.Count == 0 && parseFunctionBodies
+            ? FindWorkspaceArchives(directory)
+            : archives.Select(archive => archive.FullName);
+        return new CommonLibParser().ParseModel(directory, options, archivePaths);
+    }
+
+    private static (DirectoryInfo Directory, CppParserOptions Options) GetInputs(DirectoryInfo library, bool parseFunctionBodies)
     {
         var includeDirectory = new DirectoryInfo(Path.Combine(library.FullName, "include"));
         if (!includeDirectory.Exists)
@@ -48,6 +64,29 @@ public static class LibraryInput
             }
         }
 
-        return new CommonLibParser().Parse(includeDirectory, options: options);
+        return (includeDirectory, options);
+    }
+
+    private static IEnumerable<string> FindWorkspaceArchives(DirectoryInfo includeDirectory)
+    {
+        var commonLib = includeDirectory.Parent;
+        var libraries = commonLib?.Parent;
+        var native = libraries?.Parent;
+        var workspace = native?.Parent;
+        if (workspace is null || commonLib?.Name != "commonlibf4" || libraries?.Name != "lib" || native?.Name != "native" ||
+            !File.Exists(Path.Combine(workspace.FullName, "sdk", "F4Forge.slnx")))
+        {
+            yield break;
+        }
+
+        var release = Path.Combine(workspace.FullName, "build", "windows", "x64", "release");
+        foreach (var name in new[] { "commonlibf4.lib", "commonlib-shared.lib" })
+        {
+            var path = Path.Combine(release, name);
+            if (File.Exists(path))
+            {
+                yield return path;
+            }
+        }
     }
 }

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using CppAst;
+using F4Forge.Generator.Parser.Model;
 
 namespace F4Forge.Generator.Parser;
 
@@ -25,6 +26,29 @@ public class CommonLibParser
         DirectoryInfo directory,
         IEnumerable<string>? entryHeaders = null,
         CppParserOptions? options = null)
+    {
+        return ParseCore(directory, entryHeaders, options, static (compilation, _) => compilation);
+    }
+
+    /// <summary>Parses declarations and verifies their external definitions against COFF archives.</summary>
+    public NativeLibraryModel ParseModel(
+        DirectoryInfo directory,
+        CppParserOptions? options = null,
+        IEnumerable<string>? archivePaths = null)
+    {
+        var symbols = CoffArchiveSymbols.Read(archivePaths ?? []);
+        return ParseCore(directory, null, options, (compilation, parserOptions) =>
+        {
+            var model = CommonLibModelBuilder.Build(compilation);
+            return symbols.Count == 0 ? model : ClangArchiveDeclarations.Verify(model, compilation, parserOptions, symbols);
+        });
+    }
+
+    private static TResult ParseCore<TResult>(
+        DirectoryInfo directory,
+        IEnumerable<string>? entryHeaders,
+        CppParserOptions? options,
+        Func<CppCompilation, CppParserOptions, TResult> project)
     {
         ArgumentNullException.ThrowIfNull(directory);
 
@@ -65,20 +89,23 @@ public class CommonLibParser
         parserOptions.IncludeFolders.Insert(0, includeDirectory);
         if (entryHeaders is null)
         {
-            return ParseDiscoveredHeaders(headers, parserOptions);
+            return ParseDiscoveredHeaders(headers, parserOptions, project);
         }
 
-        return CppParser.ParseFiles(headers, parserOptions);
+        return project(CppParser.ParseFiles(headers, parserOptions), parserOptions);
     }
 
-    private static CppCompilation ParseDiscoveredHeaders(List<string> headers, CppParserOptions options)
+    private static TResult ParseDiscoveredHeaders<TResult>(
+        List<string> headers,
+        CppParserOptions options,
+        Func<CppCompilation, CppParserOptions, TResult> project)
     {
         var headersWithoutPragma = headers
             .Where(header => !File.ReadLines(header).Any(line => PragmaOnce.IsMatch(line)))
             .ToArray();
         if (headersWithoutPragma.Length == 0)
         {
-            return CppParser.ParseFiles(headers, options);
+            return project(CppParser.ParseFiles(headers, options), options);
         }
 
         var overlayDirectory = Directory.CreateTempSubdirectory("F4Forge-Headers-");
@@ -111,7 +138,7 @@ public class CommonLibParser
             File.WriteAllText(overlayPath, JsonSerializer.Serialize(overlay));
             options.AdditionalArguments.Add("-ivfsoverlay");
             options.AdditionalArguments.Add(overlayPath);
-            return CppParser.ParseFiles(headers, options);
+            return project(CppParser.ParseFiles(headers, options), options);
         }
         finally
         {

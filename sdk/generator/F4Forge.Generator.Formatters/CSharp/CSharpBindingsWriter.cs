@@ -9,6 +9,7 @@ public static class CSharpBindingsWriter
 {
     private const string Bridge = "global::F4Forge.Bridge.Bridge";
     private const string BridgeArgument = "global::F4Forge.Bridge.BridgeArgument";
+    private const string NativeValue = "global::F4Forge.Bridge.NativeValue";
 
     // The managed wire types follow the Windows x64 ABI, where C++ long is 32 bits.
     private static readonly Dictionary<string, string> ManagedScalars = new(StringComparer.Ordinal)
@@ -90,7 +91,7 @@ public static class CSharpBindingsWriter
     private static Binding? Project(MethodRegistration registration, IReadOnlyDictionary<string, NativeType> types)
     {
         var method = registration.Method;
-        var result = GetManagedType(method.ReturnType, types);
+        var result = GetManagedType(method.ReturnType, types, isResult: true);
         if (result is null)
         {
             return null;
@@ -127,7 +128,10 @@ public static class CSharpBindingsWriter
             name.All(character => char.IsAsciiLetterOrDigit(character) || character == '_');
     }
 
-    private static string? GetManagedType(NativeTypeReference? type, IReadOnlyDictionary<string, NativeType> types)
+    private static string? GetManagedType(
+        NativeTypeReference? type,
+        IReadOnlyDictionary<string, NativeType> types,
+        bool isResult = false)
     {
         while (type is not null)
         {
@@ -143,6 +147,8 @@ public static class CSharpBindingsWriter
                 case NativeTypeKind.Pointer:
                 case NativeTypeKind.Reference:
                     return "nint";
+                case NativeTypeKind.Class or NativeTypeKind.Struct or NativeTypeKind.Union when isResult:
+                    return NativeValue;
                 case NativeTypeKind.Primitive:
                     return ManagedScalars.GetValueOrDefault(type.Spelling);
                 default:
@@ -214,7 +220,12 @@ public static class CSharpBindingsWriter
     {
         var parameters = string.Join(", ", method.Parameters.Select(parameter => $"{parameter.Type} @{parameter.Name}"));
         var arguments = string.Concat(method.Parameters.Select(parameter => $", ({BridgeArgument})@{parameter.Name}"));
-        var call = method.ReturnType == "void" ? "InvokeVoid" : $"Invoke<{method.ReturnType}>";
+        var call = method.ReturnType switch
+        {
+            "void" => "InvokeVoid",
+            NativeValue => "InvokeValue",
+            _ => $"Invoke<{method.ReturnType}>",
+        };
 
         writer.WriteLine($"public static {method.ReturnType} @{name}({parameters})");
         writer.WriteLine($"    => {Bridge}.{call}(\"{method.Route}\"{arguments});");
