@@ -2,15 +2,18 @@
 using F4Forge.Generator.Cli;
 using F4Forge.Generator.Formatters;
 using F4Forge.Generator.Formatters.Cpp;
+using F4Forge.Generator.Formatters.CSharp;
 using F4Forge.Generator.Formatters.Json;
 using F4Forge.Generator.Parser;
 
 var defaultFormatter = new JsonModelFormatter();
 var cppFormatter = new CppModelFormatter();
+var csharpFormatter = new CSharpModelFormatter();
 var formatters = new Dictionary<string, IModelFormatter>(StringComparer.Ordinal)
 {
     [defaultFormatter.Format] = defaultFormatter,
     [cppFormatter.Format] = cppFormatter,
+    [csharpFormatter.Format] = csharpFormatter,
 };
 
 var libraryArgument = new Argument<DirectoryInfo>("library")
@@ -45,7 +48,7 @@ static int Export(DirectoryInfo library, DirectoryInfo output, IModelFormatter f
 {
     try
     {
-        var compilation = LibraryInput.Parse(library, parseFunctionBodies: formatter is CppModelFormatter);
+        var compilation = LibraryInput.Parse(library, parseFunctionBodies: formatter.RequiresFunctionBodies);
         var model = CommonLibModelBuilder.Build(compilation);
         output.Create();
         var outputPath = Path.Combine(output.FullName, $"model.{formatter.Format}");

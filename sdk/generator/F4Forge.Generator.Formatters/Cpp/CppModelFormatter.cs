@@ -6,6 +6,9 @@ public sealed class CppModelFormatter : IModelFormatter
 {
     public string Format => "cpp";
 
+    /// <inheritdoc />
+    public bool RequiresFunctionBodies => true;
+
     public void Write(string outputPath, NativeLibraryModel model)
     {
         ModelOutput.WriteFile(outputPath, stream =>

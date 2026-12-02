@@ -18,6 +18,7 @@ public sealed class CliLaunchTests : IDisposable
         Assert.Contains("--format", result.StandardOutput);
         Assert.Contains("json", result.StandardOutput);
         Assert.Contains("cpp", result.StandardOutput);
+        Assert.Contains("cs", result.StandardOutput);
     }
 
     [Fact]
@@ -36,10 +37,32 @@ public sealed class CliLaunchTests : IDisposable
         Assert.Contains("void RegisterCommonLibMethods", source);
         Assert.Contains("bindings::Call<", source);
         Assert.Contains("registry, \"RE::TESForm::GetFormID() const\");", source);
+        Assert.Contains("Register_GetDensity<::RE::TESGrass, std::type_identity_t<signed char>", source);
         Assert.Contains("// Coverage gaps", source);
         Assert.Contains("// RE::BSScript::ObjectTypeInfo::HasPropertyGroups", source);
         Assert.DoesNotContain("\"RE::BSScript::ObjectTypeInfo::HasPropertyGroups() const\"", source);
         Assert.False(File.Exists(Path.Combine(outputDirectory, "model.json")));
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task ExportsCommonLibCSharpBindings()
+    {
+        var library = FindCommonLibDirectory();
+        var outputDirectory = Path.Combine(testDirectory.FullName, "csharp output");
+
+        var result = await RunCli(library, "-o", outputDirectory, "-f", "cs");
+
+        Assert.True(result.ExitCode == 0, result.StandardError);
+        var sourcePath = Path.Combine(outputDirectory, "model.cs");
+        Assert.Equal(sourcePath, result.StandardOutput.Trim());
+        var source = File.ReadAllText(sourcePath);
+        Assert.Contains("public static uint @GetFormID(nint @instance)", source);
+        Assert.Contains("Bridge.Invoke<uint>(\"RE::TESForm::GetFormID() const\"", source);
+        Assert.Contains("Bridge.Invoke<sbyte>(\"RE::TESGrass::GetDensity() const\"", source);
+        Assert.Contains("Bridge.InvokeVoid(", source);
+        Assert.Contains("// Coverage gaps", source);
+        Assert.DoesNotContain("\"RE::BSScript::ObjectTypeInfo::HasPropertyGroups() const\"", source);
     }
 
     [Fact]
