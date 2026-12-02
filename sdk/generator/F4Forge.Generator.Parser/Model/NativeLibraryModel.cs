@@ -1,0 +1,134 @@
+namespace F4Forge.Generator.Parser.Model;
+
+public sealed record NativeLibraryModel(
+    IReadOnlyList<NativeType> Types,
+    IReadOnlyList<NativeMethod> Methods,
+    IReadOnlyList<NativeVariable> Variables,
+    IReadOnlyList<NativeEvent> Events,
+    IReadOnlyList<string> Diagnostics);
+
+public sealed record NativeSourceLocation(string? File, int Line, int Column);
+
+public enum NativeAccess
+{
+    Unspecified,
+    Public,
+    Protected,
+    Private,
+}
+
+public enum NativeTypeKind
+{
+    Class,
+    Struct,
+    Union,
+    Enum,
+    Alias,
+    Primitive,
+    Pointer,
+    Reference,
+    Array,
+    Qualified,
+    Function,
+    TemplateParameter,
+    Unresolved,
+}
+
+/// <summary>
+/// A type as reported by the parser, including its structure when available.
+/// </summary>
+public sealed record NativeTypeReference(string Spelling, NativeTypeKind Kind)
+{
+    public string? DeclarationName { get; init; }
+    public NativeTypeReference? ElementType { get; init; }
+    public int? ArrayLength { get; init; }
+    public string? Qualifier { get; init; }
+    public NativeFunctionType? Function { get; init; }
+    public string? TemplateName { get; init; }
+    public IReadOnlyList<NativeTemplateArgument> TemplateArguments { get; init; } = [];
+}
+
+public sealed record NativeTemplateArgument(string Spelling, NativeTypeReference? Type);
+
+public sealed record NativeFunctionType(
+    NativeTypeReference ReturnType,
+    IReadOnlyList<NativeTypeReference> ParameterTypes,
+    string CallingConvention);
+
+public sealed record NativeType(
+    string Name,
+    string QualifiedName,
+    string? DeclaringType,
+    NativeTypeKind Kind,
+    NativeAccess Access,
+    NativeSourceLocation Location)
+{
+    // CppAst does not distinguish an empty enum definition from a forward declaration.
+    public bool? IsDefinition { get; init; }
+    public bool IsAnonymous { get; init; }
+    public bool IsAbstract { get; init; }
+    public bool IsFinal { get; init; }
+    public int? SizeInBytes { get; init; }
+    public int? AlignmentInBytes { get; init; }
+    public IReadOnlyList<NativeBaseType> Bases { get; init; } = [];
+    public IReadOnlyList<NativeVariable> Fields { get; init; } = [];
+    public NativeTypeReference? UnderlyingType { get; init; }
+    public bool IsScopedEnum { get; init; }
+    public IReadOnlyList<NativeEnumValue> EnumValues { get; init; } = [];
+    public string? TemplateName { get; init; }
+    public IReadOnlyList<string> TemplateParameters { get; init; } = [];
+    public IReadOnlyList<NativeTemplateArgument> TemplateArguments { get; init; } = [];
+}
+
+public sealed record NativeBaseType(NativeTypeReference Type, NativeAccess Access, bool IsVirtual);
+
+public sealed record NativeEnumValue(string Name, long Value, string? Expression);
+
+public sealed record NativeVariable(
+    string Name,
+    string QualifiedName,
+    NativeTypeReference Type,
+    NativeAccess Access,
+    NativeSourceLocation Location,
+    string Storage,
+    string? Initializer,
+    long? OffsetInBytes,
+    int? BitFieldWidth);
+
+public enum NativeMethodKind
+{
+    FreeFunction,
+    MemberFunction,
+    Constructor,
+    Destructor,
+}
+
+/// <summary>
+/// A native function declaration. Location distinguishes overloads whose qualifiers CppAst does not expose.
+/// </summary>
+public sealed record NativeMethod(
+    string Name,
+    string QualifiedName,
+    string? DeclaringType,
+    NativeMethodKind Kind,
+    NativeAccess Access,
+    NativeSourceLocation Location,
+    NativeTypeReference? ReturnType,
+    IReadOnlyList<NativeParameter> Parameters,
+    string CallingConvention,
+    string Linkage)
+{
+    public bool IsStatic { get; init; }
+    public bool IsConst { get; init; }
+    public bool IsVirtual { get; init; }
+    public bool IsPureVirtual { get; init; }
+    public bool IsFinal { get; init; }
+    public bool IsInline { get; init; }
+    public bool HasBody { get; init; }
+    public bool IsDeleted { get; init; }
+    public bool IsDefaulted { get; init; }
+    public bool IsVariadic { get; init; }
+    public IReadOnlyList<string> TemplateParameters { get; init; } = [];
+}
+
+public sealed record NativeParameter(string Name, NativeTypeReference Type, string? DefaultValue);
