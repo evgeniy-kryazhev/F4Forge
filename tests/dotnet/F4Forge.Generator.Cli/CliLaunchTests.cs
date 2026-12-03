@@ -214,6 +214,55 @@ public sealed class CliLaunchTests : IDisposable
     }
 
     [Fact]
+    public async Task ExportsOwnedResultsAndCopiesBorrowedValuesThroughTheBridge()
+    {
+        var library = CreateLibrary("""
+            struct Result {
+                Result() = default;
+                Result(const Result&) = delete;
+                Result(Result&&) = delete;
+                ~Result() noexcept {}
+            };
+            struct Input {
+                Input(const Input&) {}
+                Input(Input&&) = delete;
+                ~Input() noexcept {}
+            };
+            inline Result MakeResult() { return {}; }
+            inline int ReadInput(Input) { return 1; }
+            inline float ReadArray(const float (&values)[2]) { return values[1]; }
+            inline float ReadArrayParameter(const float values[2]) { return values[1]; }
+            inline bool IsNull(decltype(nullptr)) { return true; }
+            template <class T> struct DefaultPolicy {};
+            template <class T, template <class> class Policy = DefaultPolicy>
+            struct Box { T value; };
+            inline int ReadBox(const Box<Box<int>>& value) { return value.value.value; }
+            """);
+        var outputDirectory = Path.Combine(testDirectory.FullName, "result");
+
+        var cpp = await RunCli(library, "-o", outputDirectory, "-f", "cpp");
+        Assert.True(cpp.ExitCode == 0, cpp.StandardError);
+        var nativeSource = File.ReadAllText(Path.Combine(outputDirectory, "model.cpp"));
+        Assert.Contains("registry.Register(\"MakeResult()\"", nativeSource);
+        Assert.Contains("registry.Register(\"ReadInput(Input)\"", nativeSource);
+        Assert.Contains("registry.Register(\"ReadArray(std::type_identity_t<const float[2]>&)\"", nativeSource);
+        Assert.Contains("registry.Register(\"ReadArrayParameter(const float*)\"", nativeSource);
+        Assert.Contains("registry.Register(\"IsNull(std::nullptr_t)\"", nativeSource);
+        Assert.Contains("registry.Register(\"ReadBox(", nativeSource);
+        Assert.DoesNotContain("F4ForgeConstructionProbes", nativeSource);
+
+        var csharp = await RunCli(library, "-o", outputDirectory, "-f", "cs");
+        Assert.True(csharp.ExitCode == 0, csharp.StandardError);
+        var managedSource = File.ReadAllText(Path.Combine(outputDirectory, "model.cs"));
+        Assert.Contains("public static global::F4Forge.Bridge.NativeValue @MakeResult()", managedSource);
+        Assert.Contains("public static int @ReadInput(nint", managedSource);
+        Assert.Contains("public static float @ReadArray(nint", managedSource);
+        Assert.Contains("public static float @ReadArrayParameter(nint", managedSource);
+        Assert.Contains("public static bool @IsNull(nint", managedSource);
+        Assert.Contains("public static int @ReadBox(nint", managedSource);
+    }
+
+    [Fact]
     public async Task RejectsUnsupportedFormat()
     {
         var outputDirectory = Path.Combine(testDirectory.FullName, "result");

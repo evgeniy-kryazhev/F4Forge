@@ -319,7 +319,11 @@ public sealed class ClangTemplateDeclarations(IReadOnlySet<string> archiveSymbol
     }
 
     /// <summary>Projects a compiler type into the same representation used for CppAst types.</summary>
-    public static NativeTypeReference ReadType(CXType type, bool includeTemplateArguments = true)
+    public static NativeTypeReference ReadType(CXType type) => ReadType(type, templateDepth: 1);
+
+    public static NativeTypeReference ReadExactType(CXType type) => ReadType(type, templateDepth: int.MaxValue);
+
+    private static NativeTypeReference ReadType(CXType type, int templateDepth)
     {
         using var spelling = type.Spelling;
         var text = spelling.ToString();
@@ -330,7 +334,7 @@ public sealed class ClangTemplateDeclarations(IReadOnlySet<string> archiveSymbol
             return new NativeTypeReference(text, NativeTypeKind.Qualified)
             {
                 Qualifier = qualifier,
-                ElementType = ReadType(type.UnqualifiedType, includeTemplateArguments),
+                ElementType = ReadType(type.UnqualifiedType, templateDepth),
             };
         }
 
@@ -341,14 +345,14 @@ public sealed class ClangTemplateDeclarations(IReadOnlySet<string> archiveSymbol
             case CXType_RValueReference:
                 return new NativeTypeReference(text, type.kind == CXType_Pointer ? NativeTypeKind.Pointer : NativeTypeKind.Reference)
                 {
-                    ElementType = ReadType(type.PointeeType, includeTemplateArguments),
+                    ElementType = ReadType(type.PointeeType, templateDepth),
                 };
             case CXType_ConstantArray:
             case CXType_IncompleteArray:
             case CXType_DependentSizedArray:
                 return new NativeTypeReference(text, NativeTypeKind.Array)
                 {
-                    ElementType = ReadType(type.ArrayElementType, includeTemplateArguments),
+                    ElementType = ReadType(type.ArrayElementType, templateDepth),
                     ArrayLength = type.ArraySize is >= 0 and <= int.MaxValue ? (int)type.ArraySize : null,
                 };
             case CXType_FunctionProto:
@@ -357,12 +361,12 @@ public sealed class ClangTemplateDeclarations(IReadOnlySet<string> archiveSymbol
                 var parameterCount = type.NumArgTypes;
                 for (var index = 0; index < parameterCount; index++)
                 {
-                    parameters.Add(ReadType(type.GetArgType((uint)index), includeTemplateArguments));
+                    parameters.Add(ReadType(type.GetArgType((uint)index), templateDepth));
                 }
 
                 return new NativeTypeReference(text, NativeTypeKind.Function)
                 {
-                    Function = new NativeFunctionType(ReadType(type.ResultType, includeTemplateArguments),
+                    Function = new NativeFunctionType(ReadType(type.ResultType, templateDepth),
                         parameters, CallingConvention(type))
                     {
                         IsVariadic = type.IsFunctionTypeVariadic,
@@ -373,10 +377,10 @@ public sealed class ClangTemplateDeclarations(IReadOnlySet<string> archiveSymbol
                 return new NativeTypeReference(text, NativeTypeKind.Alias)
                 {
                     DeclarationName = Scope(alias),
-                    ElementType = ReadType(alias.TypedefDeclUnderlyingType, includeTemplateArguments),
+                    ElementType = ReadType(alias.TypedefDeclUnderlyingType, templateDepth),
                 };
             case CXType_Elaborated:
-                return ReadType(type.NamedType, includeTemplateArguments) with { Spelling = text };
+                return ReadType(type.NamedType, templateDepth) with { Spelling = text };
             case CXType_Record:
             case CXType_Enum:
                 var declaration = type.Declaration;
@@ -386,7 +390,7 @@ public sealed class ClangTemplateDeclarations(IReadOnlySet<string> archiveSymbol
                     DeclarationName = Scope(declaration),
                     Access = Access(declaration),
                     TemplateName = template.IsNull ? null : Qualify(Scope(template.SemanticParent), Spelling(template)),
-                    TemplateArguments = includeTemplateArguments ? ReadTemplateArguments(type) : [],
+                    TemplateArguments = templateDepth > 0 ? ReadTemplateArguments(type, templateDepth - 1) : [],
                 };
             default:
                 var kind = type.kind is >= CXType_FirstBuiltin and <= CXType_LastBuiltin
@@ -396,7 +400,7 @@ public sealed class ClangTemplateDeclarations(IReadOnlySet<string> archiveSymbol
                 {
                     return new NativeTypeReference(text, NativeTypeKind.Alias)
                     {
-                        ElementType = ReadType(canonical, includeTemplateArguments),
+                        ElementType = ReadType(canonical, templateDepth),
                     };
                 }
 
@@ -422,35 +426,36 @@ public sealed class ClangTemplateDeclarations(IReadOnlySet<string> archiveSymbol
                         CXType_ULongLong => NativePrimitiveKind.UnsignedLongLong,
                         CXType_Float => NativePrimitiveKind.Float,
                         CXType_Double => NativePrimitiveKind.Double,
+                        CXType_NullPtr => NativePrimitiveKind.NullPtr,
                         _ => null,
                     },
                 };
         }
     }
 
-    private static IReadOnlyList<NativeTemplateArgument> ReadTemplateArguments(CXType type)
+    private static IReadOnlyList<NativeTemplateArgument> ReadTemplateArguments(CXType type, int templateDepth = 0)
     {
         var arguments = new List<NativeTemplateArgument>();
         var argumentCount = type.NumTemplateArguments;
         for (var index = 0; index < argumentCount; index++)
         {
             using var argument = type.GetTemplateArgument((uint)index);
-            arguments.Add(ReadTemplateArgument(argument));
+            arguments.Add(ReadTemplateArgument(argument, templateDepth));
         }
 
         return arguments;
     }
 
-    private static NativeTemplateArgument ReadTemplateArgument(CX_TemplateArgument argument)
+    private static NativeTemplateArgument ReadTemplateArgument(CX_TemplateArgument argument, int templateDepth = 0)
     {
         switch (argument.kind)
         {
             case CXTemplateArgumentKind.CXTemplateArgumentKind_Type:
-                var type = ReadType(argument.AsType, includeTemplateArguments: false);
+                var type = ReadType(argument.AsType, templateDepth);
                 return new NativeTemplateArgument(type.Spelling, type);
             case CXTemplateArgumentKind.CXTemplateArgumentKind_Integral:
                 var integral = argument.AsIntegral;
-                var integralType = ReadType(argument.IntegralType, includeTemplateArguments: false);
+                var integralType = ReadType(argument.IntegralType, templateDepth: 0);
                 return new NativeTemplateArgument(argument.IntegralType.kind == CXType_Bool
                     ? (integral == 0 ? "false" : "true")
                     : integral.ToString(CultureInfo.InvariantCulture), null)
@@ -461,13 +466,21 @@ public sealed class ClangTemplateDeclarations(IReadOnlySet<string> archiveSymbol
                 return new NativeTemplateArgument(Scope(argument.AsDecl), null);
             case CXTemplateArgumentKind.CXTemplateArgumentKind_NullPtr:
                 return new NativeTemplateArgument("nullptr", null);
+            case CXTemplateArgumentKind.CXTemplateArgumentKind_Template:
+                var declaration = argument.AsTemplate.AsTemplateDecl;
+                var name = Qualify(Scope(declaration.SemanticParent), Spelling(declaration));
+                return new NativeTemplateArgument(name, null)
+                {
+                    TemplateDeclaration = declaration.IsNull || Access(declaration) is NativeAccess.Private or NativeAccess.Protected
+                        ? null : name,
+                };
             case CXTemplateArgumentKind.CXTemplateArgumentKind_Pack:
                 var elements = new List<string>();
                 var elementCount = argument.NumPackElements;
                 for (var index = 0; index < elementCount; index++)
                 {
                     using var element = argument.GetPackElement((uint)index);
-                    elements.Add(ReadTemplateArgument(element).Spelling);
+                    elements.Add(ReadTemplateArgument(element, templateDepth).Spelling);
                 }
 
                 return new NativeTemplateArgument(string.Join(", ", elements), null);

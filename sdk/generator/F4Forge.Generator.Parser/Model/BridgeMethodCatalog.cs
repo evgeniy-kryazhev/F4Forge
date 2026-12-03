@@ -46,7 +46,7 @@ public static partial class BridgeMethodCatalog
         var rejected = new List<(NativeMethod Method, string Reason)>();
         foreach (var method in model.Methods)
         {
-            if (TryProject(method, types, linkedDestructors, out var registration) is { } reason)
+            if (TryProject(method, types, model.ExternalValueTypes, linkedDestructors, out var registration) is { } reason)
             {
                 rejected.Add((method, reason));
             }
@@ -93,6 +93,7 @@ public static partial class BridgeMethodCatalog
     private static string? TryProject(
         NativeMethod method,
         IReadOnlyDictionary<string, NativeType> types,
+        IReadOnlyDictionary<string, NativeValueTraits> externalValueTypes,
         IReadOnlySet<string> linkedDestructors,
         out MethodRegistration? registration)
     {
@@ -177,10 +178,17 @@ public static partial class BridgeMethodCatalog
         }
 
         var archiveTypes = method.ArchiveSymbol is not null;
+        if (method.ReturnType is { } declaredResult &&
+            BridgeValueTypes.Unwrap(declaredResult).DeclarationName is { } abstractResult &&
+            types.GetValueOrDefault(abstractResult)?.IsAbstract == true)
+        {
+            return $"return type '{declaredResult.Spelling}' is abstract and cannot be returned by value";
+        }
         var ownedResult = method.ReturnType is { } returnType &&
             BridgeValueTypes.Unwrap(returnType).DeclarationName is { } resultName &&
             (types.GetValueOrDefault(resultName) is { } resultRecord &&
-                (resultRecord.HasTrivialDestruction || resultRecord.HasNothrowCopyAndDestruction) ||
+                (resultRecord.HasTrivialDestruction || resultRecord.HasNothrowCopyAndDestruction || resultRecord.HasNothrowDestruction) ||
+                externalValueTypes.GetValueOrDefault(resultName)?.HasNothrowDestruction == true ||
                 linkedDestructors.Contains(resultName));
         var result = FormatType(method.ReturnType, types, allowVoid: true, archiveTypes: archiveTypes || ownedResult,
             allowRecordValue: archiveTypes || ownedResult);
@@ -205,8 +213,10 @@ public static partial class BridgeMethodCatalog
             var parameter = method.Parameters[index];
             var valueType = RemoveParameterQualification(parameter.Type);
             var copyable = valueType.DeclarationName is { } name &&
-                types.GetValueOrDefault(name) is { } record &&
-                (record.HasTrivialCopyConstruction || record.HasNothrowCopyAndDestruction);
+                (types.GetValueOrDefault(name) is { } record &&
+                    (record.HasTrivialCopyConstruction || record.HasNothrowCopyAndDestruction ||
+                        (record.HasCopyConstruction && record.HasNothrowDestruction)) ||
+                    externalValueTypes.GetValueOrDefault(name) is { HasCopyConstruction: true, HasNothrowDestruction: true });
             if (valueType.TemplateName == "std::function" && valueType.TemplateArguments.Count == 1 &&
                 valueType.TemplateArguments[0].Type?.Kind == NativeTypeKind.Function)
             {
@@ -313,7 +323,7 @@ public static partial class BridgeMethodCatalog
                 HasConcreteTemplateDefinition = true,
                 HasVerifiedOwnedLifetime = constructor,
             };
-            if (TryProject(candidate, types, noLinkedDestructors, out var registration) is null &&
+            if (TryProject(candidate, types, model.ExternalValueTypes, noLinkedDestructors, out var registration) is null &&
                 registration is not null)
             {
                 yield return (index, registration);
@@ -486,9 +496,23 @@ public static partial class BridgeMethodCatalog
 
     private static NativeTypeReference RemoveParameterQualification(NativeTypeReference type)
     {
+        NativeTypeReference? qualification = null;
         while (type.Kind is NativeTypeKind.Alias or NativeTypeKind.Qualified && type.ElementType is { } element)
         {
+            if (type.Kind == NativeTypeKind.Qualified)
+            {
+                qualification ??= type;
+            }
             type = element;
+        }
+
+        if (type is { Kind: NativeTypeKind.Array, ElementType: { } arrayElement })
+        {
+            // C++ adjusts an array parameter to a pointer to its first element.
+            return new NativeTypeReference(type.Spelling, NativeTypeKind.Pointer)
+            {
+                ElementType = qualification is null ? arrayElement : qualification with { ElementType = arrayElement },
+            };
         }
 
         return type;
@@ -507,9 +531,14 @@ public static partial class BridgeMethodCatalog
             return null;
         }
 
+        archiveTypes |= type.HasCompilerResolvedName;
         switch (type.Kind)
         {
             case NativeTypeKind.Primitive:
+                if (type.PrimitiveKind == NativePrimitiveKind.NullPtr)
+                {
+                    return "std::nullptr_t";
+                }
                 return Scalars.Contains(type.Spelling) || (allowVoid && type.Spelling == "void") ? type.Spelling : null;
             case NativeTypeKind.Alias:
                 return FormatType(type.ElementType, types, indirect, allowVoid, archiveTypes, allowRecordValue);
@@ -534,6 +563,10 @@ public static partial class BridgeMethodCatalog
             case NativeTypeKind.Reference:
                 var referent = FormatType(type.ElementType, types, indirect: true, archiveTypes: archiveTypes);
                 return referent is null ? null : referent + (type.Spelling.EndsWith("&&", StringComparison.Ordinal) ? "&&" : "&");
+            case NativeTypeKind.Array:
+                // A pointer or reference follows the type name in the generated C++ signature.
+                var element = FormatType(type.ElementType, types, indirect: true, archiveTypes: archiveTypes);
+                return indirect && element is not null ? $"std::type_identity_t<{element}[{type.ArrayLength}]>" : null;
             case NativeTypeKind.Class:
             case NativeTypeKind.Struct:
             case NativeTypeKind.Union:
@@ -554,7 +587,7 @@ public static partial class BridgeMethodCatalog
 
         if (FormatOwner(name, types, archiveTypes) is { } namedType)
         {
-            return namedType;
+            return KeepDefaultArgumentSpelling(type, name, namedType);
         }
 
         // Archive signatures can reference system headers outside the projected declaration catalog.
@@ -574,7 +607,25 @@ public static partial class BridgeMethodCatalog
             return null;
         }
 
-        return FormatTemplate(template, type.TemplateArguments, types);
+        var formatted = FormatTemplate(template, type.TemplateArguments, types);
+        return formatted is null ? null : KeepDefaultArgumentSpelling(type, name, formatted);
+    }
+
+    private static string KeepDefaultArgumentSpelling(NativeTypeReference type, string name, string formatted)
+    {
+        if (type.HasCompilerResolvedName && name.EndsWith('>') && IsConcreteCppName(name))
+        {
+            // Clang's canonical name can omit trailing default arguments. Keep that
+            // spelling when it matches the structured arguments before those defaults.
+            var spelledPrefix = string.Concat(name[..^1].Where(character => !char.IsWhiteSpace(character)));
+            var fullName = string.Concat(formatted.Where(character => !char.IsWhiteSpace(character)));
+            if (fullName.StartsWith(spelledPrefix + ",", StringComparison.Ordinal))
+            {
+                return name;
+            }
+        }
+
+        return formatted;
     }
 
     private static string? FormatOwner(string name, IReadOnlyDictionary<string, NativeType> types, bool allowSpecialization)
@@ -609,6 +660,10 @@ public static partial class BridgeMethodCatalog
                 spelling = type.Kind == NativeTypeKind.Function
                     ? FormatFunctionTemplateArgument(type.Function, types)
                     : FormatType(type, types, indirect: true, allowVoid: true, archiveTypes: true);
+            }
+            else if (argument.TemplateDeclaration is { } templateDeclaration && QualifiedIdentifier().IsMatch(templateDeclaration))
+            {
+                spelling = templateDeclaration;
             }
             else if (long.TryParse(argument.Spelling, out var integral))
             {
@@ -703,6 +758,9 @@ public static partial class BridgeMethodCatalog
     private static partial Regex QualifiedIdentifier();
 
     public static bool IsQualifiedIdentifier(string name) => QualifiedIdentifier().IsMatch(name);
+
+    public static bool HasNamedSignatureType(NativeTypeReference type, IReadOnlyDictionary<string, NativeType> types) =>
+        FormatType(type, types, allowVoid: true, archiveTypes: true, allowRecordValue: true) is not null;
 
     public static string? FormatRecordProbe(NativeTypeReference type, IReadOnlyDictionary<string, NativeType> types) =>
         FormatRecord(type, types, archiveTypes: true);

@@ -35,6 +35,8 @@ public static class ClangArchiveDeclarations
             .GroupBy(method => (Normalize(method.Location), method.Name))
             .Where(group => group.Count() == 1)
             .ToDictionary(group => group.Key, group => group.Single());
+        var nativeTypes = model.Types.GroupBy(type => type.QualifiedName, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
         using var index = CXIndex.Create();
         var constructionCandidates = ClangConstructionProbes.FindCandidates(model, options);
         var input = ClangConstructionProbes.AppendQueries(compilation.InputText, constructionCandidates);
@@ -62,7 +64,7 @@ public static class ClangArchiveDeclarations
         var templates = new ClangTemplateDeclarations(archiveSymbols);
         unit.Cursor.VisitChildren((cursor, _, _) =>
         {
-            if (!cursor.IsDeclaration || cursor.Location.IsInSystemHeader)
+            if (!cursor.IsDeclaration || cursor.Location.IsInSystemHeader || ClangConstructionProbes.IsProbeNamespace(cursor))
             {
                 return CXChildVisit_Continue;
             }
@@ -123,7 +125,7 @@ public static class ClangArchiveDeclarations
 
             if (candidates.TryGetValue(key, out var method))
             {
-                var enriched = CompleteMethod(cursor, method, archiveSymbols);
+                var enriched = CompleteMethod(cursor, method, archiveSymbols, nativeTypes);
                 if (!completed.TryAdd(key, enriched) && completed[key]?.DeclarationId != enriched.DeclarationId)
                 {
                     // A macro expansion can put more than one declaration at the same source location.
@@ -168,7 +170,11 @@ public static class ClangArchiveDeclarations
         return archiveSymbols.Contains(mangling.ToString());
     }
 
-    private static NativeMethod CompleteMethod(CXCursor cursor, NativeMethod method, IReadOnlySet<string> archiveSymbols)
+    private static NativeMethod CompleteMethod(
+        CXCursor cursor,
+        NativeMethod method,
+        IReadOnlySet<string> archiveSymbols,
+        IReadOnlyDictionary<string, NativeType> nativeTypes)
     {
         using var usr = cursor.Usr;
         var declarationId = usr.ToString();
@@ -194,6 +200,8 @@ public static class ClangArchiveDeclarations
             }
         }
 
+        var archiveSymbol = linkageName is not null && archiveSymbols.Contains(linkageName) ? linkageName : null;
+        var hasCallableDeclaration = method.IsVirtual || method.HasBody || visibleInlineDefinition || archiveSymbol is not null;
         var parameters = method.Parameters;
         if (cursor.NumArguments == parameters.Count)
         {
@@ -209,7 +217,14 @@ public static class ClangArchiveDeclarations
                 if (modeledType.TemplateArguments.Any(argument => argument.Type?.Kind == NativeTypeKind.Function))
                 {
                     // CppAst can omit parameter types inside function template arguments.
-                    parameter = parameter with { Type = ClangTemplateDeclarations.ReadType(type) };
+                    var completedType = ClangTemplateDeclarations.ReadType(type);
+                    parameter = parameter with { Type = CompleteSignatureType(completedType, type, nativeTypes) };
+                }
+                else if (hasCallableDeclaration)
+                {
+                    // The function type includes parameter adjustments such as array-to-pointer decay.
+                    var parameterType = cursor.Type.GetArgType((uint)index);
+                    parameter = parameter with { Type = CompleteSignatureType(parameter.Type, parameterType, nativeTypes) };
                 }
                 var target = type.kind == CXType_Pointer ? type.PointeeType : default;
                 if (target.kind == CXType_FunctionProto && !target.IsFunctionTypeVariadic &&
@@ -242,10 +257,12 @@ public static class ClangArchiveDeclarations
             IsDeleted = method.IsDeleted || cursor.IsDeleted,
             IsConversion = cursor.Kind == CXCursor_ConversionFunction,
             ReturnType = cursor.Kind == CXCursor_ConversionFunction
-                ? ClangTemplateDeclarations.ReadType(cursor.ResultType) : method.ReturnType,
+                ? ClangTemplateDeclarations.ReadType(cursor.ResultType)
+                : method.ReturnType is { } result && hasCallableDeclaration
+                    ? CompleteSignatureType(result, cursor.ResultType, nativeTypes) : method.ReturnType,
             IsImmediate = IsImmediateFunction(cursor),
             LinkageName = linkageName,
-            ArchiveSymbol = linkageName is not null && archiveSymbols.Contains(linkageName) ? linkageName : null,
+            ArchiveSymbol = archiveSymbol,
             Parameters = parameters,
             TemplateArguments = templateArguments,
             RefQualifier = cursor.Type.CXXRefQualifier switch
@@ -256,6 +273,26 @@ public static class ClangArchiveDeclarations
             },
         };
     }
+
+    private static NativeTypeReference CompleteSignatureType(
+        NativeTypeReference modeled,
+        CXType compilerType,
+        IReadOnlyDictionary<string, NativeType> nativeTypes)
+    {
+        if (compilerType.kind == CXType_Invalid || BridgeMethodCatalog.HasNamedSignatureType(modeled, nativeTypes))
+        {
+            return modeled;
+        }
+
+        var resolved = MarkResolved(ClangTemplateDeclarations.ReadExactType(compilerType.CanonicalType));
+        return BridgeMethodCatalog.HasNamedSignatureType(resolved, nativeTypes) ? resolved : modeled;
+    }
+
+    private static NativeTypeReference MarkResolved(NativeTypeReference type) => type with
+    {
+        HasCompilerResolvedName = true,
+        ElementType = type.ElementType is { } element ? MarkResolved(element) : null,
+    };
 
     public static bool IsImplicitMethod(CXCursor cursor) =>
         cursor.IsImplicit || (cursor.Kind == CXCursor_CXXMethod &&

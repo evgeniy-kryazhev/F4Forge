@@ -52,6 +52,8 @@ public static class BridgeValueTypes
         return type.Kind switch
         {
             NativeTypeKind.Pointer or NativeTypeKind.Reference => "nint",
+            NativeTypeKind.Array when !isResult => "nint",
+            NativeTypeKind.Primitive when type.PrimitiveKind == NativePrimitiveKind.NullPtr => "nint",
             NativeTypeKind.Class or NativeTypeKind.Struct or NativeTypeKind.Union => isResult ? "NativeValue" : "nint",
             _ => ManagedScalar(type, types),
         };

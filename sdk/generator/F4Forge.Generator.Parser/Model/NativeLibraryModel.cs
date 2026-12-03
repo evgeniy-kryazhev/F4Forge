@@ -11,7 +11,12 @@ public sealed record NativeLibraryModel(
 {
     [JsonIgnore]
     public NativeCompatibilityAbi? CompatibilityAbi { get; init; }
+
+    public IReadOnlyDictionary<string, NativeValueTraits> ExternalValueTypes { get; init; } =
+        new Dictionary<string, NativeValueTraits>(StringComparer.Ordinal);
 }
+
+public sealed record NativeValueTraits(bool HasNothrowDestruction, bool HasCopyConstruction);
 
 public sealed record NativeSourceLocation(string? File, int Line, int Column);
 
@@ -60,6 +65,7 @@ public enum NativePrimitiveKind
     UnsignedLongLong,
     Float,
     Double,
+    NullPtr,
 }
 
 /// <summary>
@@ -77,11 +83,15 @@ public sealed record NativeTypeReference(string Spelling, NativeTypeKind Kind)
     public NativeFunctionType? Function { get; init; }
     public string? TemplateName { get; init; }
     public IReadOnlyList<NativeTemplateArgument> TemplateArguments { get; init; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HasCompilerResolvedName { get; init; }
 }
 
 public sealed record NativeTemplateArgument(string Spelling, NativeTypeReference? Type)
 {
     public NativeTypeReference? ValueType { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TemplateDeclaration { get; init; }
 }
 
 public sealed record NativeFunctionType(
@@ -113,6 +123,8 @@ public sealed record NativeType(
     public bool HasTrivialCopyConstruction { get; init; }
     public bool HasTrivialMoveConstruction { get; init; }
     public bool HasNothrowCopyAndDestruction { get; init; }
+    public bool HasNothrowDestruction { get; init; }
+    public bool HasCopyConstruction { get; init; }
     public int? SizeInBytes { get; init; }
     public int? AlignmentInBytes { get; init; }
     public IReadOnlyList<NativeBaseType> Bases { get; init; } = [];

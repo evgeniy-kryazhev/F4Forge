@@ -194,7 +194,7 @@ F4SEValue Call(std::span<const F4SEValue> arguments) noexcept
 {
     return InvokeThunk<Args...>(arguments, +[](F4SEValue* result, Wire<Args>... values) noexcept {
         try {
-            using Result = std::invoke_result_t<decltype(Method), Args...>;
+            using Result = std::invoke_result_t<decltype(Method), decltype(Decode<Args>(values))...>;
             if constexpr (std::is_void_v<Result>) {
                 std::invoke(Method, Decode<Args>(values)...);
                 *result = {ValueType::Void, {}};
