@@ -38,7 +38,7 @@ void PublishCommonLibEvent(const Event& event, const void* sender)
     });
 }
 
-template <class Event>
+template <class Event, void (*Publish)(const Event&, const void*) = PublishCommonLibEvent<Event>>
 class CommonLibEventSink final : public RE::BSTEventSink<Event> {
 public:
     static CommonLibEventSink& Instance()
@@ -49,7 +49,7 @@ public:
 
     RE::BSEventNotifyControl ProcessEvent(const Event& event, RE::BSTEventSource<Event>* source) override
     {
-        PublishCommonLibEvent(event, source);
+        Publish(event, source);
         return RE::BSEventNotifyControl::kContinue;
     }
 };

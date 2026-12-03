@@ -18,6 +18,16 @@ public static partial class Bridge
         return EventSubscription<T>.Add(name, handler);
     }
 
+    /// <summary>Subscribes to a native callback using a generated payload decoder.</summary>
+    public static IDisposable On<T>(string name, Func<NativeCallback, T> decode, EventHandler<T> handler)
+    {
+        ValidateEventName(name);
+        ArgumentNullException.ThrowIfNull(decode);
+        ArgumentNullException.ThrowIfNull(handler);
+        return EventSubscription<NativeCallback>.Add(name,
+            (sender, callback) => handler(sender, decode(callback)), originalHandler: handler);
+    }
+
     /// <summary>
     /// Delivers an event synchronously on the publishing thread in subscription order.
     /// Changes to subscriptions take effect on the next publication.
@@ -69,12 +79,13 @@ public static partial class Bridge
         }
     }
 
-    private sealed class EventSubscription<T>(string name, EventHandler<T> handler, NamedEvent<T>? namedEvent) : IDisposable
+    private sealed class EventSubscription<T>(
+        string name, EventHandler<T> handler, NamedEvent<T>? namedEvent, AssemblyLoadContext? owner) : IDisposable
     {
         private static readonly Lock Gate = new();
         private static readonly Dictionary<string, ImmutableArray<EventSubscription<T>>> Subscribers = new(StringComparer.Ordinal);
         private AssemblyLoadContext? _owner;
-        private readonly PluginLoadContext? _plugin = AssemblyLoadContext.GetLoadContext(handler.Method.Module.Assembly) as PluginLoadContext;
+        private readonly PluginLoadContext? _plugin = owner as PluginLoadContext;
 
         public void Invoke(object? sender, T args)
         {
@@ -95,10 +106,11 @@ public static partial class Bridge
         public EventHandler<T> Handler { get; } = handler;
         private NamedEvent<T>? Event { get; } = namedEvent;
 
-        public static EventSubscription<T> Add(string name, EventHandler<T> handler, NamedEvent<T>? namedEvent = null)
+        public static EventSubscription<T> Add(
+            string name, EventHandler<T> handler, NamedEvent<T>? namedEvent = null, Delegate? originalHandler = null)
         {
-            var subscription = new EventSubscription<T>(name, handler, namedEvent);
-            var owner = AssemblyLoadContext.GetLoadContext(handler.Method.Module.Assembly);
+            var owner = AssemblyLoadContext.GetLoadContext((originalHandler ?? handler).Method.Module.Assembly);
+            var subscription = new EventSubscription<T>(name, handler, namedEvent, owner);
             lock (Gate)
             {
                 if (owner is { IsCollectible: true })

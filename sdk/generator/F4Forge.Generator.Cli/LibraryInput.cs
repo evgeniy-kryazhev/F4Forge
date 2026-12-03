@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using CppAst;
 using F4Forge.Generator.Parser;
 using F4Forge.Generator.Parser.Model;
@@ -6,6 +8,11 @@ namespace F4Forge.Generator.Cli;
 
 public static class LibraryInput
 {
+    private static readonly JsonSerializerOptions AbiOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() },
+    };
+
     public static CppCompilation Parse(DirectoryInfo library, bool parseFunctionBodies = false)
     {
         var (directory, options, additionalHeaders) = GetInputs(library, parseFunctionBodies);
@@ -18,7 +25,17 @@ public static class LibraryInput
         var archivePaths = archives.Count == 0 && parseFunctionBodies
             ? FindWorkspaceArchives(directory)
             : archives.Select(archive => archive.FullName);
-        return new CommonLibParser().ParseModel(directory, options, archivePaths, additionalHeaders);
+        var model = new CommonLibParser().ParseModel(directory, options, archivePaths, additionalHeaders);
+        if (FindWorkspace(directory) is null)
+        {
+            return model;
+        }
+
+        using var abi = typeof(LibraryInput).Assembly.GetManifestResourceStream("CommonLibF4.LegacyAbi.json")
+            ?? throw new InvalidDataException("The CommonLibF4 compatibility ABI is missing.");
+        var compatibility = JsonSerializer.Deserialize<NativeCompatibilityAbi>(abi, AbiOptions)
+            ?? throw new InvalidDataException("The CommonLibF4 compatibility ABI is empty.");
+        return model with { CompatibilityAbi = compatibility };
     }
 
     private static (DirectoryInfo Directory, CppParserOptions Options, IReadOnlyList<DirectoryInfo> AdditionalHeaders)
@@ -71,12 +88,7 @@ public static class LibraryInput
 
     private static IEnumerable<string> FindWorkspaceArchives(DirectoryInfo includeDirectory)
     {
-        var commonLib = includeDirectory.Parent;
-        var libraries = commonLib?.Parent;
-        var native = libraries?.Parent;
-        var workspace = native?.Parent;
-        if (workspace is null || commonLib?.Name != "commonlibf4" || libraries?.Name != "lib" || native?.Name != "native" ||
-            !File.Exists(Path.Combine(workspace.FullName, "sdk", "F4Forge.slnx")))
+        if (FindWorkspace(includeDirectory) is not { } workspace)
         {
             yield break;
         }
@@ -90,5 +102,20 @@ public static class LibraryInput
                 yield return path;
             }
         }
+    }
+
+    private static DirectoryInfo? FindWorkspace(DirectoryInfo includeDirectory)
+    {
+        var commonLib = includeDirectory.Parent;
+        var libraries = commonLib?.Parent;
+        var native = libraries?.Parent;
+        var workspace = native?.Parent;
+        if (workspace is null || commonLib?.Name != "commonlibf4" || libraries?.Name != "lib" || native?.Name != "native" ||
+            !File.Exists(Path.Combine(workspace.FullName, "sdk", "F4Forge.slnx")))
+        {
+            return null;
+        }
+
+        return workspace;
     }
 }

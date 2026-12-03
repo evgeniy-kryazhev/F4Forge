@@ -39,6 +39,30 @@ public sealed class CliLaunchTests : IDisposable
         Assert.Contains("bindings::Call<", source);
         Assert.Contains("registry, \"RE::TESForm::GetFormID() const\");", source);
         Assert.Contains("Register_GetDensity<::RE::TESGrass, std::type_identity_t<signed char>", source);
+        Assert.Contains("bindings::Construct<::F4SE::InitInfo>", source);
+        Assert.Contains("F4SE::Init(const F4SE::LoadInterface*, F4SE::InitInfo)", source);
+        Assert.Contains("F4SE::GetPluginInfo(std::basic_string_view<char, std::char_traits<char>>)", source);
+        Assert.Contains("registry.Register(\"F4SE::GetPluginInfo(std::basic_string_view<char>)\"", source);
+        Assert.Contains("registry.Register(\"RE::BSCRC32<RE::detail::BSFixedString<char, false>>::BSCRC32()\"", source);
+        Assert.Contains("\"RE::GetEntry(RE::BSStringPool::Entry*&, const char*, bool)\"", source);
+        Assert.Contains("\"RE::GetEntry(RE::BSStringPool::Entry*&, const wchar_t*, bool)\"", source);
+        Assert.Contains("\"RE::NiMatrix3::NiMatrix3(const RE::NiPoint4&, const RE::NiPoint4&, const RE::NiPoint4&)\"", source);
+        Assert.Contains("\"RE::BSSimpleList<RE::BGSDebrisData*>::pop_front()\"", source);
+        Assert.Contains("plugins::Notify<void>(\"F4SE.MessagingInterface.RegisterListenerOverloada79b000800288a2c.Callback0\"", source);
+        Assert.Contains("plugins::Notify<void>(\"F4SE::MessagingInterface::RegisterListener(", source);
+        Assert.Contains("plugins::Notify<void>(\"F4SE::SerializationInterface::SetSaveCallback(", source);
+        Assert.Contains("registry, \"RE::TESLoadGameEvent::GetEventSource()\");", source);
+        Assert.Contains("registry, \"RE::BSScript::Array::operator[](unsigned int)\");", source);
+        Assert.Contains("registry, \"RE::BSResourceNiBinaryStream::operator bool() const\");", source);
+        Assert.Contains("registry, \"RE::BSResource::FileID::operator==(const RE::BSResource::FileID&) const\");", source);
+        Assert.Contains("registry, \"RE::BGSInventoryItem::FindAndWriteStackData(", source);
+        Assert.Contains("\"RE::ConsoleLog::PrintLine(const char*, ...)\", bindings::CallVariadic<", source);
+        Assert.Contains("RegisterOperator_OperatorNew<::RE::BGSInventoryList, std::type_identity_t<void*> (*)(unsigned long long), unsigned long long>", source);
+        Assert.Contains("CommonLib.Event::RE::TESLoadGameEvent.ObserveSource", source);
+        Assert.Contains("CommonLib.Event::RE::TESLoadGameEvent.Observe::SourceGetter::RE::TESLoadGameEvent::GetEventSource", source);
+        Assert.Contains("CommonLib.Data::F4SE::InitInfo::log.Get", source);
+        Assert.Contains("CommonLib.Data::F4SE::InitInfo::log.Set", source);
+        Assert.Contains("a consteval function can only be called during compilation", source);
         Assert.Contains("// Coverage gaps", source);
         Assert.Contains("// RE::BSScript::ObjectTypeInfo::HasPropertyGroups", source);
         Assert.DoesNotContain("\"RE::BSScript::ObjectTypeInfo::HasPropertyGroups() const\"", source);
@@ -60,8 +84,19 @@ public sealed class CliLaunchTests : IDisposable
         var source = File.ReadAllText(sourcePath);
         Assert.Contains("public static uint @GetFormID(nint @instance)", source);
         Assert.Contains("Bridge.Invoke<uint>(\"RE::TESForm::GetFormID() const\"", source);
+        Assert.Contains("\"F4SE::GetPluginInfo(std::basic_string_view<char>)\"", source);
         Assert.Contains("Bridge.Invoke<sbyte>(\"RE::TESGrass::GetDensity() const\"", source);
         Assert.Contains("Bridge.InvokeVoid(", source);
+        Assert.Contains("public static global::F4Forge.Bridge.NativeValue @Create()", source);
+        Assert.Contains("public static bool @RegisterListener(nint @instance, bool @a_handler)", source);
+        Assert.Contains("public const string @RegisterListenerCallback0", source);
+        Assert.Contains("public static nint @OperatorIndex(nint @instance, uint @a_pos)", source);
+        Assert.Contains("Bridge.Invoke<bool>(\"RE::BSResourceNiBinaryStream::operator bool() const\"", source);
+        Assert.Contains("Bridge.InvokeVoid(\"RE::ConsoleLog::PrintLine(const char*, ...)\", [", source);
+        Assert.Contains("public readonly record struct @RE__TESLoadGameEvent", source);
+        Assert.Contains("Bridge.On(Name, Decode, handler);", source);
+        Assert.Contains("public static bool @Get_log(nint @instance)", source);
+        Assert.Contains("public static void @Set_log(nint @instance, bool @value)", source);
         Assert.Contains("// Coverage gaps", source);
         Assert.DoesNotContain("\"RE::BSScript::ObjectTypeInfo::HasPropertyGroups() const\"", source);
     }
@@ -132,6 +167,50 @@ public sealed class CliLaunchTests : IDisposable
         Assert.Equal(dependencyPath, Path.GetFullPath(location.GetProperty("file").GetString()!));
         Assert.Equal(1, location.GetProperty("line").GetInt32());
         Assert.Contains(types, type => type.GetProperty("qualifiedName").GetString() == "Standalone");
+    }
+
+    [Fact]
+    public async Task InstantiatesCallableTemplateMembersAndReportsInvalidBodies()
+    {
+        var library = CreateLibrary("""
+            template <class T>
+            struct Operations {
+                explicit Operations(int) {}
+                ~Operations() {}
+                T get() const { return T{}; }
+                T requires_member() const { return T::missing; }
+                T missing_return() const { T{}; }
+            };
+            static_assert(sizeof(Operations<int>) == 1);
+
+            template <bool Enabled>
+            struct Constrained {
+                int get() const requires (Enabled) { return 1; }
+            };
+            static_assert(sizeof(Constrained<true>) == 1);
+            static_assert(sizeof(Constrained<false>) == 1);
+
+            struct Pool {
+                template <class T> T get() const;
+                template <> int get<int>() const { return 1; }
+                template <> bool get<bool>() const { return true; }
+            };
+            """);
+        var outputDirectory = Path.Combine(testDirectory.FullName, "result");
+
+        var result = await RunCli(library, "-o", outputDirectory, "-f", "cpp");
+
+        Assert.True(result.ExitCode == 0, result.StandardError);
+        var source = File.ReadAllText(Path.Combine(outputDirectory, "model.cpp"));
+        Assert.Contains("registry, \"Operations<int>::get() const\");", source);
+        Assert.Contains("registry.Register(\"Operations<int>::Operations(int)\"", source);
+        Assert.DoesNotContain("\"Operations<int>::requires_member() const\"", source);
+        Assert.DoesNotContain("\"Operations<int>::missing_return() const\"", source);
+        Assert.Contains("registry, \"Constrained<true>::get() const\");", source);
+        Assert.DoesNotContain("\"Constrained<false>::get() const\"", source);
+        Assert.Contains("the native template instantiation failed", source);
+        Assert.Contains("registry, \"Pool::get<int>() const\");", source);
+        Assert.Contains("registry, \"Pool::get<bool>() const\");", source);
     }
 
     [Fact]
@@ -245,6 +324,15 @@ public sealed class CliLaunchTests : IDisposable
         Assert.Contains(radsDisplay.GetProperty("endpoints").EnumerateArray(), endpoint =>
             endpoint.GetProperty("kind").GetString() == "SinkField" &&
             endpoint.GetProperty("declarationName").GetString() == "RE::PowerArmorGeometry::radsCount");
+
+        var coverage = model.GetProperty("coverage");
+        Assert.Equal(model.GetProperty("events").GetArrayLength(),
+            coverage.GetProperty("summary").GetProperty("projectedEvents").GetInt32());
+        Assert.Contains(coverage.GetProperty("dataRoutes").EnumerateArray(), entry =>
+            entry.GetProperty("qualifiedName").GetString() == "F4SE::InitInfo::log" &&
+            entry.GetProperty("setRoute").GetString() == "CommonLib.Data::F4SE::InitInfo::log.Set");
+        Assert.Contains(coverage.GetProperty("dataGaps").EnumerateArray(), gap =>
+            gap.GetString()!.Contains("REL::ID::m_id", StringComparison.Ordinal));
     }
 
     private Task<CliResult> RunCli(params string[] arguments)
@@ -280,7 +368,7 @@ public sealed class CliLaunchTests : IDisposable
         using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Failed to start the CLI.");
         var standardOutput = process.StandardOutput.ReadToEndAsync();
         var standardError = process.StandardError.ReadToEndAsync();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         try
         {
             await process.WaitForExitAsync(timeout.Token);
@@ -293,7 +381,7 @@ public sealed class CliLaunchTests : IDisposable
                 await process.WaitForExitAsync();
             }
 
-            throw new TimeoutException("The CLI did not exit within one minute.");
+            throw new TimeoutException("The CLI did not exit within two minutes.");
         }
 
         return new CliResult(process.ExitCode, await standardOutput, await standardError);

@@ -1,4 +1,6 @@
 using System.CodeDom.Compiler;
+using System.Security.Cryptography;
+using System.Text;
 using F4Forge.Generator.Parser.Model;
 using static F4Forge.Generator.Parser.Model.BridgeMethodCatalog;
 
@@ -11,36 +13,14 @@ public static class CSharpBindingsWriter
     private const string BridgeArgument = "global::F4Forge.Bridge.BridgeArgument";
     private const string NativeValue = "global::F4Forge.Bridge.NativeValue";
 
-    // The managed wire types follow the Windows x64 ABI, where C++ long is 32 bits.
-    private static readonly Dictionary<string, string> ManagedScalars = new(StringComparer.Ordinal)
-    {
-        ["void"] = "void",
-        ["bool"] = "bool",
-        ["char"] = "sbyte",
-        ["signed char"] = "sbyte",
-        ["unsigned char"] = "byte",
-        ["wchar_t"] = "ushort",
-        ["char8_t"] = "byte",
-        ["char16_t"] = "ushort",
-        ["char32_t"] = "uint",
-        ["short"] = "short",
-        ["unsigned short"] = "ushort",
-        ["int"] = "int",
-        ["unsigned int"] = "uint",
-        ["long"] = "int",
-        ["unsigned long"] = "uint",
-        ["long long"] = "long",
-        ["unsigned long long"] = "ulong",
-        ["float"] = "float",
-        ["double"] = "double",
-    };
-
     /// <summary>Writes the C# source for the native model.</summary>
     /// <param name="output">The writer receiving the generated source.</param>
     /// <param name="model">The declarations and types reported by the native parser.</param>
     public static void Write(TextWriter output, NativeLibraryModel model)
     {
         var projection = Build(model);
+        var events = BridgeEventCatalog.Build(model, projection.Types);
+        var data = BridgeDataCatalog.Build(model, projection.Types);
         var root = new BindingScope();
         var managedGaps = new List<string>();
         foreach (var registration in projection.Methods)
@@ -52,20 +32,19 @@ public static class CSharpBindingsWriter
                 continue;
             }
 
-            var scope = root;
-            var qualifiedName = registration.Method.QualifiedName.Split("::", StringSplitOptions.None);
-            foreach (var segment in qualifiedName.AsSpan(0, qualifiedName.Length - 1))
+            var declaration = registration.Method;
+            var scopeName = declaration.IsConversion
+                ? $"{declaration.DeclaringType}::{registration.ManagedName}"
+                : declaration.QualifiedName;
+            if (registration.CompatibilityMethod is { } compatibility)
             {
-                if (!scope.Children.TryGetValue(segment, out var child))
+                var operatorIndex = compatibility.Target.IndexOf("::operator", StringComparison.Ordinal);
+                if (operatorIndex >= 0)
                 {
-                    child = new BindingScope();
-                    scope.Children.Add(segment, child);
+                    scopeName = $"{compatibility.Target[..operatorIndex]}::{registration.ManagedName}";
                 }
-
-                scope = child;
             }
-
-            scope.Methods.Add(binding);
+            Scope(root, scopeName).Methods.Add(binding);
         }
 
         var writer = new IndentedTextWriter(output, "    ");
@@ -75,23 +54,160 @@ public static class CSharpBindingsWriter
         writer.WriteLine("namespace F4Forge.Bridge.Generated;");
         writer.WriteLine();
         WriteScope(writer, "Bindings", root);
+        CSharpEventWriter.Write(writer, events.Events);
+        WriteData(writer, data);
+        WriteLayouts(writer, projection.Types);
         writer.WriteLine();
         writer.WriteLine("// Coverage gaps");
-        foreach (var gap in projection.CoverageGaps.Concat(managedGaps))
+        foreach (var gap in projection.CoverageGaps.Concat(managedGaps).Concat(events.CoverageGaps).Concat(data.CoverageGaps))
         {
             writer.WriteLine($"// {gap}");
         }
+    }
 
-        foreach (var nativeEvent in model.Events)
+    private static BindingScope Scope(BindingScope root, string qualifiedName)
+    {
+        var scope = root;
+        var depth = 0;
+        var start = 0;
+        for (var index = 0; index + 1 < qualifiedName.Length; index++)
         {
-            writer.WriteLine($"// Event {nativeEvent.Payload.Spelling}: the C++ formatter does not emit an event adapter.");
+            depth += qualifiedName[index] == '<' ? 1 : qualifiedName[index] == '>' ? -1 : 0;
+            if (depth != 0 || qualifiedName[index] != ':' || qualifiedName[index + 1] != ':')
+            {
+                continue;
+            }
+
+            var segment = ManagedScopeName(qualifiedName.AsSpan(start, index - start));
+            if (!scope.Children.TryGetValue(segment, out var child))
+            {
+                child = new BindingScope();
+                scope.Children.Add(segment, child);
+            }
+
+            scope = child;
+            start = ++index + 1;
         }
+        return scope;
+    }
+
+    private static string ManagedScopeName(ReadOnlySpan<char> name)
+    {
+        var value = new StringBuilder();
+        foreach (var character in name)
+        {
+            if (char.IsAsciiLetterOrDigit(character) || character == '_')
+            {
+                value.Append(character);
+            }
+            else
+            {
+                value.Append('_').Append(((int)character).ToString("X2"));
+            }
+        }
+        return ShortenName(value.ToString());
+    }
+
+    private static string ShortenName(string name)
+    {
+        const int prefixLength = 100;
+        if (name.Length <= prefixLength)
+        {
+            return name;
+        }
+
+        var identity = SHA256.HashData(Encoding.UTF8.GetBytes(name));
+        return $"{name[..prefixLength]}_{Convert.ToHexString(identity.AsSpan(0, 12))}";
+    }
+
+    private static void WriteData(IndentedTextWriter writer, BridgeDataCatalog.Projection data)
+    {
+        if (data.Data.Count != 0)
+        {
+            var root = new BindingScope();
+            var callbacks = new Dictionary<int, string>();
+            foreach (var entry in data.Data)
+            {
+                var scope = Scope(root, entry.Variable.QualifiedName);
+                Parameter[] parameters = entry.InstanceType is null ? [] : [new("nint", "instance")];
+                scope.Methods.Add(new Binding(ShortenName($"Get_{entry.Variable.Name}"), entry.GetRoute, entry.ManagedType,
+                    parameters, callbacks, entry.AddressKey is { } key ? $"0x{key:X16}UL" : null));
+                if (entry.SetRoute is { } setRoute)
+                {
+                    scope.Methods.Add(new Binding(ShortenName($"Set_{entry.Variable.Name}"), setRoute, "void",
+                        [.. parameters, new(entry.ManagedType, "value")], callbacks));
+                }
+            }
+            writer.WriteLineNoTabs(string.Empty);
+            WriteScope(writer, "NativeData", root);
+        }
+
+        if (data.Enums.Count != 0)
+        {
+            writer.WriteLineNoTabs(string.Empty);
+            writer.WriteLine("public static class NativeEnums");
+            writer.WriteLine("{");
+            writer.Indent++;
+            var names = new HashSet<string>(StringComparer.Ordinal) { "NativeEnums" };
+            foreach (var entry in data.Enums)
+            {
+                var enumName = AddUniqueName(names, ShortenName(entry.Type.QualifiedName.Replace("::", "__")));
+                writer.WriteLine($"public enum @{enumName} : {entry.ManagedUnderlyingType}");
+                writer.WriteLine("{");
+                writer.Indent++;
+                var members = new HashSet<string>(StringComparer.Ordinal) { "value__", enumName };
+                foreach (var value in entry.Type.EnumValues.Where(value => IsIdentifier(value.Name)))
+                {
+                    writer.WriteLine($"@{AddUniqueName(members, value.Name)} = unchecked(({entry.ManagedUnderlyingType})0x{unchecked((ulong)value.Value):X16}UL),");
+                }
+                writer.Indent--;
+                writer.WriteLine("}");
+                writer.WriteLineNoTabs(string.Empty);
+            }
+            writer.Indent--;
+            writer.WriteLine("}");
+        }
+    }
+
+    private static void WriteLayouts(IndentedTextWriter writer, IReadOnlyDictionary<string, NativeType> types)
+    {
+        var records = types.Values.Where(type => type.SizeInBytes is > 0 && type.AlignmentInBytes is > 0 &&
+            BridgeMethodCatalog.IsAccessible(type.QualifiedName, types, allowSpecialization: true)).ToArray();
+        if (records.Length == 0)
+        {
+            return;
+        }
+
+        writer.WriteLineNoTabs(string.Empty);
+        writer.WriteLine("public static class NativeLayouts");
+        writer.WriteLine("{");
+        writer.Indent++;
+        var names = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "NativeLayouts", "Equals", "Finalize", "GetHashCode", "GetType", "MemberwiseClone", "ReferenceEquals", "ToString",
+        };
+        foreach (var type in records)
+        {
+            var name = AddUniqueName(names, ManagedScopeName(type.QualifiedName.Replace("::", "__")));
+            writer.WriteLine($"public static (int Size, int Alignment) @{name} => ({type.SizeInBytes}, {type.AlignmentInBytes});");
+        }
+        writer.Indent--;
+        writer.WriteLine("}");
     }
 
     private static Binding? Project(MethodRegistration registration, IReadOnlyDictionary<string, NativeType> types)
     {
+        if (registration.CompatibilityMethod is { } compatibility)
+        {
+            var resultType = compatibility.ManagedResult == "NativeValue" ? NativeValue : compatibility.ManagedResult;
+            var inputs = compatibility.ManagedArguments.Select((type, index) => new Parameter(type, $"argument{index}")).ToArray();
+            var channels = compatibility.Callbacks.ToDictionary(callback => callback.Index, callback => callback.Channel);
+            return new Binding(compatibility.ManagedName, compatibility.Route, resultType, inputs, channels);
+        }
+
         var method = registration.Method;
-        var result = GetManagedType(method.ReturnType, types, isResult: true);
+        var constructor = method.Kind == NativeMethodKind.Constructor;
+        var result = constructor ? NativeValue : GetManagedType(method.ReturnType, types, isResult: true);
         if (result is null)
         {
             return null;
@@ -108,7 +224,7 @@ public static class CSharpBindingsWriter
         for (var index = 0; index < method.Parameters.Count; index++)
         {
             var nativeParameter = method.Parameters[index];
-            var type = GetManagedType(nativeParameter.Type, types);
+            var type = registration.Callbacks.ContainsKey(index) ? "bool" : GetManagedType(nativeParameter.Type, types);
             if (type is null or "void")
             {
                 return null;
@@ -119,7 +235,10 @@ public static class CSharpBindingsWriter
             parameters.Add(new Parameter(type, name));
         }
 
-        return new Binding(method.Name, registration.Route, result, parameters);
+        var callbacks = registration.Callbacks.Keys.ToDictionary(index => index, registration.CallbackChannel);
+        var variadicParameter = method.IsVariadic ? AddUniqueName(names, "variableArguments") : null;
+        return new Binding(registration.ManagedName, registration.Route, result, parameters, callbacks,
+            VariadicParameter: variadicParameter);
     }
 
     private static bool IsIdentifier(string name)
@@ -133,30 +252,8 @@ public static class CSharpBindingsWriter
         IReadOnlyDictionary<string, NativeType> types,
         bool isResult = false)
     {
-        while (type is not null)
-        {
-            switch (type.Kind)
-            {
-                case NativeTypeKind.Alias:
-                case NativeTypeKind.Qualified:
-                    type = type.ElementType;
-                    break;
-                case NativeTypeKind.Enum when type.DeclarationName is { } name && types.TryGetValue(name, out var enumeration):
-                    type = enumeration.UnderlyingType;
-                    break;
-                case NativeTypeKind.Pointer:
-                case NativeTypeKind.Reference:
-                    return "nint";
-                case NativeTypeKind.Class or NativeTypeKind.Struct or NativeTypeKind.Union when isResult:
-                    return NativeValue;
-                case NativeTypeKind.Primitive:
-                    return ManagedScalars.GetValueOrDefault(type.Spelling);
-                default:
-                    return null;
-            }
-        }
-
-        return null;
+        var managed = BridgeValueTypes.ManagedMethodValue(type, types, isResult);
+        return managed == "NativeValue" ? NativeValue : managed;
     }
 
     private static void WriteScope(IndentedTextWriter writer, string name, BindingScope scope)
@@ -170,11 +267,16 @@ public static class CSharpBindingsWriter
         reserved.UnionWith(["Equals", "Finalize", "GetHashCode", "GetType", "MemberwiseClone", "ReferenceEquals", "ToString"]);
         var originalMethodNames = scope.Methods.Select(method => method.Name).ToHashSet(StringComparer.Ordinal);
         var signatures = new HashSet<(string Name, string ParameterTypes)>();
+        var callbackChannels = new List<(string Name, string Channel)>();
         var hasMembers = false;
         foreach (var method in scope.Methods)
         {
             // Pointers, references, and multiple native integer types can share a C# signature.
             var parameterTypes = string.Join(", ", method.Parameters.Select(parameter => parameter.Type));
+            if (method.VariadicParameter is not null)
+            {
+                parameterTypes += $", global::System.ReadOnlySpan<{BridgeArgument}>";
+            }
             var methodName = method.Name;
             if (reserved.Contains(methodName) || !signatures.Add((methodName, parameterTypes)))
             {
@@ -193,10 +295,22 @@ public static class CSharpBindingsWriter
             }
 
             WriteMethod(writer, methodName, method);
+            foreach (var (parameterIndex, channel) in method.CallbackChannels)
+            {
+                callbackChannels.Add(($"{methodName}Callback{parameterIndex}", channel));
+            }
+
             hasMembers = true;
         }
 
         reserved.UnionWith(signatures.Select(signature => signature.Name));
+        foreach (var (constant, channel) in callbackChannels)
+        {
+            writer.WriteLineNoTabs(string.Empty);
+            var nameForChannel = AddUniqueName(reserved, constant);
+            writer.WriteLine($"public const string @{nameForChannel} = \"{channel}\";");
+        }
+
         foreach (var (childName, child) in scope.Children)
         {
             if (hasMembers)
@@ -233,6 +347,16 @@ public static class CSharpBindingsWriter
     {
         var parameters = string.Join(", ", method.Parameters.Select(parameter => $"{parameter.Type} @{parameter.Name}"));
         var arguments = string.Concat(method.Parameters.Select(parameter => $", ({BridgeArgument})@{parameter.Name}"));
+        if (method.ConstantArgument is { } constant)
+        {
+            arguments += $", ({BridgeArgument}){constant}";
+        }
+        if (method.VariadicParameter is { } variadic)
+        {
+            parameters += $", params global::System.ReadOnlySpan<{BridgeArgument}> @{variadic}";
+            var fixedArguments = string.Join(", ", method.Parameters.Select(parameter => $"({BridgeArgument})@{parameter.Name}"));
+            arguments = $", [{fixedArguments}, .. @{variadic}]";
+        }
         var call = method.ReturnType switch
         {
             "void" => "InvokeVoid",
@@ -252,5 +376,7 @@ public static class CSharpBindingsWriter
 
     private sealed record Parameter(string Type, string Name);
 
-    private sealed record Binding(string Name, string Route, string ReturnType, IReadOnlyList<Parameter> Parameters);
+    private sealed record Binding(
+        string Name, string Route, string ReturnType, IReadOnlyList<Parameter> Parameters,
+        IReadOnlyDictionary<int, string> CallbackChannels, string? ConstantArgument = null, string? VariadicParameter = null);
 }

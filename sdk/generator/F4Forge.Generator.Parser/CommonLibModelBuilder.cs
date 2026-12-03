@@ -129,7 +129,8 @@ public static class CommonLibModelBuilder
                 Access(method.Visibility), Location(method), returnType, parameters, method.CallingConvention.ToString(),
                 method.LinkageKind.ToString())
             {
-                IsStatic = method.IsStatic,
+                // C++ allocation operators are static even without the static specifier.
+                IsStatic = method.IsStatic || method.Name is "operator new" or "operator new[]" or "operator delete" or "operator delete[]",
                 IsConst = method.IsConst,
                 IsVirtual = method.IsVirtual,
                 IsPureVirtual = method.IsPureVirtual,
@@ -198,7 +199,28 @@ public static class CommonLibModelBuilder
                     DeclarationName = DeclarationName(alias, alias.Name),
                     ElementType = ReadType(alias.ElementType),
                 },
-                CppPrimitiveType => new NativeTypeReference(spelling, NativeTypeKind.Primitive),
+                CppPrimitiveType primitive => new NativeTypeReference(spelling, NativeTypeKind.Primitive)
+                {
+                    PrimitiveKind = primitive.Kind switch
+                    {
+                        CppPrimitiveKind.Void => NativePrimitiveKind.Void,
+                        CppPrimitiveKind.Bool => NativePrimitiveKind.Bool,
+                        CppPrimitiveKind.Char => NativePrimitiveKind.Char,
+                        CppPrimitiveKind.UnsignedChar => NativePrimitiveKind.UnsignedChar,
+                        CppPrimitiveKind.WChar => NativePrimitiveKind.WideChar,
+                        CppPrimitiveKind.Short => NativePrimitiveKind.Short,
+                        CppPrimitiveKind.UnsignedShort => NativePrimitiveKind.UnsignedShort,
+                        CppPrimitiveKind.Int => NativePrimitiveKind.Int,
+                        CppPrimitiveKind.UnsignedInt => NativePrimitiveKind.UnsignedInt,
+                        CppPrimitiveKind.Long => NativePrimitiveKind.Long,
+                        CppPrimitiveKind.UnsignedLong => NativePrimitiveKind.UnsignedLong,
+                        CppPrimitiveKind.LongLong => NativePrimitiveKind.LongLong,
+                        CppPrimitiveKind.UnsignedLongLong => NativePrimitiveKind.UnsignedLongLong,
+                        CppPrimitiveKind.Float => NativePrimitiveKind.Float,
+                        CppPrimitiveKind.Double => NativePrimitiveKind.Double,
+                        _ => null,
+                    },
+                },
                 CppPointerType pointer => new NativeTypeReference(spelling, NativeTypeKind.Pointer)
                 {
                     ElementType = ReadType(pointer.ElementType),
@@ -238,7 +260,12 @@ public static class CommonLibModelBuilder
 
         private NativeTemplateArgument ReadTemplateArgument(CppTemplateArgument argument)
         {
-            return new NativeTemplateArgument(argument.ArgString, OptionalType(argument.ArgAsType));
+            return new NativeTemplateArgument(argument.ArgString, OptionalType(argument.ArgAsType))
+            {
+                ValueType = argument.SourceParam is CppTemplateParameterNonType parameter
+                    ? ReadType(parameter.NoneTemplateType)
+                    : null,
+            };
         }
 
         private static string[] ReadTemplateParameters(IEnumerable<CppType> parameters)

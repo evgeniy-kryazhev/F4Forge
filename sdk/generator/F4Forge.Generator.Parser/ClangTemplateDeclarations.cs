@@ -9,7 +9,7 @@ using static ClangSharp.Interop.CX_CXXAccessSpecifier;
 namespace F4Forge.Generator.Parser;
 
 /// <summary>Reads template specializations and implicit methods omitted from the CppAst model.</summary>
-public sealed class ClangTemplateDeclarations
+public sealed class ClangTemplateDeclarations(IReadOnlySet<string> archiveSymbols)
 {
     private readonly Dictionary<string, NativeType> types = new(StringComparer.Ordinal);
     private readonly Dictionary<string, NativeMethod> methods = new(StringComparer.Ordinal);
@@ -259,6 +259,18 @@ public sealed class ClangTemplateDeclarations
         var specializedName = !isFunctionSpecialization ? name
             : $"{name}<{string.Join(", ", templateArguments.Select(argument => argument.Spelling))}>";
         var qualifiedName = Qualify(owner ?? Scope(cursor.SemanticParent), specializedName);
+        var pattern = declaration.TemplateInstantiationPattern;
+        string? archiveSymbol = null;
+        if (!declaration.IsTemplated && !declaration.IsDeleted && archiveSymbols.Count != 0)
+        {
+            using var mangling = declaration.Mangling;
+            var symbol = mangling.ToString();
+            if (archiveSymbols.Contains(symbol))
+            {
+                archiveSymbol = symbol;
+            }
+        }
+
         var method = new NativeMethod(name, qualifiedName, owner, kind, Access(declaration), location,
             kind is NativeMethodKind.FreeFunction or NativeMethodKind.MemberFunction ? ReadType(declaration.ResultType) : null,
             parameters, CallingConvention(declaration.Type), declaration.Linkage.ToString().Replace("CXLinkage_", ""))
@@ -269,17 +281,31 @@ public sealed class ClangTemplateDeclarations
             IsPureVirtual = declaration.CXXMethod_IsPureVirtual,
             IsInline = declaration.IsFunctionInlined,
             HasBody = declaration.HasBody,
+            HasConstraints = declaration.NumAssociatedConstraints > 0,
+            HasConcreteTemplateDefinition = owner?.Contains('<') == true && !declaration.IsTemplated &&
+                declaration.HasBody && declaration.IsThisDeclarationADefinition,
+            HasTemplateDefinitionPattern = !declaration.IsTemplated && !pattern.IsNull && pattern.HasBody,
+            IsConversion = declaration.Kind == CXCursor_ConversionFunction,
+            IsImmediate = ClangArchiveDeclarations.IsImmediateFunction(declaration),
+            DeclarationId = usr.ToString(),
+            ArchiveSymbol = archiveSymbol,
+            RefQualifier = declaration.Type.CXXRefQualifier switch
+            {
+                CXRefQualifierKind.CXRefQualifier_LValue => "&",
+                CXRefQualifierKind.CXRefQualifier_RValue => "&&",
+                _ => null,
+            },
             IsDeleted = declaration.IsDeleted,
             IsDefaulted = declaration.CXXMethod_IsDefaulted,
             IsVariadic = declaration.IsVariadic,
-            IsImplicit = declaration.IsImplicit,
+            IsImplicit = ClangArchiveDeclarations.IsImplicitMethod(declaration),
             TemplateParameters = ReadTemplateParameters(cursor),
             TemplateArguments = templateArguments,
         };
         methods.TryAdd($"{qualifiedName}|{usr}|{signature}", method);
     }
 
-    private static IReadOnlyList<NativeTemplateArgument> ReadFunctionTemplateArguments(CXCursor cursor)
+    public static IReadOnlyList<NativeTemplateArgument> ReadFunctionTemplateArguments(CXCursor cursor)
     {
         var arguments = new List<NativeTemplateArgument>();
         var argumentCount = cursor.NumTemplateArguments;
@@ -292,7 +318,8 @@ public sealed class ClangTemplateDeclarations
         return arguments;
     }
 
-    private static NativeTypeReference ReadType(CXType type, bool includeTemplateArguments = true)
+    /// <summary>Projects a compiler type into the same representation used for CppAst types.</summary>
+    public static NativeTypeReference ReadType(CXType type, bool includeTemplateArguments = true)
     {
         using var spelling = type.Spelling;
         var text = spelling.ToString();
@@ -336,7 +363,10 @@ public sealed class ClangTemplateDeclarations
                 return new NativeTypeReference(text, NativeTypeKind.Function)
                 {
                     Function = new NativeFunctionType(ReadType(type.ResultType, includeTemplateArguments),
-                        parameters, CallingConvention(type)),
+                        parameters, CallingConvention(type))
+                    {
+                        IsVariadic = type.IsFunctionTypeVariadic,
+                    },
                 };
             case CXType_Typedef:
                 var alias = type.Declaration;
@@ -370,7 +400,31 @@ public sealed class ClangTemplateDeclarations
                     };
                 }
 
-                return new NativeTypeReference(text, kind);
+                return new NativeTypeReference(text, kind)
+                {
+                    PrimitiveKind = type.kind switch
+                    {
+                        CXType_Void => NativePrimitiveKind.Void,
+                        CXType_Bool => NativePrimitiveKind.Bool,
+                        CXType_Char_S or CXType_Char_U => NativePrimitiveKind.Char,
+                        CXType_SChar => NativePrimitiveKind.SignedChar,
+                        CXType_UChar => NativePrimitiveKind.UnsignedChar,
+                        CXType_WChar => NativePrimitiveKind.WideChar,
+                        CXType_Char16 => NativePrimitiveKind.Char16,
+                        CXType_Char32 => NativePrimitiveKind.Char32,
+                        CXType_Short => NativePrimitiveKind.Short,
+                        CXType_UShort => NativePrimitiveKind.UnsignedShort,
+                        CXType_Int => NativePrimitiveKind.Int,
+                        CXType_UInt => NativePrimitiveKind.UnsignedInt,
+                        CXType_Long => NativePrimitiveKind.Long,
+                        CXType_ULong => NativePrimitiveKind.UnsignedLong,
+                        CXType_LongLong => NativePrimitiveKind.LongLong,
+                        CXType_ULongLong => NativePrimitiveKind.UnsignedLongLong,
+                        CXType_Float => NativePrimitiveKind.Float,
+                        CXType_Double => NativePrimitiveKind.Double,
+                        _ => null,
+                    },
+                };
         }
     }
 
@@ -395,7 +449,14 @@ public sealed class ClangTemplateDeclarations
                 var type = ReadType(argument.AsType, includeTemplateArguments: false);
                 return new NativeTemplateArgument(type.Spelling, type);
             case CXTemplateArgumentKind.CXTemplateArgumentKind_Integral:
-                return new NativeTemplateArgument(argument.AsIntegral.ToString(CultureInfo.InvariantCulture), null);
+                var integral = argument.AsIntegral;
+                var integralType = ReadType(argument.IntegralType, includeTemplateArguments: false);
+                return new NativeTemplateArgument(argument.IntegralType.kind == CXType_Bool
+                    ? (integral == 0 ? "false" : "true")
+                    : integral.ToString(CultureInfo.InvariantCulture), null)
+                {
+                    ValueType = integralType,
+                };
             case CXTemplateArgumentKind.CXTemplateArgumentKind_Declaration:
                 return new NativeTemplateArgument(Scope(argument.AsDecl), null);
             case CXTemplateArgumentKind.CXTemplateArgumentKind_NullPtr:
@@ -440,7 +501,7 @@ public sealed class ClangTemplateDeclarations
             CXCursor_ClassTemplate or CXCursor_ClassTemplatePartialSpecialization ? Scope(owner) : null;
     }
 
-    private static string Scope(CXCursor cursor)
+    public static string Scope(CXCursor cursor)
     {
         var names = new Stack<string>();
         while (!cursor.IsNull && cursor.Kind != CXCursor_TranslationUnit)
@@ -503,7 +564,7 @@ public sealed class ClangTemplateDeclarations
         return new NativeSourceLocation(path.ToString(), (int)line, (int)column);
     }
 
-    private static NativeAccess Access(CXCursor cursor) => cursor.CXXAccessSpecifier switch
+    public static NativeAccess Access(CXCursor cursor) => cursor.CXXAccessSpecifier switch
     {
         CX_CXXPublic => NativeAccess.Public,
         CX_CXXProtected => NativeAccess.Protected,

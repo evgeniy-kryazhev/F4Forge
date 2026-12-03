@@ -3,6 +3,7 @@ using CppAst;
 using F4Forge.Generator.Parser.Model;
 using static ClangSharp.Interop.CXChildVisitResult;
 using static ClangSharp.Interop.CXCursorKind;
+using static ClangSharp.Interop.CXTypeKind;
 using static ClangSharp.Interop.CXTranslationUnit_Flags;
 
 namespace F4Forge.Generator.Parser;
@@ -16,15 +17,28 @@ public static class ClangArchiveDeclarations
         CppParserOptions options,
         IReadOnlySet<string> archiveSymbols)
     {
-        var candidates = model.Methods
-            .Where(method => method.Location.File is not null &&
-                method.Kind is NativeMethodKind.FreeFunction or NativeMethodKind.MemberFunction &&
-                !method.IsVirtual && !(method.IsInline && method.HasBody) && !method.IsDeleted)
-            .Select(method => (method.Location, method.Name))
-            .ToHashSet();
         var arguments = GetArguments(options);
+        var completed = Read(model, compilation, options, archiveSymbols, arguments);
+        return options.ParseFunctionBodies
+            ? ClangTemplateMethodProbes.Verify(completed, compilation.InputText, arguments)
+            : completed;
+    }
+
+    private static unsafe NativeLibraryModel Read(
+        NativeLibraryModel model,
+        CppCompilation compilation,
+        CppParserOptions options,
+        IReadOnlySet<string> archiveSymbols,
+        string[] arguments)
+    {
+        var candidates = model.Methods.Where(method => method.Location.File is not null)
+            .GroupBy(method => (Normalize(method.Location), method.Name))
+            .Where(group => group.Count() == 1)
+            .ToDictionary(group => group.Key, group => group.Single());
         using var index = CXIndex.Create();
-        using var source = CXUnsavedFile.Create(CppParser.CppAstRootFileName, compilation.InputText);
+        var constructionCandidates = ClangConstructionProbes.FindCandidates(model, options);
+        var input = ClangConstructionProbes.AppendQueries(compilation.InputText, constructionCandidates);
+        using var source = CXUnsavedFile.Create(CppParser.CppAstRootFileName, input);
         // Use the same input and overlay, including bodies when they can instantiate templates.
         var flags = CXTranslationUnit_IncludeAttributedTypes;
         if (!options.ParseFunctionBodies)
@@ -42,12 +56,25 @@ public static class ClangArchiveDeclarations
             }
         }
 
-        var verified = new Dictionary<(NativeSourceLocation Location, string Name), string>();
-        var templates = new ClangTemplateDeclarations();
+        var completed = new Dictionary<(NativeSourceLocation Location, string Name), NativeMethod?>();
+        var storageDeclarations = new Dictionary<(NativeSourceLocation Location, string Name), (string Name, NativeAccess Access)>();
+        var enumIntegerTypes = new Dictionary<string, NativeTypeReference>(StringComparer.Ordinal);
+        var templates = new ClangTemplateDeclarations(archiveSymbols);
         unit.Cursor.VisitChildren((cursor, _, _) =>
         {
             if (!cursor.IsDeclaration || cursor.Location.IsInSystemHeader)
             {
+                return CXChildVisit_Continue;
+            }
+
+            if (cursor.Kind == CXCursor_EnumDecl)
+            {
+                var integerType = cursor.EnumDecl_IntegerType;
+                if (integerType.kind != CXType_Invalid && !cursor.IsAnonymous)
+                {
+                    enumIntegerTypes.TryAdd(ClangTemplateDeclarations.Scope(cursor), ClangTemplateDeclarations.ReadType(integerType));
+                }
+
                 return CXChildVisit_Continue;
             }
 
@@ -71,7 +98,8 @@ public static class ClangArchiveDeclarations
                 templates.ReadImplicitMethods(cursor);
             }
 
-            if (cursor.Kind is not (CXCursor_FunctionDecl or CXCursor_CXXMethod or CXCursor_ConversionFunction))
+            if (cursor.Kind is not (CXCursor_FunctionDecl or CXCursor_CXXMethod or CXCursor_ConversionFunction or
+                CXCursor_Constructor or CXCursor_Destructor or CXCursor_VarDecl))
             {
                 return CXChildVisit_Recurse;
             }
@@ -80,14 +108,26 @@ public static class ClangArchiveDeclarations
             using var fileName = file.Name;
             using var spelling = cursor.Spelling;
             var location = new NativeSourceLocation(fileName.ToString(), (int)line, (int)column);
-            var key = (location, spelling.ToString());
-            if (archiveSymbols.Count != 0 && candidates.Contains(key))
+            var key = (Normalize(location), spelling.ToString());
+            if (cursor.Kind == CXCursor_VarDecl)
             {
-                using var mangling = cursor.Mangling;
-                var name = mangling.ToString();
-                if (archiveSymbols.Contains(name))
+                if (!cursor.IsTemplated && HasStorageDefinition(cursor, archiveSymbols))
                 {
-                    verified.TryAdd(key, name);
+                    var scope = ClangTemplateDeclarations.Scope(cursor.SemanticParent);
+                    var qualifiedName = scope.Length == 0 ? key.Item2 : $"{scope}::{key.Item2}";
+                    storageDeclarations.TryAdd(key, (qualifiedName, ClangTemplateDeclarations.Access(cursor)));
+                }
+
+                return CXChildVisit_Continue;
+            }
+
+            if (candidates.TryGetValue(key, out var method))
+            {
+                var enriched = CompleteMethod(cursor, method, archiveSymbols);
+                if (!completed.TryAdd(key, enriched) && completed[key]?.DeclarationId != enriched.DeclarationId)
+                {
+                    // A macro expansion can put more than one declaration at the same source location.
+                    completed[key] = null;
                 }
             }
 
@@ -95,11 +135,163 @@ public static class ClangArchiveDeclarations
         }, clientData: default);
 
         var methods = model.Methods.Select(method =>
-            verified.TryGetValue((method.Location, method.Name), out var symbol)
-                ? method with { ArchiveSymbol = symbol }
+            completed.TryGetValue((Normalize(method.Location), method.Name), out var enriched) && enriched is not null
+                ? enriched
                 : method).ToArray();
-        return templates.AddTo(model with { Methods = methods });
+        NativeVariable CompleteVariable(NativeVariable variable) =>
+            storageDeclarations.TryGetValue((Normalize(variable.Location), variable.Name), out var declaration)
+                ? variable with
+                {
+                    QualifiedName = declaration.Name,
+                    Access = declaration.Access,
+                    HasStorageDefinition = true,
+                }
+                : variable;
+        var types = model.Types.Select(type => type with
+        {
+            Fields = type.Fields.Select(CompleteVariable).ToArray(),
+            UnderlyingType = type.UnderlyingType ?? enumIntegerTypes.GetValueOrDefault(type.QualifiedName),
+        }).ToArray();
+        var variables = model.Variables.Select(CompleteVariable).ToArray();
+        var completeModel = templates.AddTo(model with { Methods = methods, Types = types, Variables = variables });
+        return ClangConstructionProbes.Apply(completeModel, unit, constructionCandidates);
     }
+
+    private static bool HasStorageDefinition(CXCursor cursor, IReadOnlySet<string> archiveSymbols)
+    {
+        if (cursor.IsDefinition || cursor.Definition.IsDefinition)
+        {
+            return true;
+        }
+
+        using var mangling = cursor.Mangling;
+        return archiveSymbols.Contains(mangling.ToString());
+    }
+
+    private static NativeMethod CompleteMethod(CXCursor cursor, NativeMethod method, IReadOnlySet<string> archiveSymbols)
+    {
+        using var usr = cursor.Usr;
+        var declarationId = usr.ToString();
+        var definition = cursor.Definition;
+        var visibleInlineDefinition = !definition.IsNull && definition.IsFunctionInlined && definition.HasBody;
+        var templateArguments = cursor.SpecializedCursorTemplate.Kind == CXCursor_FunctionTemplate
+            ? ClangTemplateDeclarations.ReadFunctionTemplateArguments(cursor)
+            : method.TemplateArguments;
+        var qualifiedName = method.QualifiedName;
+        if (templateArguments.Count != 0 && qualifiedName.EndsWith(method.Name, StringComparison.Ordinal))
+        {
+            qualifiedName += $"<{string.Join(", ", templateArguments.Select(argument => argument.Spelling))}>";
+        }
+        string? linkageName = null;
+        if ((!method.IsVirtual || method.Kind == NativeMethodKind.Destructor) &&
+            !(method.IsInline && method.HasBody) && !method.IsDeleted && !cursor.IsTemplated)
+        {
+            using var mangling = cursor.Mangling;
+            var symbol = mangling.ToString();
+            if (symbol.Length != 0)
+            {
+                linkageName = symbol;
+            }
+        }
+
+        var parameters = method.Parameters;
+        if (cursor.NumArguments == parameters.Count)
+        {
+            parameters = parameters.Select((parameter, index) =>
+            {
+                var type = cursor.GetArgument((uint)index).Type.CanonicalType;
+                var modeledType = BridgeValueTypes.Unwrap(parameter.Type);
+                while (modeledType.Kind is NativeTypeKind.Reference or NativeTypeKind.Pointer &&
+                    modeledType.ElementType is { } element)
+                {
+                    modeledType = BridgeValueTypes.Unwrap(element);
+                }
+                if (modeledType.TemplateArguments.Any(argument => argument.Type?.Kind == NativeTypeKind.Function))
+                {
+                    // CppAst can omit parameter types inside function template arguments.
+                    parameter = parameter with { Type = ClangTemplateDeclarations.ReadType(type) };
+                }
+                var target = type.kind == CXType_Pointer ? type.PointeeType : default;
+                if (target.kind == CXType_FunctionProto && !target.IsFunctionTypeVariadic &&
+                    ClangTemplateDeclarations.ReadType(target).Function is { } callback)
+                {
+                    using var spelling = target.Spelling;
+                    return parameter with
+                    {
+                        CallbackSignature = callback with
+                        {
+                            IsNoexcept = spelling.ToString().EndsWith(" noexcept", StringComparison.Ordinal),
+                        },
+                    };
+                }
+
+                return parameter;
+            }).ToArray();
+        }
+
+        return method with
+        {
+            QualifiedName = qualifiedName,
+            DeclarationId = declarationId.Length == 0 ? null : declarationId,
+            IsImplicit = method.IsImplicit || IsImplicitMethod(cursor),
+            IsStatic = method.IsStatic || cursor.CXXMethod_IsStatic,
+            IsInline = method.IsInline || visibleInlineDefinition,
+            HasBody = method.HasBody || visibleInlineDefinition,
+            HasConstraints = cursor.NumAssociatedConstraints > 0,
+            IsDefaulted = method.IsDefaulted || cursor.CXXMethod_IsDefaulted,
+            IsDeleted = method.IsDeleted || cursor.IsDeleted,
+            IsConversion = cursor.Kind == CXCursor_ConversionFunction,
+            ReturnType = cursor.Kind == CXCursor_ConversionFunction
+                ? ClangTemplateDeclarations.ReadType(cursor.ResultType) : method.ReturnType,
+            IsImmediate = IsImmediateFunction(cursor),
+            LinkageName = linkageName,
+            ArchiveSymbol = linkageName is not null && archiveSymbols.Contains(linkageName) ? linkageName : null,
+            Parameters = parameters,
+            TemplateArguments = templateArguments,
+            RefQualifier = cursor.Type.CXXRefQualifier switch
+            {
+                CXRefQualifierKind.CXRefQualifier_LValue => "&",
+                CXRefQualifierKind.CXRefQualifier_RValue => "&&",
+                _ => null,
+            },
+        };
+    }
+
+    public static bool IsImplicitMethod(CXCursor cursor) =>
+        cursor.IsImplicit || (cursor.Kind == CXCursor_CXXMethod &&
+            cursor.CXXMethod_IsDefaulted && !cursor.IsExplicitlyDefaulted);
+
+    /// <summary>Checks the declaration specifiers for a consteval function.</summary>
+    public static bool IsImmediateFunction(CXCursor cursor)
+    {
+        var unit = cursor.TranslationUnit;
+        var tokens = unit.Tokenize(CXSourceRange.Create(cursor.Extent.Start, cursor.Location));
+        try
+        {
+            foreach (var token in tokens)
+            {
+                if (token.Kind != CXTokenKind.CXToken_Keyword)
+                {
+                    continue;
+                }
+
+                using var keyword = token.GetSpelling(unit);
+                if (keyword.ToString() == "consteval")
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        finally
+        {
+            unit.DisposeTokens(tokens);
+        }
+    }
+
+    private static NativeSourceLocation Normalize(NativeSourceLocation location) =>
+        location with { File = location.File?.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar) };
 
     private static string[] GetArguments(CppParserOptions options)
     {

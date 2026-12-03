@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="CommonLibF4.LegacyAbi.json" LogicalName="CommonLibF4.LegacyAbi.json" />
     <PackageReference Include="System.CommandLine" Version="3.0.0" />
     <ProjectReference Include="../F4Forge.Generator.Formatters/F4Forge.Generator.Formatters.csproj" />
     <ProjectReference Include="..\F4Forge.Generator.Parser\F4Forge.Generator.Parser.csproj" />

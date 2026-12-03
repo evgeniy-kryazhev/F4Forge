@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace F4Forge.Generator.Parser.Model;
 
 public sealed record NativeLibraryModel(
@@ -5,7 +7,11 @@ public sealed record NativeLibraryModel(
     IReadOnlyList<NativeMethod> Methods,
     IReadOnlyList<NativeVariable> Variables,
     IReadOnlyList<NativeEvent> Events,
-    IReadOnlyList<string> Diagnostics);
+    IReadOnlyList<string> Diagnostics)
+{
+    [JsonIgnore]
+    public NativeCompatibilityAbi? CompatibilityAbi { get; init; }
+}
 
 public sealed record NativeSourceLocation(string? File, int Line, int Column);
 
@@ -34,11 +40,35 @@ public enum NativeTypeKind
     Unresolved,
 }
 
+public enum NativePrimitiveKind
+{
+    Void,
+    Bool,
+    Char,
+    SignedChar,
+    UnsignedChar,
+    WideChar,
+    Char16,
+    Char32,
+    Short,
+    UnsignedShort,
+    Int,
+    UnsignedInt,
+    Long,
+    UnsignedLong,
+    LongLong,
+    UnsignedLongLong,
+    Float,
+    Double,
+}
+
 /// <summary>
 /// A type as reported by the parser, including its structure when available.
 /// </summary>
 public sealed record NativeTypeReference(string Spelling, NativeTypeKind Kind)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public NativePrimitiveKind? PrimitiveKind { get; init; }
     public string? DeclarationName { get; init; }
     public NativeAccess Access { get; init; }
     public NativeTypeReference? ElementType { get; init; }
@@ -49,12 +79,20 @@ public sealed record NativeTypeReference(string Spelling, NativeTypeKind Kind)
     public IReadOnlyList<NativeTemplateArgument> TemplateArguments { get; init; } = [];
 }
 
-public sealed record NativeTemplateArgument(string Spelling, NativeTypeReference? Type);
+public sealed record NativeTemplateArgument(string Spelling, NativeTypeReference? Type)
+{
+    public NativeTypeReference? ValueType { get; init; }
+}
 
 public sealed record NativeFunctionType(
     NativeTypeReference ReturnType,
     IReadOnlyList<NativeTypeReference> ParameterTypes,
-    string CallingConvention);
+    string CallingConvention)
+{
+    public bool IsVariadic { get; init; }
+    /// <summary>Whether the function pointer has a nonthrowing function type.</summary>
+    public bool IsNoexcept { get; init; }
+}
 
 public sealed record NativeType(
     string Name,
@@ -69,6 +107,12 @@ public sealed record NativeType(
     public bool IsAnonymous { get; init; }
     public bool IsAbstract { get; init; }
     public bool IsFinal { get; init; }
+    /// <summary>Whether Clang verified public default construction and trivial destruction.</summary>
+    public bool HasVerifiedDefaultConstruction { get; init; }
+    public bool HasTrivialDestruction { get; init; }
+    public bool HasTrivialCopyConstruction { get; init; }
+    public bool HasTrivialMoveConstruction { get; init; }
+    public bool HasNothrowCopyAndDestruction { get; init; }
     public int? SizeInBytes { get; init; }
     public int? AlignmentInBytes { get; init; }
     public IReadOnlyList<NativeBaseType> Bases { get; init; } = [];
@@ -94,7 +138,10 @@ public sealed record NativeVariable(
     string Storage,
     string? Initializer,
     long? OffsetInBytes,
-    int? BitFieldWidth);
+    int? BitFieldWidth)
+{
+    public bool HasStorageDefinition { get; init; }
+}
 
 public enum NativeMethodKind
 {
@@ -126,6 +173,24 @@ public sealed record NativeMethod(
     public bool IsFinal { get; init; }
     public bool IsInline { get; init; }
     public bool HasBody { get; init; }
+    public bool HasConcreteTemplateDefinition { get; init; }
+    /// <summary>Whether C++ overload resolution must check associated constraints.</summary>
+    public bool HasConstraints { get; init; }
+    /// <summary>Whether a visible template pattern supplies a body for the concrete signature.</summary>
+    public bool HasTemplateDefinitionPattern { get; init; }
+    /// <summary>The compiler error from taking the address of the exact template instance.</summary>
+    public string? TemplateInstantiationError { get; init; }
+    /// <summary>Whether the exact constructor and destructor both instantiated successfully.</summary>
+    public bool HasVerifiedOwnedLifetime { get; init; }
+    public bool IsConversion { get; init; }
+    /// <summary>Whether the declaration is a compile-time-only consteval function.</summary>
+    public bool IsImmediate { get; init; }
+    /// <summary>The compiler identity shared by declarations of the same overload.</summary>
+    public string? DeclarationId { get; init; }
+    /// <summary>The linkage name reported by Clang, independent of archive verification.</summary>
+    public string? LinkageName { get; init; }
+    /// <summary>The ref qualifier on the member function, independent of its parameters.</summary>
+    public string? RefQualifier { get; init; }
     /// <summary>The decorated symbol present in a supplied native archive, if verified.</summary>
     public string? ArchiveSymbol { get; init; }
     public bool IsDeleted { get; init; }
@@ -138,4 +203,8 @@ public sealed record NativeMethod(
     public IReadOnlyList<NativeTemplateArgument> TemplateArguments { get; init; } = [];
 }
 
-public sealed record NativeParameter(string Name, NativeTypeReference Type, string? DefaultValue);
+public sealed record NativeParameter(string Name, NativeTypeReference Type, string? DefaultValue)
+{
+    /// <summary>A fixed-arity function pointer signature verified by Clang.</summary>
+    public NativeFunctionType? CallbackSignature { get; init; }
+}
