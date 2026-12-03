@@ -194,7 +194,9 @@ public sealed class CliLaunchTests : IDisposable
                 template <class T> T get() const;
                 template <> int get<int>() const { return 1; }
                 template <> bool get<bool>() const { return true; }
+                template <class T> T operator*() const { return T{1}; }
             };
+            template int Pool::operator*<int>() const;
             """);
         var outputDirectory = Path.Combine(testDirectory.FullName, "result");
 
@@ -211,6 +213,7 @@ public sealed class CliLaunchTests : IDisposable
         Assert.Contains("the native template instantiation failed", source);
         Assert.Contains("registry, \"Pool::get<int>() const\");", source);
         Assert.Contains("registry, \"Pool::get<bool>() const\");", source);
+        Assert.Contains("registry, \"Pool::operator* <int>() const\");", source);
     }
 
     [Fact]
@@ -237,6 +240,22 @@ public sealed class CliLaunchTests : IDisposable
             template <class T, template <class> class Policy = DefaultPolicy>
             struct Box { T value; };
             inline int ReadBox(const Box<Box<int>>& value) { return value.value.value; }
+            template <class T> class Source;
+            inline bool HasSource(Source<int>* value) { return value != nullptr; }
+            template <class T>
+            struct Container {
+            private:
+                struct Cursor { T position; };
+            public:
+                using iterator = Cursor;
+                iterator begin() const { return {1}; }
+            };
+            static_assert(sizeof(Container<int>) == 1);
+            struct Message { int value; };
+            inline int HandleCallback(int (*callback)(const Message&)) {
+                const Message message{7};
+                return callback(message);
+            }
             """);
         var outputDirectory = Path.Combine(testDirectory.FullName, "result");
 
@@ -249,6 +268,9 @@ public sealed class CliLaunchTests : IDisposable
         Assert.Contains("registry.Register(\"ReadArrayParameter(const float*)\"", nativeSource);
         Assert.Contains("registry.Register(\"IsNull(std::nullptr_t)\"", nativeSource);
         Assert.Contains("registry.Register(\"ReadBox(", nativeSource);
+        Assert.Contains("registry.Register(\"HasSource(Source<int>*)\"", nativeSource);
+        Assert.Contains("\"Container<int>::begin() const\"", nativeSource);
+        Assert.Contains("std::addressof(p0)", nativeSource);
         Assert.DoesNotContain("F4ForgeConstructionProbes", nativeSource);
 
         var csharp = await RunCli(library, "-o", outputDirectory, "-f", "cs");
@@ -260,6 +282,9 @@ public sealed class CliLaunchTests : IDisposable
         Assert.Contains("public static float @ReadArrayParameter(nint", managedSource);
         Assert.Contains("public static bool @IsNull(nint", managedSource);
         Assert.Contains("public static int @ReadBox(nint", managedSource);
+        Assert.Contains("public static bool @HasSource(nint", managedSource);
+        Assert.Contains("public static global::F4Forge.Bridge.NativeValue @begin(nint", managedSource);
+        Assert.Contains("public static int @HandleCallback(bool", managedSource);
     }
 
     [Fact]

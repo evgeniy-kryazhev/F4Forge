@@ -61,7 +61,7 @@ public static class ClangTemplateMethodProbes
                 using var diagnostic = unit.GetDiagnostic(diagnosticIndex);
                 using var spelling = diagnostic.Spelling;
                 var reason = spelling.ToString();
-                var probe = FindProbe(diagnostic, firstProbeLine, (uint)pending.Length);
+                var probe = ClangArchiveDeclarations.FindProbeIndex(diagnostic, firstProbeLine, (uint)pending.Length);
                 var undefinedInline = diagnostic.Severity == CXDiagnosticSeverity.CXDiagnostic_Warning &&
                     reason.StartsWith("inline function '", StringComparison.Ordinal) &&
                     reason.EndsWith(" is not defined", StringComparison.Ordinal) && probe.HasValue;
@@ -248,30 +248,5 @@ public static class ClangTemplateMethodProbes
         }
 
         return (source.AppendLine("}").ToString(), firstProbeLine);
-    }
-
-    private static int? FindProbe(CXDiagnostic diagnostic, uint firstLine, uint count)
-    {
-        var location = diagnostic.Location;
-        if (location.IsFromMainFile)
-        {
-            location.GetFileLocation(out _, out var line, out _, out _);
-            if (line >= firstLine && line - firstLine < count)
-            {
-                return (int)(line - firstLine);
-            }
-        }
-
-        var children = diagnostic.ChildDiagnostics;
-        for (uint index = 0; index < children.NumDiagnostics; index++)
-        {
-            using var child = children.GetDiagnostic(index);
-            if (FindProbe(child, firstLine, count) is { } found)
-            {
-                return found;
-            }
-        }
-
-        return null;
     }
 }

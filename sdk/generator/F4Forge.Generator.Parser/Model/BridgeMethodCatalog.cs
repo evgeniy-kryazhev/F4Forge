@@ -141,7 +141,8 @@ public static partial class BridgeMethodCatalog
         {
             return "the concrete template member has no verified implementation in the supplied archive";
         }
-        var sourceName = method.TemplateArguments.Count == 0 ? method.Name : LastQualifiedSegment(method.QualifiedName);
+        var sourceName = method.TemplateArguments.Count == 0 ? method.Name
+            : $"{method.Name}<{string.Join(", ", method.TemplateArguments.Select(argument => argument.Spelling))}>";
         var managedName = MethodName(method, sourceName);
         if (managedName is null)
         {
@@ -156,8 +157,10 @@ public static partial class BridgeMethodCatalog
                 ? "the declaring class template specialization has no verified bridge projection"
                 : "the declaring type is inaccessible or cannot be named by the bridge";
         }
+        // Keep the template argument's opening bracket separate from operator tokens such as '<'.
+        var templateName = managedName == method.Name ? method.Name : $"{method.Name} ";
         var nativeName = method.TemplateArguments.Count == 0 ? sourceName
-            : FormatTemplate(method.Name, method.TemplateArguments, types);
+            : FormatTemplate(templateName, method.TemplateArguments, types);
         if (nativeName is null)
         {
             return "the concrete function template arguments cannot be spelled at namespace scope";
@@ -296,7 +299,15 @@ public static partial class BridgeMethodCatalog
         {
             var method = model.Methods[index];
             var constrainedDefinition = method.HasConstraints && method.HasBody;
-            if ((!method.HasTemplateDefinitionPattern && !constrainedDefinition) ||
+            // A materialized operator can require a complete operand type when its body is used.
+            var operatorDefinition = method.TemplateArguments.Count != 0 && method.DeclaringType is not null &&
+                method.HasBody && method.Name.StartsWith("operator", StringComparison.Ordinal) &&
+                !QualifiedIdentifier().IsMatch(method.Name);
+            var valueDefinition = method.HasBody &&
+                (method.DeclaringType?.Contains('<') == true || method.TemplateArguments.Count != 0) &&
+                (IsRecordValue(method.ReturnType) || method.Parameters.Any(parameter => IsRecordValue(parameter.Type)));
+            var verifyBody = constrainedDefinition || operatorDefinition || valueDefinition;
+            if ((!method.HasTemplateDefinitionPattern && !verifyBody) ||
                 method.ArchiveSymbol is not null || method.IsVirtual || method.IsImplicit ||
                 method.Kind == NativeMethodKind.Destructor)
             {
@@ -312,7 +323,7 @@ public static partial class BridgeMethodCatalog
                     continue;
                 }
             }
-            else if (!method.HasConstraints && (method.HasConcreteTemplateDefinition || method.HasBody))
+            else if (!verifyBody && !method.HasConstraints && (method.HasConcreteTemplateDefinition || method.HasBody))
             {
                 continue;
             }
@@ -330,6 +341,9 @@ public static partial class BridgeMethodCatalog
             }
         }
     }
+
+    private static bool IsRecordValue(NativeTypeReference? type) =>
+        type is not null && BridgeValueTypes.Unwrap(type).Kind is NativeTypeKind.Class or NativeTypeKind.Struct or NativeTypeKind.Union;
 
     private static string? MethodName(NativeMethod method, string nativeName)
     {
@@ -350,13 +364,12 @@ public static partial class BridgeMethodCatalog
         }
 
         const string prefix = "operator";
-        if (!method.Name.StartsWith(prefix, StringComparison.Ordinal) ||
-            !method.QualifiedName.EndsWith(method.Name, StringComparison.Ordinal))
+        if (!method.Name.StartsWith(prefix, StringComparison.Ordinal))
         {
             return null;
         }
 
-        var scope = method.QualifiedName[..^method.Name.Length].TrimEnd(':');
+        var scope = method.QualifiedName[..^nativeName.Length].TrimEnd(':');
         if (scope.Length != 0 && !IsConcreteCppName(scope))
         {
             return null;
@@ -367,20 +380,6 @@ public static partial class BridgeMethodCatalog
             return "Convert";
         }
         return OperatorNames.GetValueOrDefault(method.Name[prefix.Length..].Trim());
-    }
-
-    private static string LastQualifiedSegment(string name)
-    {
-        var depth = 0;
-        for (var index = name.Length - 1; index > 0; index--)
-        {
-            depth += name[index] == '>' ? 1 : name[index] == '<' ? -1 : 0;
-            if (depth == 0 && name[index] == ':' && name[index - 1] == ':')
-            {
-                return name[(index + 1)..];
-            }
-        }
-        return name;
     }
 
     private static string? ProjectConstructor(
@@ -477,13 +476,19 @@ public static partial class BridgeMethodCatalog
         }
 
         var parameters = new List<string>();
+        var referenceParameters = new HashSet<int>();
         foreach (var parameter in signature.ParameterTypes)
         {
             var type = RemoveParameterQualification(parameter);
             var native = FormatType(type, types, archiveTypes: archiveTypes);
-            if (native is null || type.Kind == NativeTypeKind.Reference)
+            if (native is null)
             {
                 return null;
+            }
+
+            if (type.Kind == NativeTypeKind.Reference)
+            {
+                referenceParameters.Add(parameters.Count);
             }
 
             parameters.Add(native);
@@ -491,7 +496,7 @@ public static partial class BridgeMethodCatalog
 
         var exception = signature.IsNoexcept ? " noexcept" : "";
         var pointer = $"{result} (*)({string.Join(", ", parameters)}){exception}";
-        return new CallbackRegistration(pointer, result, parameters);
+        return new CallbackRegistration(pointer, result, parameters) { ReferenceParameters = referenceParameters };
     }
 
     private static NativeTypeReference RemoveParameterQualification(NativeTypeReference type)
@@ -541,7 +546,17 @@ public static partial class BridgeMethodCatalog
                 }
                 return Scalars.Contains(type.Spelling) || (allowVoid && type.Spelling == "void") ? type.Spelling : null;
             case NativeTypeKind.Alias:
-                return FormatType(type.ElementType, types, indirect, allowVoid, archiveTypes, allowRecordValue);
+                var canonical = FormatType(type.ElementType, types, indirect, allowVoid, archiveTypes, allowRecordValue);
+                if (canonical is not null || indirect || !allowRecordValue ||
+                    type.DeclarationName is not { } alias || type.Access is NativeAccess.Private or NativeAccess.Protected ||
+                    BridgeValueTypes.Unwrap(type).Kind is not (NativeTypeKind.Class or NativeTypeKind.Struct or NativeTypeKind.Union))
+                {
+                    return canonical;
+                }
+
+                // A public typedef can name a private implementation record, such as a container's iterator.
+                return FormatOwner(alias, types, allowSpecialization: true) ??
+                    (type.HasCompilerResolvedName && !types.ContainsKey(alias) && QualifiedIdentifier().IsMatch(alias) ? alias : null);
             case NativeTypeKind.Qualified:
                 var qualified = FormatType(type.ElementType, types, indirect, allowVoid, archiveTypes, allowRecordValue);
                 var qualifier = type.Qualifier switch
@@ -570,7 +585,14 @@ public static partial class BridgeMethodCatalog
             case NativeTypeKind.Class:
             case NativeTypeKind.Struct:
             case NativeTypeKind.Union:
-                return indirect || allowRecordValue ? FormatRecord(type, types, archiveTypes) : null;
+                if (!indirect && !allowRecordValue)
+                {
+                    return null;
+                }
+
+                // A borrowed pointer or reference needs a name, even if the record was never instantiated.
+                return FormatRecord(type, types, archiveTypes) ??
+                    (indirect && !archiveTypes ? FormatRecord(type, types, archiveTypes: true) : null);
             case NativeTypeKind.Enum:
                 return type.DeclarationName is { } declaration && IsAccessible(declaration, types) ? declaration : null;
             default:
@@ -762,8 +784,21 @@ public static partial class BridgeMethodCatalog
     public static bool HasNamedSignatureType(NativeTypeReference type, IReadOnlyDictionary<string, NativeType> types) =>
         FormatType(type, types, allowVoid: true, archiveTypes: true, allowRecordValue: true) is not null;
 
-    public static string? FormatRecordProbe(NativeTypeReference type, IReadOnlyDictionary<string, NativeType> types) =>
-        FormatRecord(type, types, archiveTypes: true);
+    public static string? FormatRecordProbe(NativeTypeReference type, IReadOnlyDictionary<string, NativeType> types)
+    {
+        var record = BridgeValueTypes.Unwrap(type);
+        if (FormatRecord(record, types, archiveTypes: true) is { } name)
+        {
+            return name;
+        }
+
+        while (type.Kind == NativeTypeKind.Qualified && type.ElementType is { } element)
+        {
+            type = element;
+        }
+
+        return FormatType(type, types, archiveTypes: true, allowRecordValue: true);
+    }
 
     [GeneratedRegex(@"\A[A-Za-z_][A-Za-z0-9_:<>, &*\-]*\z", RegexOptions.CultureInvariant)]
     private static partial Regex ConcreteCppName();
@@ -818,5 +853,8 @@ public static partial class BridgeMethodCatalog
     }
 
     /// <summary>The native signature used to publish a synchronous callback.</summary>
-    public sealed record CallbackRegistration(string PointerType, string ResultType, IReadOnlyList<string> Parameters);
+    public sealed record CallbackRegistration(string PointerType, string ResultType, IReadOnlyList<string> Parameters)
+    {
+        public IReadOnlySet<int> ReferenceParameters { get; init; } = new HashSet<int>();
+    }
 }

@@ -39,7 +39,7 @@ public static class ClangArchiveDeclarations
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
         using var index = CXIndex.Create();
         var constructionCandidates = ClangConstructionProbes.FindCandidates(model, options);
-        var input = ClangConstructionProbes.AppendQueries(compilation.InputText, constructionCandidates);
+        var input = ClangConstructionProbes.AppendQueries(compilation.InputText, constructionCandidates, out _);
         using var source = CXUnsavedFile.Create(CppParser.CppAstRootFileName, input);
         // Use the same input and overlay, including bodies when they can instantiate templates.
         var flags = CXTranslationUnit_IncludeAttributedTypes;
@@ -48,7 +48,8 @@ public static class ClangArchiveDeclarations
             flags |= CXTranslationUnit_SkipFunctionBodies;
         }
 
-        using var unit = CXTranslationUnit.Parse(index, CppParser.CppAstRootFileName, arguments, [source], flags);
+        var probeArguments = arguments.Append("-ferror-limit=0").ToArray();
+        using var unit = CXTranslationUnit.Parse(index, CppParser.CppAstRootFileName, probeArguments, [source], flags);
         for (uint diagnosticIndex = 0; diagnosticIndex < unit.NumDiagnostics; diagnosticIndex++)
         {
             using var diagnostic = unit.GetDiagnostic(diagnosticIndex);
@@ -156,7 +157,70 @@ public static class ClangArchiveDeclarations
         }).ToArray();
         var variables = model.Variables.Select(CompleteVariable).ToArray();
         var completeModel = templates.AddTo(model with { Methods = methods, Types = types, Variables = variables });
-        return ClangConstructionProbes.Apply(completeModel, unit, constructionCandidates);
+        var verified = ClangConstructionProbes.Apply(completeModel, unit, constructionCandidates);
+        if (!options.ParseFunctionBodies)
+        {
+            return verified;
+        }
+
+        // Concrete signatures and their public aliases can become visible only after reading template declarations.
+        var additionalCandidates = ClangConstructionProbes.FindCandidates(verified, options, constructionCandidates);
+        if (additionalCandidates.Length == 0)
+        {
+            return verified;
+        }
+
+        var additionalInput = ClangConstructionProbes.AppendQueries(compilation.InputText, additionalCandidates, out var firstQueryLine);
+        using var additionalSource = CXUnsavedFile.Create(CppParser.CppAstRootFileName, additionalInput);
+        if (unit.Reparse([additionalSource], unit.DefaultReparseOptions) != CXErrorCode.CXError_Success)
+        {
+            return verified;
+        }
+
+        var rejected = new HashSet<int>();
+        for (uint diagnosticIndex = 0; diagnosticIndex < unit.NumDiagnostics; diagnosticIndex++)
+        {
+            using var diagnostic = unit.GetDiagnostic(diagnosticIndex);
+            if (diagnostic.Severity < CXDiagnosticSeverity.CXDiagnostic_Error)
+            {
+                continue;
+            }
+
+            var probeIndex = FindProbeIndex(diagnostic, firstQueryLine, (uint)additionalCandidates.Length);
+            if (probeIndex is not { } failed)
+            {
+                return verified;
+            }
+
+            rejected.Add(failed);
+        }
+
+        return ClangConstructionProbes.Apply(verified, unit, additionalCandidates, rejected);
+    }
+
+    public static int? FindProbeIndex(CXDiagnostic diagnostic, uint firstLine, uint count)
+    {
+        var location = diagnostic.Location;
+        if (location.IsFromMainFile)
+        {
+            location.GetFileLocation(out _, out var line, out _, out _);
+            if (line >= firstLine && line - firstLine < count)
+            {
+                return (int)(line - firstLine);
+            }
+        }
+
+        var children = diagnostic.ChildDiagnostics;
+        for (uint index = 0; index < children.NumDiagnostics; index++)
+        {
+            using var child = children.GetDiagnostic(index);
+            if (FindProbeIndex(child, firstLine, count) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
     }
 
     private static bool HasStorageDefinition(CXCursor cursor, IReadOnlySet<string> archiveSymbols)

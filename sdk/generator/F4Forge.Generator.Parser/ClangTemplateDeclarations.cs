@@ -377,7 +377,9 @@ public sealed class ClangTemplateDeclarations(IReadOnlySet<string> archiveSymbol
                 return new NativeTypeReference(text, NativeTypeKind.Alias)
                 {
                     DeclarationName = Scope(alias),
+                    Access = Access(alias),
                     ElementType = ReadType(alias.TypedefDeclUnderlyingType, templateDepth),
+                    HasCompilerResolvedName = HasPublicName(alias),
                 };
             case CXType_Elaborated:
                 return ReadType(type.NamedType, templateDepth) with { Spelling = text };
@@ -584,6 +586,21 @@ public sealed class ClangTemplateDeclarations(IReadOnlySet<string> archiveSymbol
         CX_CXXPrivate => NativeAccess.Private,
         _ => NativeAccess.Unspecified,
     };
+
+    private static bool HasPublicName(CXCursor cursor)
+    {
+        while (!cursor.IsNull && cursor.Kind != CXCursor_TranslationUnit)
+        {
+            if (cursor.IsAnonymous || Access(cursor) is NativeAccess.Private or NativeAccess.Protected)
+            {
+                return false;
+            }
+
+            cursor = cursor.SemanticParent;
+        }
+
+        return cursor.Kind == CXCursor_TranslationUnit;
+    }
 
     private static NativeTypeKind RecordKind(CXCursorKind kind) => kind switch
     {

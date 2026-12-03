@@ -24,7 +24,10 @@ public static class ClangConstructionProbes
     }
 
     /// <summary>Builds a compiler query for complete, accessible records.</summary>
-    public static Probe[] FindCandidates(NativeLibraryModel model, CppParserOptions options)
+    public static Probe[] FindCandidates(
+        NativeLibraryModel model,
+        CppParserOptions options,
+        IReadOnlyList<Probe>? previous = null)
     {
         if (options.ParserKind != CppParserKind.Cpp)
         {
@@ -34,13 +37,23 @@ public static class ClangConstructionProbes
         var types = model.Types.GroupBy(type => type.QualifiedName, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.FirstOrDefault(type => type.IsDefinition == true) ?? group.First(),
                 StringComparer.Ordinal);
-        var probes = types.Values
+        var probes = previous is null ? types.Values
             .Where(type => type.IsDefinition == true && !type.IsAbstract &&
                 type.Kind is NativeTypeKind.Class or NativeTypeKind.Struct or NativeTypeKind.Union &&
                 BridgeMethodCatalog.IsAccessible(type.QualifiedName, types))
-            .ToDictionary(type => type.QualifiedName, type => type.QualifiedName, StringComparer.Ordinal);
-        foreach (var method in model.Methods.Where(method => method.IsVirtual || (method.IsInline && method.HasBody)))
+            .ToDictionary(type => type.QualifiedName, type => type.QualifiedName, StringComparer.Ordinal)
+            : new Dictionary<string, string>(StringComparer.Ordinal);
+        var alreadyChecked = (previous ?? []).Select(probe => probe.DeclarationName).ToHashSet(StringComparer.Ordinal);
+        foreach (var method in model.Methods)
         {
+            if (previous is null ? !method.IsVirtual && !(method.IsInline && method.HasBody)
+                : method.Access is NativeAccess.Private or NativeAccess.Protected || method.IsDeleted ||
+                    method.TemplateParameters.Count != 0 ||
+                    !(method.IsVirtual || method.HasBody || method.HasTemplateDefinitionPattern || method.ArchiveSymbol is not null))
+            {
+                continue;
+            }
+
             var values = method.Parameters.Select(parameter => parameter.Type);
             if (method.ReturnType is { } result)
             {
@@ -52,8 +65,9 @@ public static class ClangConstructionProbes
                 var type = BridgeValueTypes.Unwrap(value);
                 if (type.Kind is not (NativeTypeKind.Class or NativeTypeKind.Struct or NativeTypeKind.Union) ||
                     type.DeclarationName is not { } name || probes.ContainsKey(name) ||
-                    types.GetValueOrDefault(name) is { IsDefinition: not true } ||
-                    BridgeMethodCatalog.FormatRecordProbe(type, types) is not { } spelling)
+                    alreadyChecked.Contains(name) ||
+                    (previous is null && types.GetValueOrDefault(name) is { IsDefinition: not true }) ||
+                    BridgeMethodCatalog.FormatRecordProbe(previous is null ? type : value, types) is not { } spelling)
                 {
                     continue;
                 }
@@ -67,10 +81,11 @@ public static class ClangConstructionProbes
     }
 
     /// <summary>Adds type-trait queries after the library includes in Clang's in-memory source.</summary>
-    public static string AppendQueries(string input, IReadOnlyList<Probe> candidates)
+    public static string AppendQueries(string input, IReadOnlyList<Probe> candidates, out uint firstQueryLine)
     {
         if (candidates.Count == 0)
         {
+            firstQueryLine = 0;
             return input;
         }
 
@@ -94,6 +109,7 @@ public static class ClangConstructionProbes
                 return 0;
             }
             """);
+        firstQueryLine = (uint)source.ToString().Count(character => character == '\n') + 1;
         for (var index = 0; index < candidates.Count; index++)
         {
             var name = $"::{candidates[index].CppName}";
@@ -104,7 +120,11 @@ public static class ClangConstructionProbes
     }
 
     /// <summary>Reads the compiler-evaluated trait results into the existing record model.</summary>
-    public static unsafe NativeLibraryModel Apply(NativeLibraryModel model, CXTranslationUnit unit, IReadOnlyList<Probe> candidates)
+    public static unsafe NativeLibraryModel Apply(
+        NativeLibraryModel model,
+        CXTranslationUnit unit,
+        IReadOnlyList<Probe> candidates,
+        IReadOnlySet<int>? rejected = null)
     {
         if (candidates.Count == 0)
         {
@@ -125,7 +145,7 @@ public static class ClangConstructionProbes
                 var name = spelling.ToString();
                 if (name.StartsWith("Check", StringComparison.Ordinal) &&
                     int.TryParse(name.AsSpan("Check".Length), out var index) &&
-                    index >= 0 && index < candidates.Count)
+                    index >= 0 && index < candidates.Count && rejected?.Contains(index) != true)
                 {
                     using var value = query.Evaluate;
                     if (value.Handle != 0 && value.Kind == CXEvalResultKind.CXEval_Int)
@@ -140,6 +160,15 @@ public static class ClangConstructionProbes
         }, clientData: default);
 
         var knownTypes = model.Types.Select(type => type.QualifiedName).ToHashSet(StringComparer.Ordinal);
+        var externalTypes = new Dictionary<string, NativeValueTraits>(model.ExternalValueTypes, StringComparer.Ordinal);
+        foreach (var (name, traits) in verified)
+        {
+            if (!knownTypes.Contains(name) && (traits & 32) != 0)
+            {
+                externalTypes[name] = new NativeValueTraits(true, (traits & 64) != 0);
+            }
+        }
+
         return model with
         {
             Types = model.Types.Select(type => verified.TryGetValue(type.QualifiedName, out var traits)
@@ -155,9 +184,7 @@ public static class ClangConstructionProbes
                     HasCopyConstruction = (traits & 64) != 0,
                 }
                 : type).ToArray(),
-            ExternalValueTypes = verified.Where(entry => !knownTypes.Contains(entry.Key) && (entry.Value & 32) != 0)
-                .ToDictionary(entry => entry.Key, entry => new NativeValueTraits(true, (entry.Value & 64) != 0),
-                    StringComparer.Ordinal),
+            ExternalValueTypes = externalTypes,
         };
     }
 

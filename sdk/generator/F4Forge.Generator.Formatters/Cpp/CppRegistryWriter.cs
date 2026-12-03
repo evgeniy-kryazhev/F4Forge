@@ -242,7 +242,9 @@ public static class CppRegistryWriter
             wireTypes[position] = "bool";
             forwarded[position] = $"a{position} ? callback{position} : nullptr";
             var declaration = string.Join(", ", callback.Parameters.Select((type, index) => $"{type} p{index}"));
-            var values = string.Concat(callback.Parameters.Select((_, index) => $", p{index}"));
+            // The event payload borrows a reference argument for the duration of the callback.
+            var values = string.Concat(callback.Parameters.Select((_, index) =>
+                callback.ReferenceParameters.Contains(index) ? $", std::addressof(p{index})" : $", p{index}"));
             callbackDeclarations.Add((position, declaration, values, callback, entry.CallbackChannel(parameterIndex)));
         }
 
