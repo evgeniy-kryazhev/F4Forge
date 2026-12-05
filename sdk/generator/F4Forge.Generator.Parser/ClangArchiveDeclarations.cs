@@ -15,11 +15,12 @@ public static class ClangArchiveDeclarations
         NativeLibraryModel model,
         CppCompilation compilation,
         CppParserOptions options,
-        IReadOnlySet<string> archiveSymbols)
+        IReadOnlySet<string> archiveSymbols,
+        bool verifyTemplateBodies = true)
     {
         var arguments = GetArguments(options);
         var completed = Read(model, compilation, options, archiveSymbols, arguments);
-        return options.ParseFunctionBodies
+        return options.ParseFunctionBodies && verifyTemplateBodies
             ? ClangTemplateMethodProbes.Verify(completed, compilation.InputText, arguments)
             : completed;
     }

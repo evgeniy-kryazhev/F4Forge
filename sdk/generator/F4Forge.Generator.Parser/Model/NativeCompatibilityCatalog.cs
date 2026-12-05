@@ -70,7 +70,8 @@ public static class NativeCompatibilityCatalog
     private static bool Includable(NativeSourceLocation location) =>
         location.File is { } path && Path.IsPathFullyQualified(path) && path.IndexOfAny(['"', '\r', '\n']) < 0;
 
-    private static string DeclarationFamily(string qualifiedName, IReadOnlyDictionary<string, string> aliases)
+    /// <summary>Returns the declaration family behind a published C++ name.</summary>
+    public static string DeclarationFamily(string qualifiedName, IReadOnlyDictionary<string, string> aliases)
     {
         foreach (var (alias, type) in aliases)
         {

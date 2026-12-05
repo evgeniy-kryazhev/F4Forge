@@ -37,14 +37,16 @@ public class CommonLibParser
         DirectoryInfo directory,
         CppParserOptions? options = null,
         IEnumerable<string>? archivePaths = null,
-        IEnumerable<DirectoryInfo>? additionalHeaderDirectories = null)
+        IEnumerable<DirectoryInfo>? additionalHeaderDirectories = null,
+        bool verifyTemplateBodies = true,
+        IEnumerable<string>? additionalEntryHeaders = null)
     {
         var symbols = CoffArchiveSymbols.Read(archivePaths ?? []);
         return ParseCore(directory, null, options, additionalHeaderDirectories, (compilation, parserOptions) =>
         {
             var model = CommonLibModelBuilder.Build(compilation);
-            return ClangArchiveDeclarations.Verify(model, compilation, parserOptions, symbols);
-        });
+            return ClangArchiveDeclarations.Verify(model, compilation, parserOptions, symbols, verifyTemplateBodies);
+        }, additionalEntryHeaders);
     }
 
     private static TResult ParseCore<TResult>(
@@ -52,7 +54,8 @@ public class CommonLibParser
         IEnumerable<string>? entryHeaders,
         CppParserOptions? options,
         IEnumerable<DirectoryInfo>? additionalHeaderDirectories,
-        Func<CppCompilation, CppParserOptions, TResult> project)
+        Func<CppCompilation, CppParserOptions, TResult> project,
+        IEnumerable<string>? additionalEntryHeaders = null)
     {
         ArgumentNullException.ThrowIfNull(directory);
 
@@ -88,6 +91,11 @@ public class CommonLibParser
 
                 headers.Add(headerPath);
             }
+        }
+
+        if (additionalEntryHeaders is not null)
+        {
+            headers.AddRange(additionalEntryHeaders.Select(header => Path.GetFullPath(header, includeDirectory)));
         }
 
         if (headers.Count == 0)

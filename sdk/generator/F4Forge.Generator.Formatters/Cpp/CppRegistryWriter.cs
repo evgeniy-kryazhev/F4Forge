@@ -133,7 +133,8 @@ public static class CppRegistryWriter
         writer.WriteLine();
     }
 
-    private static void WriteRegistration(TextWriter writer, MethodRegistration entry)
+    /// <summary>Writes a native registration from its projected declaration.</summary>
+    public static void WriteRegistration(TextWriter writer, MethodRegistration entry)
     {
         if (entry.Method.Kind == NativeMethodKind.Constructor)
         {

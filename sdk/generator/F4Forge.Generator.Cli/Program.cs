@@ -4,13 +4,14 @@ using F4Forge.Generator.Formatters;
 using F4Forge.Generator.Formatters.Cpp;
 using F4Forge.Generator.Formatters.CSharp;
 using F4Forge.Generator.Formatters.Json;
+using F4Forge.Generator.Formatters.Sdk;
 
-var defaultFormatter = new JsonModelFormatter();
+var jsonFormatter = new JsonModelFormatter();
 var cppFormatter = new CppModelFormatter();
 var csharpFormatter = new CSharpModelFormatter();
 var formatters = new Dictionary<string, IModelFormatter>(StringComparer.Ordinal)
 {
-    [defaultFormatter.Format] = defaultFormatter,
+    [jsonFormatter.Format] = jsonFormatter,
     [cppFormatter.Format] = cppFormatter,
     [csharpFormatter.Format] = csharpFormatter,
 };
@@ -27,10 +28,10 @@ var outputOption = new Option<DirectoryInfo>("--output", "-o")
 };
 var formatOption = new Option<string>("--format", "-f")
 {
-    Description = "Output format.",
-    DefaultValueFactory = _ => defaultFormatter.Format,
+    Description = "Output format. Defaults to sdk.",
+    DefaultValueFactory = _ => SdkCompatibilityFormatter.Format,
 };
-formatOption.AcceptOnlyFromAmong(formatters.Keys.ToArray());
+formatOption.AcceptOnlyFromAmong(formatters.Keys.Append(SdkCompatibilityFormatter.Format).ToArray());
 var archiveOption = new Option<FileInfo[]>("--archive")
 {
     Description = "Native COFF library used to verify out-of-line definitions. Repeat for additional libraries.",
@@ -44,15 +45,32 @@ command.Options.Add(archiveOption);
 command.SetAction(result => Export(
     result.GetRequiredValue(libraryArgument),
     result.GetRequiredValue(outputOption),
-    formatters[result.GetRequiredValue(formatOption)],
+    result.GetRequiredValue(formatOption),
+    formatters,
     result.GetValue(archiveOption) ?? []));
 
 return command.Parse(args).Invoke();
 
-static int Export(DirectoryInfo library, DirectoryInfo output, IModelFormatter formatter, FileInfo[] archives)
+static int Export(
+    DirectoryInfo library,
+    DirectoryInfo output,
+    string format,
+    IReadOnlyDictionary<string, IModelFormatter> formatters,
+    FileInfo[] archives)
 {
     try
     {
+        if (format == SdkCompatibilityFormatter.Format)
+        {
+            var sdkModel = LibraryInput.ParseSdkModel(library, archives);
+            using var contract = typeof(LibraryInput).Assembly.GetManifestResourceStream("F4Forge.SdkContract.json.gz")
+                ?? throw new InvalidDataException("The published SDK contract is missing.");
+            SdkCompatibilityFormatter.Write(output, sdkModel, contract);
+            Console.WriteLine(output.FullName);
+            return 0;
+        }
+
+        var formatter = formatters[format];
         var model = LibraryInput.ParseModel(library, formatter.RequiresFunctionBodies, archives);
         output.Create();
         var outputPath = Path.Combine(output.FullName, $"model.{formatter.Format}");

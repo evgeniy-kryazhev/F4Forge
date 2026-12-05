@@ -19,14 +19,43 @@ public static class LibraryInput
         return new CommonLibParser().Parse(directory, options: options, additionalHeaderDirectories: additionalHeaders);
     }
 
-    public static NativeLibraryModel ParseModel(DirectoryInfo library, bool parseFunctionBodies, IReadOnlyList<FileInfo> archives)
+    public static NativeLibraryModel ParseModel(
+        DirectoryInfo library,
+        bool parseFunctionBodies,
+        IReadOnlyList<FileInfo> archives) =>
+        ParseModel(library, parseFunctionBodies, archives, sdkContract: false);
+
+    /// <summary>Reads the declarations needed by the published SDK contract.</summary>
+    public static NativeLibraryModel ParseSdkModel(DirectoryInfo library, IReadOnlyList<FileInfo> archives) =>
+        ParseModel(library, parseFunctionBodies: true, archives, sdkContract: true);
+
+    private static NativeLibraryModel ParseModel(
+        DirectoryInfo library,
+        bool parseFunctionBodies,
+        IReadOnlyList<FileInfo> archives,
+        bool sdkContract)
     {
         var (directory, options, additionalHeaders) = GetInputs(library, parseFunctionBodies);
-        var archivePaths = archives.Count == 0 && parseFunctionBodies
+        var workspace = FindWorkspace(directory);
+        string[]? extraEntries = null;
+        if (sdkContract)
+        {
+            if (workspace is null)
+            {
+                throw new InvalidDataException("The SDK format requires the CommonLibF4 checkout in the F4Forge workspace.");
+            }
+
+            var pluginInclude = Path.Combine(workspace.FullName, "native", "lib", "dearmoddingui-api", "include");
+            options.IncludeFolders.Add(pluginInclude);
+            extraEntries = [Path.Combine(pluginInclude, "DearModdingUI", "CUIAPI.h")];
+        }
+
+        var archivePaths = !sdkContract && archives.Count == 0 && parseFunctionBodies
             ? FindWorkspaceArchives(directory)
             : archives.Select(archive => archive.FullName);
-        var model = new CommonLibParser().ParseModel(directory, options, archivePaths, additionalHeaders);
-        if (FindWorkspace(directory) is null)
+        var model = new CommonLibParser().ParseModel(directory, options, archivePaths, additionalHeaders,
+            verifyTemplateBodies: !sdkContract, additionalEntryHeaders: extraEntries);
+        if (workspace is null)
         {
             return model;
         }

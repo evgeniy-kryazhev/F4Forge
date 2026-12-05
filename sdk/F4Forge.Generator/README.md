@@ -1,5 +1,19 @@
 # F4Forge.Generator
 
+## Building the SDK with CppAst
+
+`dotnet build sdk/F4Forge.Common/F4Forge.Common.csproj -c Release` generates the published SDK contract with CppAst under `build/generated/cppast-sdk`. The build needs the Visual C++ and Windows SDK headers, the library submodules, and spdlog 1.16 headers. Set `INCLUDE` to the spdlog include directory when it is outside the configured toolchain paths.
+
+The CLI exports the managed and native SDK files by default.
+
+```powershell
+dotnet run --project sdk/generator/F4Forge.Generator.Cli -c Release -- native/lib/commonlibf4 -o build/generated/cppast-sdk
+```
+
+The versioned contract preserves published C# declarations, native keys, and event snapshots. The formatter resolves the legacy method ABI and checks the published data and event declarations against CppAst. To update the contract for an intentional API change, run `ExportSdkContract.py` with the legacy generated directory, `CommonLibF4.LegacyAbi.json`, and the destination `F4Forge.SdkContract.json.gz`.
+
+## Legacy generator
+
 Run the generator from the repository root on Windows x64 with the .NET 10 SDK, Visual C++ tools and Windows SDK installed. NuGet supplies CppSharp and its native parser.
 
 ```powershell

@@ -20,6 +20,32 @@ public sealed class CliLaunchTests : IDisposable
         Assert.Contains("json", result.StandardOutput);
         Assert.Contains("cpp", result.StandardOutput);
         Assert.Contains("cs", result.StandardOutput);
+        Assert.Contains("sdk", result.StandardOutput);
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task ExportsThePublishedSdkContractByDefault()
+    {
+        var library = FindCommonLibDirectory();
+        var output = Path.Combine(testDirectory.FullName, "sdk");
+
+        var result = await RunCli(library, "-o", output);
+
+        Assert.True(result.ExitCode == 0, result.StandardError);
+        var bindings = File.ReadAllText(Path.Combine(output, "Bindings.g.cs"));
+        var views = File.ReadAllText(Path.Combine(output, "CommonLib.g.cs"));
+        var registry = string.Join(Environment.NewLine, Directory.EnumerateFiles(output, "AutoRegistry*.cpp")
+            .Select(File.ReadAllText));
+        Assert.Contains("namespace F4Forge.Bridge", bindings);
+        Assert.Contains("public static partial class SourceEvents", bindings);
+        Assert.Contains("public static partial class NativeVTables", bindings);
+        Assert.Contains("private static void PublishCommonLibEvent", bindings);
+        Assert.Contains("namespace F4Forge.CommonLib.Generated.RE", views);
+        Assert.Contains("registry.Register(\"RE::TESForm::GetFormID() const\"", registry);
+        Assert.Contains("registry.Register(\"RE::TESForm::formID.get\"", registry);
+        Assert.Contains("registry.Register(\"TESLoadGameEvent.ObserveSource\"", registry);
+        Assert.Contains("registry.Register(\"NativeVTables.GetAddress\"", registry);
     }
 
     [Fact]
@@ -127,13 +153,13 @@ public sealed class CliLaunchTests : IDisposable
 
     [Fact]
     [Trait("Category", "Integration")]
-    public async Task DefaultsToJsonInOutputNextToExecutableWithoutMsvcIncludePaths()
+    public async Task ExportsJsonNextToExecutableWithoutMsvcIncludePaths()
     {
         var library = FindCommonLibDirectory();
         var modelPath = Path.Combine(AppContext.BaseDirectory, "output", "model.json");
         try
         {
-            var result = await RunCli([Path.Combine(library, "include")], discoverToolchain: true);
+            var result = await RunCli([Path.Combine(library, "include"), "-f", "json"], discoverToolchain: true);
 
             AssertCommonLibExport(result, modelPath);
         }
@@ -156,7 +182,7 @@ public sealed class CliLaunchTests : IDisposable
         File.WriteAllText(Path.Combine(nested.FullName, "standalone.hpp"), "struct Standalone {};");
         var outputDirectory = Path.Combine(testDirectory.FullName, "result");
 
-        var result = await RunCli(library, "-o", outputDirectory);
+        var result = await RunCli(library, "-o", outputDirectory, "-f", "json");
 
         Assert.True(result.ExitCode == 0, result.StandardError);
         using var stream = File.OpenRead(Path.Combine(outputDirectory, "model.json"));
@@ -323,7 +349,7 @@ public sealed class CliLaunchTests : IDisposable
         const string previousModel = "{}";
         File.WriteAllText(modelPath, previousModel);
 
-        var result = await RunCli(library, "--output", outputDirectory.FullName);
+        var result = await RunCli(library, "--output", outputDirectory.FullName, "--format", "json");
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains("CLI test header is invalid", result.StandardError);
