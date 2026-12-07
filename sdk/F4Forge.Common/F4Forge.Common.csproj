@@ -27,14 +27,13 @@
         <InternalsVisibleTo Include="F4Forge.Tests" />
     </ItemGroup>
     <ItemGroup Condition="'$(F4ForgeBindingsReady)' != 'true'">
-        <F4ForgeBindingInput Include="../generator/**/*.cs;../generator/**/*.csproj;../generator/F4Forge.Generator.Cli/CommonLibF4.LegacyAbi.json;../F4Forge.Generator/Contract/F4Forge.SdkContract.json.gz;../../native/lib/commonlibf4/**/*.h;../../native/lib/commonlibf4/**/*.hpp;../../native/lib/dearmoddingui-api/include/DearModdingUI/*.h"
+        <F4ForgeBindingInput Include="../generator/**/*.cs;../generator/**/*.csproj;../generator/F4Forge.Generator.Cli/CommonLibF4.LegacyAbi.json;../../native/lib/commonlibf4/**/*.h;../../native/lib/commonlibf4/**/*.hpp;../../native/lib/dearmoddingui-api/include/DearModdingUI/*.h"
                             Exclude="../generator/**/obj/**;../generator/**/bin/**" />
-        <F4ForgeBindingPart Include="0;1;2;3;4;5;6;7;8;9;10;11;12;13;14;15" />
     </ItemGroup>
     <Target Name="GenerateCommonLibBindings" BeforeTargets="CoreCompile" DependsOnTargets="ResolveProjectReferences"
             Condition="'$(F4ForgeBindingsReady)' != 'true'"
             Inputs="$(MSBuildProjectFullPath);@(F4ForgeBindingInput)"
-            Outputs="$(F4ForgeBindingsDirectory)/Bindings.g.cs;$(F4ForgeBindingsDirectory)/CommonLib.g.cs;$(F4ForgeBindingsDirectory)/AutoRegistry.cpp;$(F4ForgeBindingsDirectory)/AutoEventSinks.h;$(F4ForgeBindingsDirectory)/API.md;@(F4ForgeBindingPart->'$(F4ForgeBindingsDirectory)/AutoRegistry%(Identity).cpp')">
+            Outputs="$(F4ForgeBindingsDirectory)/Bindings.g.cs;$(F4ForgeBindingsDirectory)/CommonLib.g.cs;$(F4ForgeBindingsDirectory)/AutoRegistry.cpp;$(F4ForgeBindingsDirectory)/AutoEventSinks.h;$(F4ForgeBindingsDirectory)/API.md">
         <MSBuild Projects="$(F4ForgeGeneratorProject)" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
             <Output TaskParameter="TargetOutputs" ItemName="F4ForgeGeneratorAssembly" />
         </MSBuild>
