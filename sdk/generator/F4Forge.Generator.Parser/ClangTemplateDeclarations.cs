@@ -370,6 +370,7 @@ public sealed class ClangTemplateDeclarations(IReadOnlySet<string> archiveSymbol
                         parameters, CallingConvention(type))
                     {
                         IsVariadic = type.IsFunctionTypeVariadic,
+                        IsNoexcept = text.EndsWith(" noexcept", StringComparison.Ordinal),
                     },
                 };
             case CXType_Typedef:

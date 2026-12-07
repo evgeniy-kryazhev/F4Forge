@@ -108,7 +108,8 @@ public static class CppRegistryWriter
     {
         var names = registrations.Where(entry => entry.CompatibilityMethod is null &&
                 entry.Method.DeclaringType is not null && !entry.Method.IsVariadic &&
-                entry.Method.Kind != NativeMethodKind.Constructor && entry.Callbacks.Count == 0)
+                entry.Method.Kind is not (NativeMethodKind.Constructor or NativeMethodKind.FunctionPointerField) &&
+                entry.Callbacks.Count == 0)
             .Select(entry => (Native: entry.Method.TemplateArguments.Count == 0 ? entry.NativeName : $"template {entry.NativeName}",
                 Resolver: ResolverName(entry)))
             .Distinct().OrderBy(entry => entry.Resolver, StringComparer.Ordinal);
@@ -150,9 +151,9 @@ public static class CppRegistryWriter
             writer.WriteLine($"    registry.Register(\"{entry.Route}\", bindings::CallVariadic<{target}, {entry.ResultType}{binding.Arguments}>);");
             return;
         }
-        if (entry.Callbacks.Count != 0)
+        if (entry.Callbacks.Count != 0 || entry.Method.Kind == NativeMethodKind.FunctionPointerField)
         {
-            WriteCallbackRegistration(writer, entry, binding.Signature);
+            WriteForwardingRegistration(writer, entry, binding.Signature);
             return;
         }
 
@@ -232,7 +233,7 @@ public static class CppRegistryWriter
         writer.WriteLine($"    }}, {string.Join(", ", entry.Arguments)}>);");
     }
 
-    private static void WriteCallbackRegistration(TextWriter writer, MethodRegistration entry, string signature)
+    private static void WriteForwardingRegistration(TextWriter writer, MethodRegistration entry, string signature)
     {
         var wireTypes = entry.Arguments.ToArray();
         var forwarded = entry.Arguments.Select((type, index) => $"std::forward<{type}>(a{index})").ToArray();
@@ -260,7 +261,18 @@ public static class CppRegistryWriter
             writer.WriteLine("            });");
         }
 
-        writer.WriteLine($"        return std::invoke(static_cast<{signature}>(&::{entry.NativeQualifiedName}), {arguments});");
+        if (entry.Method.Kind == NativeMethodKind.FunctionPointerField)
+        {
+            writer.WriteLine($"        const auto function = a0.{entry.NativeName};");
+            writer.WriteLine("        if (!function) {");
+            writer.WriteLine("            throw std::bad_function_call{};");
+            writer.WriteLine("        }");
+            writer.WriteLine($"        return function({string.Join(", ", forwarded.Skip(1))});");
+        }
+        else
+        {
+            writer.WriteLine($"        return std::invoke(static_cast<{signature}>(&::{entry.NativeQualifiedName}), {arguments});");
+        }
         writer.WriteLine($"    }}, {string.Join(", ", wireTypes)}>);");
     }
 
