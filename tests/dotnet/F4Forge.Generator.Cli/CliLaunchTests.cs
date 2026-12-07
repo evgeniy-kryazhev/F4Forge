@@ -314,6 +314,40 @@ public sealed class CliLaunchTests : IDisposable
     }
 
     [Fact]
+    public async Task ExportsCallableTableFieldsAndRoutesCallbacksThroughTheBridge()
+    {
+        var library = CreateLibrary("""
+            using Notify = void (*)(int) noexcept;
+            struct Table {
+                int (*read)(int);
+                void (*subscribe)(Notify);
+                void (*log)(int, ...);
+            private:
+                void (*hidden)();
+            };
+            """);
+        var output = Path.Combine(testDirectory.FullName, "table");
+        var cpp = await RunCli(library, "--format", "cpp", "-o", output);
+        Assert.True(cpp.ExitCode == 0, cpp.StandardError);
+
+        var native = File.ReadAllText(Path.Combine(output, "model.cpp"));
+        Assert.Contains("registry.Register(\"Table::read(int)\"", native);
+        Assert.Contains("const auto function = a0.read;", native);
+        Assert.Contains("if (!function)", native);
+        Assert.Contains("plugins::Notify<void>(\"Table::subscribe(void (*)(int) noexcept).Callback0\"", native);
+        Assert.DoesNotContain("registry.Register(\"Table::hidden(", native);
+        Assert.DoesNotContain("registry.Register(\"Table::log(", native);
+        Assert.Contains("variadic function-pointer field", native);
+
+        var csharp = await RunCli(library, "--format", "cs", "-o", output);
+        Assert.True(csharp.ExitCode == 0, csharp.StandardError);
+        var managed = File.ReadAllText(Path.Combine(output, "model.cs"));
+        Assert.Contains("public static int @read(nint @instance, int @argument0)", managed);
+        Assert.Contains("public static void @subscribe(nint @instance, bool @argument0)", managed);
+        Assert.Contains("public const string @subscribeCallback0", managed);
+    }
+
+    [Fact]
     public async Task RejectsUnsupportedFormat()
     {
         var outputDirectory = Path.Combine(testDirectory.FullName, "result");

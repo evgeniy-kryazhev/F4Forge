@@ -153,12 +153,15 @@ public sealed record NativeVariable(
     int? BitFieldWidth)
 {
     public bool HasStorageDefinition { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public NativeFunctionType? CallableSignature { get; init; }
 }
 
 public enum NativeMethodKind
 {
     FreeFunction,
     MemberFunction,
+    FunctionPointerField,
     Constructor,
     Destructor,
 }

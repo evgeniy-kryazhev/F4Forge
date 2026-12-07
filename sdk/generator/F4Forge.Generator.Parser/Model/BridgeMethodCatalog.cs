@@ -44,7 +44,7 @@ public static partial class BridgeMethodCatalog
             .ToHashSet(StringComparer.Ordinal);
         var registrations = new List<MethodRegistration>();
         var rejected = new List<(NativeMethod Method, string Reason)>();
-        foreach (var method in model.Methods)
+        foreach (var method in model.Methods.Concat(FunctionPointerFields(model.Types)))
         {
             if (TryProject(method, types, model.ExternalValueTypes, linkedDestructors, out var registration) is { } reason)
             {
@@ -90,6 +90,38 @@ public static partial class BridgeMethodCatalog
         return new Projection(unique, types, gaps.Order(StringComparer.Ordinal).ToArray());
     }
 
+    private static IEnumerable<NativeMethod> FunctionPointerFields(IReadOnlyList<NativeType> types)
+    {
+        foreach (var owner in types)
+        {
+            foreach (var field in owner.Fields)
+            {
+                if (field.CallableSignature is not { } signature)
+                {
+                    continue;
+                }
+
+                var parameters = new List<NativeParameter>();
+                foreach (var parameterType in signature.ParameterTypes)
+                {
+                    var pointer = BridgeValueTypes.Unwrap(parameterType);
+                    var callback = pointer.Kind == NativeTypeKind.Pointer ? pointer.ElementType?.Function : null;
+                    parameters.Add(new NativeParameter($"argument{parameters.Count}", parameterType, null)
+                    {
+                        CallbackSignature = callback,
+                    });
+                }
+
+                yield return new NativeMethod(field.Name, field.QualifiedName, owner.QualifiedName,
+                    NativeMethodKind.FunctionPointerField, field.Access, field.Location, signature.ReturnType,
+                    parameters, signature.CallingConvention, "None")
+                {
+                    IsVariadic = signature.IsVariadic,
+                };
+            }
+        }
+    }
+
     private static string? TryProject(
         NativeMethod method,
         IReadOnlyDictionary<string, NativeType> types,
@@ -98,6 +130,10 @@ public static partial class BridgeMethodCatalog
         out MethodRegistration? registration)
     {
         registration = null;
+        if (method.Kind == NativeMethodKind.FunctionPointerField && method.IsVariadic)
+        {
+            return "calling a variadic function-pointer field requires a variadic table adapter";
+        }
         if (method.Access is NativeAccess.Private or NativeAccess.Protected)
         {
             return "the declaration is inaccessible";
@@ -166,7 +202,7 @@ public static partial class BridgeMethodCatalog
             return "the concrete function template arguments cannot be spelled at namespace scope";
         }
         if (!(method.IsInline && method.HasBody) && !knownFunctionInstance && !knownClassInstance && !defaultedDefinition &&
-            !method.IsVirtual && method.ArchiveSymbol is null)
+            !method.IsVirtual && method.ArchiveSymbol is null && method.Kind != NativeMethodKind.FunctionPointerField)
         {
             return "an out-of-line implementation has not been verified against a native archive";
         }
@@ -464,7 +500,8 @@ public static partial class BridgeMethodCatalog
         IReadOnlyDictionary<string, NativeType> types,
         bool archiveTypes)
     {
-        if (signature.CallingConvention != "C" || RemoveParameterQualification(signature.ReturnType).Kind == NativeTypeKind.Reference)
+        if (signature.IsVariadic || signature.CallingConvention != "C" ||
+            RemoveParameterQualification(signature.ReturnType).Kind == NativeTypeKind.Reference)
         {
             return null;
         }

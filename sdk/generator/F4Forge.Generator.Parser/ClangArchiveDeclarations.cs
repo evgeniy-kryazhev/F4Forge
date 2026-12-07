@@ -63,11 +63,23 @@ public static class ClangArchiveDeclarations
         var completed = new Dictionary<(NativeSourceLocation Location, string Name), NativeMethod?>();
         var storageDeclarations = new Dictionary<(NativeSourceLocation Location, string Name), (string Name, NativeAccess Access)>();
         var enumIntegerTypes = new Dictionary<string, NativeTypeReference>(StringComparer.Ordinal);
+        var fieldSignatures = new Dictionary<string, NativeFunctionType>(StringComparer.Ordinal);
         var templates = new ClangTemplateDeclarations(archiveSymbols);
         unit.Cursor.VisitChildren((cursor, _, _) =>
         {
             if (!cursor.IsDeclaration || cursor.Location.IsInSystemHeader || ClangConstructionProbes.IsProbeNamespace(cursor))
             {
+                return CXChildVisit_Continue;
+            }
+
+            if (cursor.Kind == CXCursor_FieldDecl)
+            {
+                var type = cursor.Type.CanonicalType;
+                if (type.kind == CXType_Pointer && type.PointeeType.kind == CXType_FunctionProto &&
+                    ClangTemplateDeclarations.ReadType(type.PointeeType).Function is { } signature)
+                {
+                    fieldSignatures.TryAdd(ClangTemplateDeclarations.Scope(cursor), signature);
+                }
                 return CXChildVisit_Continue;
             }
 
@@ -142,15 +154,23 @@ public static class ClangArchiveDeclarations
             completed.TryGetValue((Normalize(method.Location), method.Name), out var enriched) && enriched is not null
                 ? enriched
                 : method).ToArray();
-        NativeVariable CompleteVariable(NativeVariable variable) =>
-            storageDeclarations.TryGetValue((Normalize(variable.Location), variable.Name), out var declaration)
-                ? variable with
+        NativeVariable CompleteVariable(NativeVariable variable)
+        {
+            if (storageDeclarations.TryGetValue((Normalize(variable.Location), variable.Name), out var declaration))
+            {
+                return variable with
                 {
                     QualifiedName = declaration.Name,
                     Access = declaration.Access,
                     HasStorageDefinition = true,
-                }
-                : variable;
+                };
+            }
+            if (fieldSignatures.TryGetValue(variable.QualifiedName, out var signature))
+            {
+                return variable with { CallableSignature = signature };
+            }
+            return variable;
+        }
         var types = model.Types.Select(type => type with
         {
             Fields = type.Fields.Select(CompleteVariable).ToArray(),
