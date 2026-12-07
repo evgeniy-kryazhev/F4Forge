@@ -8,6 +8,7 @@
     </PropertyGroup>
     <ItemGroup>
         <PackageReference Include="CppSharp" Version="1.1.84.17100" />
-        <None Update="MsvcParserConfig.h" CopyToOutputDirectory="PreserveNewest" />
+        <PackageReference Include="System.CommandLine" Version="3.0.0" />
+        <None Update="Parsing/MsvcParserConfig.h" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 </Project>
