@@ -1,10 +1,12 @@
 using System.Diagnostics;
+using System.Runtime.Versioning;
 using Microsoft.Win32;
 
 namespace F4Forge.Generator;
 
-internal static class WindowsHeaders
+public static class WindowsHeaders
 {
+    [SupportedOSPlatform("windows")]
     public static IEnumerable<string> Find()
     {
         var environment = Environment.GetEnvironmentVariable("INCLUDE");
@@ -13,6 +15,12 @@ internal static class WindowsHeaders
             return environment.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         }
 
+        return FindInstalled();
+    }
+
+    [SupportedOSPlatform("windows")]
+    public static IEnumerable<string> FindInstalled()
+    {
         var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
         var locator = Path.Combine(programFiles, "Microsoft Visual Studio", "Installer", "vswhere.exe");
         if (!File.Exists(locator))

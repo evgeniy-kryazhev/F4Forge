@@ -70,30 +70,24 @@ internal static class CppSharpDeclarations
         return true;
     }
 
-    internal static IEnumerable<Class> ConcreteClasses(DeclarationContext scope)
+    internal static IEnumerable<Class> ConcreteClasses(Template template)
     {
-        foreach (var template in Elements(scope.TemplatesCount, scope.GetTemplates))
+        if (template.Kind != DeclarationKind.ClassTemplate || template.Access != AccessSpecifier.Public ||
+            !BridgeType.IsNameable(template.Namespace) || !BridgeType.IsIdentifier(template.Name))
         {
-            if (template.Kind != DeclarationKind.ClassTemplate || template.Access != AccessSpecifier.Public ||
-                !BridgeType.IsNameable(scope) || !BridgeType.IsIdentifier(template.Name))
+            yield break;
+        }
+        var definition = TemplateView(null, template.__Instance, false);
+        foreach (var specialization in Elements(definition.SpecializationsCount, definition.GetSpecializations))
+        {
+            if (!specialization.IsDependent && !specialization.IsIncomplete && specialization.Access == AccessSpecifier.Public &&
+                specialization.Kind != DeclarationKind.ClassTemplatePartialSpecialization && CanNameSpecialization(specialization))
             {
-                continue;
-            }
-            var definition = TemplateView(null, template.__Instance, false);
-            foreach (var specialization in Elements(definition.SpecializationsCount, definition.GetSpecializations))
-            {
-                if (specialization.IsDependent || specialization.IsIncomplete || specialization.Access != AccessSpecifier.Public ||
-                    specialization.Kind == DeclarationKind.ClassTemplatePartialSpecialization)
-                {
-                    continue;
-                }
-                if (CanNameSpecialization(specialization))
-                {
-                    yield return specialization;
-                }
+                yield return specialization;
             }
         }
     }
+
     public static IEnumerable<T> Elements<T>(uint count, Func<uint, T> getElement)
     {
         for (uint index = 0; index < count; index++)

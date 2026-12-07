@@ -2,8 +2,15 @@
 
 F4Forge is an F4SE host for C# plugins in Fallout 4. The native host uses C++23 and CommonLibF4. The managed SDK targets .NET 10 on Windows x64.
 
+## Mandatory change scope
+
+- Make the smallest change that satisfies the user's request. Reuse existing code, models, and APIs wherever they meet the requirement.
+- Edit only files and code directly required by the task. Do not include unrelated refactoring, renaming, reformatting, fixes, or configuration changes. Report unrelated findings separately.
+
 ## Mandatory native bridge
 
+- Keep dependencies one-way (`SDK → bridge → CommonLibF4`). The bridge must work independently of the high-level SDK. Its implementation and generated routes must not reference SDK types or depend on SDK naming or feature conventions.
+- Keep the bridge small and fast. Register each native method once under its canonical signature. Implement convenience names, overloads, and feature wrappers in the SDK.
 - The F4Forge bridge is the only permitted communication path between managed code and native Fallout 4, F4SE, CommonLibF4, or integration plugins. This applies to the SDK, managed plugins, examples, and integration implementations.
 - Route every native operation through a registered bridge method and every native event or callback through the bridge event channel. Generated bindings must obey the same rule. Obtaining a native address through the bridge does not authorize managed code to dereference it or call a function table directly.
 - Never bypass the bridge with direct P/Invoke (`DllImport` or `LibraryImport`), DLL or export lookup, unmanaged delegates or function pointers, raw memory access, or callbacks registered directly with a native plugin. Keep native API invocation and callback translation on the native side of the bridge.

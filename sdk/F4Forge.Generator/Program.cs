@@ -38,7 +38,7 @@ internal static class Program
             }
             catch (Exception error)
             {
-                Console.Error.WriteLine(error.Message);
+                Console.Error.WriteLine(error);
             }
         }, 64 * 1024 * 1024);
         worker.Start();
@@ -154,18 +154,25 @@ internal static class Program
         using var result = ClangParser.ParseSourceFiles(headers, options);
         CheckResult(result);
         using var nativeContext = options.ASTContext;
+        var declarations = new BridgeDeclarationVisitor();
         var catalog = new BridgeCatalog(symbols);
         foreach (var unit in Elements(nativeContext.TranslationUnitsCount, nativeContext.GetTranslationUnits))
         {
             if (!unit.IsSystemHeader && IsInside(root, unit.FileName))
             {
-                catalog.Read(unit);
+                catalog.Read(unit, declarations);
             }
         }
 
         var includes = prefixes.Concat(headers).Select(header =>
             IsInside(root, header) ? Path.GetRelativePath(root, header) : header);
-        catalog.Write(output, includes, parts);
+        CppSharp.TextGenerator.SetLineEndingType(CppSharp.NewLineType.Host);
+        var context = new CppSharp.Generators.BindingContext(new CppSharp.DriverOptions(), options)
+        {
+            TargetInfo = result.TargetInfo
+        };
+        context.TypeMaps = new CppSharp.Types.TypeMapDatabase(context);
+        catalog.Write(output, includes, parts, context);
         Console.WriteLine($"Generated {catalog.MethodCount} bridge methods in {output}.");
     }
 

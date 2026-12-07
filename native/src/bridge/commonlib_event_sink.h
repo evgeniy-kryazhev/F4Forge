@@ -4,6 +4,8 @@
 #include <RE/B/BSTEvent.h>
 #include <array>
 #include <bit>
+#include <optional>
+#include <string>
 
 namespace f4forge {
 
@@ -16,16 +18,27 @@ struct EventSnapshot {
 template <class Event>
 struct EventBinding;
 
-template <class Event>
-void PublishCommonLibEvent(const Event& event, const void* sender)
+// Managed string marshalling reads only bridge-owned storage during synchronous delivery.
+template <class Char>
+std::optional<std::basic_string<Char>> CopyEventText(const Char* text)
 {
-    const auto fields = EventBinding<Event>::Snapshot(event);
-    const EventSnapshot snapshot{fields.data(), static_cast<std::int32_t>(fields.size())};
-    const F4SEValue payload{ValueType::EventSnapshot, {.pointer = &snapshot}};
-    PublishEvent(EventBinding<Event>::Name, sender, payload);
+    if (!text) {
+        return std::nullopt;
+    }
+    return std::basic_string<Char>(text);
 }
 
 template <class Event>
+void PublishCommonLibEvent(const Event& event, const void* sender)
+{
+    EventBinding<Event>::WithSnapshot(event, [sender](const auto& fields) {
+        const EventSnapshot snapshot{fields.data(), static_cast<std::int32_t>(fields.size())};
+        const F4SEValue payload{ValueType::EventSnapshot, {.pointer = &snapshot}};
+        PublishEvent(EventBinding<Event>::Name, sender, payload);
+    });
+}
+
+template <class Event, void (*Publish)(const Event&, const void*) = PublishCommonLibEvent<Event>>
 class CommonLibEventSink final : public RE::BSTEventSink<Event> {
 public:
     static CommonLibEventSink& Instance()
@@ -36,7 +49,7 @@ public:
 
     RE::BSEventNotifyControl ProcessEvent(const Event& event, RE::BSTEventSource<Event>* source) override
     {
-        PublishCommonLibEvent(event, source);
+        Publish(event, source);
         return RE::BSEventNotifyControl::kContinue;
     }
 };

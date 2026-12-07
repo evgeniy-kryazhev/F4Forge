@@ -15,13 +15,29 @@
         <RepositoryType>git</RepositoryType>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
         <GenerateRuntimeConfigurationFiles>true</GenerateRuntimeConfigurationFiles>
+        <F4ForgeBindingsDirectory Condition="'$(F4ForgeBindingsDirectory)' == '' and '$(F4ForgeBindingsReady)' == 'true'">../../build/generated/bindings</F4ForgeBindingsDirectory>
+        <F4ForgeBindingsDirectory Condition="'$(F4ForgeBindingsDirectory)' == ''">../../build/generated/cppast-sdk</F4ForgeBindingsDirectory>
+        <F4ForgeGeneratorProject>$(MSBuildProjectDirectory)/../generator/F4Forge.Generator.Cli/F4Forge.Generator.Cli.csproj</F4ForgeGeneratorProject>
     </PropertyGroup>
     <ItemGroup>
-        <Compile Include="../../build/generated/bindings/Bindings.g.cs" Link="bridge/Generated/Bindings.g.cs" />
-        <Compile Include="../../build/generated/bindings/CommonLib.g.cs" Link="CommonLib/Generated/CommonLib.g.cs" />
+        <Compile Include="$(F4ForgeBindingsDirectory)/Bindings.g.cs" Link="bridge/Generated/Bindings.g.cs" />
+        <Compile Include="$(F4ForgeBindingsDirectory)/CommonLib.g.cs" Link="CommonLib/Generated/CommonLib.g.cs" />
         <InternalsVisibleTo Include="F4Forge.Tests" />
     </ItemGroup>
-    <Target Name="GenerateCommonLibBindings" BeforeTargets="CoreCompile" Condition="'$(F4ForgeBindingsReady)' != 'true'">
-        <Exec WorkingDirectory="$(MSBuildProjectDirectory)/../.." Command="xmake build F4Forge.Bindings" />
+    <ItemGroup Condition="'$(F4ForgeBindingsReady)' != 'true'">
+        <ProjectReference Include="$(F4ForgeGeneratorProject)" ReferenceOutputAssembly="false" PrivateAssets="all" />
+        <F4ForgeBindingInput Include="../generator/**/*.cs;../generator/**/*.csproj;../generator/F4Forge.Generator.Cli/CommonLibF4.LegacyAbi.json;../F4Forge.Generator/F4Forge.SdkContract.json.gz;../../native/lib/commonlibf4/**/*.h;../../native/lib/commonlibf4/**/*.hpp;../../native/lib/dearmoddingui-api/include/DearModdingUI/*.h"
+                            Exclude="../generator/**/obj/**;../generator/**/bin/**" />
+        <F4ForgeBindingPart Include="0;1;2;3;4;5;6;7;8;9;10;11;12;13;14;15" />
+    </ItemGroup>
+    <Target Name="GenerateCommonLibBindings" BeforeTargets="CoreCompile" DependsOnTargets="ResolveProjectReferences"
+            Condition="'$(F4ForgeBindingsReady)' != 'true'"
+            Inputs="$(MSBuildProjectFullPath);@(F4ForgeBindingInput)"
+            Outputs="$(F4ForgeBindingsDirectory)/Bindings.g.cs;$(F4ForgeBindingsDirectory)/CommonLib.g.cs;$(F4ForgeBindingsDirectory)/AutoRegistry.cpp;$(F4ForgeBindingsDirectory)/AutoEventSinks.h;$(F4ForgeBindingsDirectory)/API.md;@(F4ForgeBindingPart->'$(F4ForgeBindingsDirectory)/AutoRegistry%(Identity).cpp')">
+        <MSBuild Projects="$(F4ForgeGeneratorProject)" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+            <Output TaskParameter="TargetOutputs" ItemName="F4ForgeGeneratorAssembly" />
+        </MSBuild>
+        <Exec WorkingDirectory="$(MSBuildProjectDirectory)"
+              Command="dotnet &quot;@(F4ForgeGeneratorAssembly)&quot; ../../native/lib/commonlibf4 -o &quot;$(F4ForgeBindingsDirectory)&quot;" />
     </Target>
 </Project>

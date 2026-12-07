@@ -2,6 +2,12 @@
 
 F4Forge lets you write Fallout 4 plugins in C# on Windows x64. The Fallout 4 Script Extender (F4SE) loads the native host, and the .NET 10 SDK exposes game objects and events through CommonLibF4.
 
+## Architecture
+
+Dependencies run in one direction: `SDK → bridge → CommonLibF4`. The bridge is an independent, low-level API for invoking native operations and receiving events and callbacks. Its contract is defined by the native APIs it exposes and is independent of the SDK.
+
+The C# SDK builds on that contract to provide game objects, descriptive method names, and typed event helpers. For example, the SDK can rename a method or add a convenience overload while continuing to use the same bridge route.
+
 ## Create a plugin
 
 With the .NET 10 SDK installed, run:
