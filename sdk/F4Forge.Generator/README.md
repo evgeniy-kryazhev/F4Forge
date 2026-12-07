@@ -22,7 +22,7 @@ dotnet run --project sdk/F4Forge.Generator -c Release -- native/lib/dearmoddingu
 
 The first argument is the public include directory. The second is the output directory. Repeat `--header` to select entry headers, or omit it to parse the headers in the directory tree together. Use `--archive` to supply the compiled implementations from a native `.lib`. Run with `--help` for include paths, build definitions and prefix headers.
 
-`AutoRegistry.cpp` registers native functions with the host. `--parts` splits larger registries across several C++ compilation units. `AutoEventSinks.h` contains the event payload adapters. `Bindings.g.cs` exposes the registered operations, events, enums, layouts and field accessors. `CommonLib.g.cs` provides typed views over borrowed native objects and event sources. `API.md` lists routes and coverage gaps. Use a separate output directory for each standalone library.
+`AutoRegistry.cpp` contains all native registrations. `AutoEventSinks.h` contains the event payload adapters. `Bindings.g.cs` exposes the registered operations, events, enums, layouts and field accessors. `CommonLib.g.cs` provides typed views over borrowed native objects and event sources. `API.md` lists routes and coverage gaps. Use a separate output directory for each standalone library.
 
 From the repository root, run `xmake build F4Forge.Bindings` to process the pinned CommonLibF4, F4SE and Scaleform entry headers together with the DearModdingUI C ABI. Run `xmake build F4Forge.CommonLibBindings` to compile the generated C++.
 

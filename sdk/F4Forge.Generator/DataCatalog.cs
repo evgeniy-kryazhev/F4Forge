@@ -120,7 +120,7 @@ internal sealed class DataCatalog
         return name.ToString();
     }
 
-    public void Write(BridgeCSharpSources managed, Func<StringBuilder> nextBlock, StringBuilder staticRegistrations, StringBuilder catalog, Action<Declaration, string> gap)
+    public void Write(BridgeCSharpSources managed, StringBuilder native, StringBuilder staticRegistrations, StringBuilder catalog, Action<Declaration, string> gap)
     {
         var enumTypes = managed.Type("NativeEnums");
         foreach (var (name, enumeration) in enums)
@@ -149,7 +149,6 @@ internal sealed class DataCatalog
         var data = managed.Type("NativeData");
         foreach (var (owner, record) in records)
         {
-            var native = nextBlock();
             var accessors = managed.Type("@" + ScopeName(owner), data);
             if (staticMembers.TryGetValue(owner, out var members))
             {

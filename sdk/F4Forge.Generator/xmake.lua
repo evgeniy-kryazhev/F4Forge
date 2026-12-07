@@ -13,9 +13,8 @@ target("F4Forge.Bindings")
         local archive = path.absolute(target:dep("commonlibf4"):targetfile())
         local generator = path.join(os.projectdir(), "sdk/F4Forge.Generator")
         local projectfile = path.join(generator, "F4Forge.Generator.csproj")
-        local parts = project.target("F4Forge.CommonLibBindings"):values("f4forge.binding_parts")
         local args = {"run", "--project", projectfile, "-c", "Release", "--", libraries, output,
-            "--parts", tostring(parts), "--include", headers, "--system", path.join(common, "lib/commonlib-shared/include"),
+            "--include", headers, "--system", path.join(common, "lib/commonlib-shared/include"),
             "--archive", archive, "--define", "NOMINMAX", "--define", "_MT",
             "--define", is_mode("debug") and "_DEBUG" or "NDEBUG"}
         local shared = project.target("commonlib-shared")
@@ -69,9 +68,6 @@ target("F4Forge.Bindings")
             os.isfile(path.join(output, "CommonLib.g.cs")) and
             os.isfile(path.join(output, "AutoEventSinks.h")) and
             os.isfile(path.join(output, "AutoRegistry.cpp")) and os.isfile(path.join(output, "API.md"))
-        for part = 0, parts - 1 do
-            complete = complete and os.isfile(path.join(output, "AutoRegistry" .. part .. ".cpp"))
-        end
         depend.on_changed(function()
             os.vrunv("dotnet", args, {envs = target:dep("commonlibf4"):toolchain("msvc"):runenvs()})
         end, {files = inputs, values = args, changed = not complete, dependfile = path.join(output, "cppsharp.d")})

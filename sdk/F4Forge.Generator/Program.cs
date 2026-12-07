@@ -15,7 +15,6 @@ internal static class Program
           --parser-arg <option>   Additional CppSharp compiler argument. Repeatable.
           --archive <file.lib>    Compiled implementations available to the native host.
           --force-include <file>  Prefix header required by the library.
-          --parts <count>         Split native registrations across this many compilation units.
         With no --header, all .h, .hh, .hpp and .hxx files below the include directory are inputs.
         """;
 
@@ -63,7 +62,6 @@ internal static class Program
         var headers = new SortedSet<string>(StringComparer.Ordinal);
         var prefixes = new List<string>();
         var includeDirectories = new List<string> { root };
-        var parts = 1;
         var symbols = new HashSet<string>(StringComparer.Ordinal);
         using var options = new ParserOptions
         {
@@ -113,12 +111,6 @@ internal static class Program
                     break;
                 case "--parser-arg":
                     options.AddArguments(value);
-                    break;
-                case "--parts":
-                    if (!int.TryParse(value, out parts) || parts is < 1 or > 128)
-                    {
-                        throw new ArgumentException("--parts must be between 1 and 128.");
-                    }
                     break;
                 case "--archive":
                     ReadSymbols(Path.GetFullPath(value), symbols);
@@ -172,7 +164,7 @@ internal static class Program
             TargetInfo = result.TargetInfo
         };
         context.TypeMaps = new CppSharp.Types.TypeMapDatabase(context);
-        catalog.Write(output, includes, parts, context);
+        catalog.Write(output, includes, context);
         Console.WriteLine($"Generated {catalog.MethodCount} bridge methods in {output}.");
     }
 

@@ -9,7 +9,6 @@ add_rules("mode.debug", "mode.releasedbg", "mode.release")
 add_cxxflags("/W4", "/WX", "/permissive-", "/EHsc", "/utf-8")
 
 add_requires("libffi 3.4.8")
-local binding_parts = 16
 includes("sdk/F4Forge.Generator")
 includes("sdk/F4Forge.Common")
 
@@ -23,7 +22,6 @@ local function add_plugin_headers()
 end
 
 target("F4Forge.CommonLibBindings")
-    set_values("f4forge.binding_parts", binding_parts)
     set_kind("static")
     set_default(false)
     add_deps("F4Forge.Bindings", "commonlibf4")
@@ -33,9 +31,6 @@ target("F4Forge.CommonLibBindings")
     add_plugin_headers()
     add_cxxflags("/bigobj")
     add_files("build/generated/bindings/AutoRegistry.cpp", {always_added = true})
-    for part = 0, binding_parts - 1 do
-        add_files("build/generated/bindings/AutoRegistry" .. part .. ".cpp", {always_added = true})
-    end
 
 local function configure_host()
     set_kind("shared")
