@@ -20,6 +20,8 @@ dotnet build MyPlugin -c Release
 
 Add your code to `MyPlugin/Plugin.cs`. The template logs a message at startup and another when a saved game loads. See the [template guide](templates/README.md) for setup details.
 
+The SDK includes [PrismaUI F4 views and JavaScript actions](sdk/F4Forge.Common/Integrations/PrismaUI/README.md) for hosts that register the PrismaUI bridge routes.
+
 ## Run it in Fallout 4
 
 1. Install the native host that matches your SDK version at `Data/F4SE/Plugins/F4Forge.dll`. To build it from this repository, run `xmake build F4Forge` and use `build/dist/F4Forge.dll`.

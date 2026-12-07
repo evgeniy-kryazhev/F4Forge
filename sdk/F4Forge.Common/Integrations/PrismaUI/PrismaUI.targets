@@ -1,0 +1,33 @@
+<Project>
+    <PropertyGroup>
+        <PrismaRevision>6bd44733c0dee8feff977f576fba9bc6b6ed3843</PrismaRevision>
+        <PrismaCache>$(MSBuildProjectDirectory)/$(BaseIntermediateOutputPath)$(Configuration)/prismaui/$(PrismaRevision)</PrismaCache>
+        <PrismaHeader>$(PrismaCache)/include/PrismaUI_F4_Modern_API.h</PrismaHeader>
+        <PrismaTargetsFile>$(MSBuildThisFileFullPath)</PrismaTargetsFile>
+    </PropertyGroup>
+    <ItemGroup>
+        <Compile Include="$(PrismaBindingsFile)" Condition="'$(PrismaBindingsFile)' != ''" Link="bridge/Generated/PrismaBindings.g.cs" />
+        <Compile Include="$(PrismaCache)/model.cs" Condition="'$(PrismaBindingsFile)' == ''" Link="bridge/Generated/PrismaBindings.g.cs" />
+        <PrismaGeneratorInput Include="../generator/**/*.cs;../generator/**/*.csproj" Exclude="../generator/**/obj/**;../generator/**/bin/**" />
+    </ItemGroup>
+    <Target Name="GetPrismaHeader" Condition="'$(PrismaBindingsFile)' == '' and !Exists('$(PrismaHeader)')">
+        <DownloadFile SourceUrl="https://raw.githubusercontent.com/PRISMA-USER-INTERFACE-FRAMEWORK/Fallout-4-Prisma-UI-Framework/$(PrismaRevision)/src/PrismaUI_F4_Modern_API.h"
+                      DestinationFolder="$(PrismaCache)/include" />
+    </Target>
+    <Target Name="GeneratePrismaBindings" BeforeTargets="CoreCompile" DependsOnTargets="ResolveProjectReferences;GetPrismaHeader"
+            Condition="'$(PrismaBindingsFile)' == ''" Inputs="$(PrismaTargetsFile);$(PrismaHeader);@(PrismaGeneratorInput)" Outputs="$(PrismaCache)/model.cs">
+        <VerifyFileHash File="$(PrismaHeader)" Algorithm="SHA256" Hash="4538E68C69EE3B273DC93037C150AA7E2FD50384FA7841EDA40095431BC1D81B" />
+        <MSBuild Projects="$(F4ForgeGeneratorProject)" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+            <Output TaskParameter="TargetOutputs" ItemName="PrismaGenerator" />
+        </MSBuild>
+        <!-- A plain dotnet build has no INCLUDE environment for Windows.h or the C++ standard library. -->
+        <Exec Condition="'$(INCLUDE)' == '' and '$(OS)' == 'Windows_NT'" ConsoleToMSBuild="true"
+              Command="&quot;$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer\vswhere.exe&quot; -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath">
+            <Output TaskParameter="ConsoleOutput" PropertyName="PrismaVisualStudio" />
+        </Exec>
+        <PropertyGroup Condition="'$(PrismaVisualStudio)' != ''">
+            <PrismaDevEnvironment>call &quot;$(PrismaVisualStudio)\Common7\Tools\VsDevCmd.bat&quot; -no_logo -arch=x64 -host_arch=x64 &amp;&amp; </PrismaDevEnvironment>
+        </PropertyGroup>
+        <Exec Command="$(PrismaDevEnvironment)dotnet &quot;@(PrismaGenerator)&quot; &quot;$(PrismaCache)/include&quot; -f cs -o &quot;$(PrismaCache)&quot;" />
+    </Target>
+</Project>
