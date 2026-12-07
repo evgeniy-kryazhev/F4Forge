@@ -32,11 +32,12 @@ target("F4Forge.Bindings")
         local common = path.join(libraries, "commonlibf4")
         local headers = path.join(common, "include")
         local output = path.join(os.projectdir(), "build/generated/bindings")
-        local archive = path.absolute(target:dep("commonlibf4"):targetfile())
+        local common_target = target:dep("commonlibf4")
+        local archive = path.absolute(common_target:targetfile())
         local generator = path.join(os.projectdir(), "sdk/F4Forge.Generator")
         local projectfile = path.join(generator, "F4Forge.Generator.csproj")
         local args = {"run", "--project", projectfile, "-c", "Release", "--", libraries, output,
-            "--include", headers, "--system", path.join(common, "lib/commonlib-shared/include"),
+            "--scan", path.relative(headers, libraries), "--system", path.join(common, "lib/commonlib-shared/include"),
             "--archive", archive, "--define", "NOMINMAX", "--define", "_MT",
             "--define", is_mode("debug") and "_DEBUG" or "NDEBUG"}
         local shared = project.target("commonlib-shared")
@@ -52,38 +53,30 @@ target("F4Forge.Bindings")
             end
         end
 
-        table.join2(args, {"--header", "commonlibf4/include/RE/Fallout.h",
-            "--header", "commonlibf4/include/F4SE/F4SE.h",
-            "--header", "commonlibf4/include/Scaleform/Scaleform.h"})
-        local inputs = os.files(path.join(headers, "**.h"))
-        table.join2(inputs, os.files(path.join(common, "lib/commonlib-shared/include/**.h")))
+        local inputs = {}
+        local extensions = {"h", "hh", "hpp", "hxx"}
+        for _, extension in ipairs(extensions) do
+            table.join2(inputs, os.files(path.join(headers, "**." .. extension)))
+            table.join2(inputs, os.files(path.join(common, "lib/commonlib-shared/include/**." .. extension)))
+        end
         for _, library in ipairs(os.dirs(path.join(libraries, "*"))) do
             if path.filename(library) ~= "commonlibf4" then
                 local root = path.join(library, "include")
                 if not os.isdir(root) then
                     root = library
                 end
-                table.join2(args, {"--include", root})
-                -- The bridge consumes the published C ABI. DearModdingUI also ships
-                -- host-only ImGui headers and inclusion fragments under include/.
-                local abi_header = path.join(root, "DearModdingUI/CUIAPI.h")
-                if os.isfile(abi_header) then
-                    table.join2(args, {"--header", path.relative(abi_header, libraries)})
+                local public = {}
+                for _, extension in ipairs(extensions) do
+                    table.join2(public, os.files(path.join(root, "**." .. extension)))
                 end
-                for _, extension in ipairs({"h", "hh", "hpp", "hxx"}) do
-                    local public = os.files(path.join(root, "**." .. extension))
-                    table.sort(public)
-                    for _, header in ipairs(public) do
-                        if not os.isfile(abi_header) then
-                            table.join2(args, {"--header", path.relative(header, libraries)})
-                        end
-                        table.insert(inputs, header)
-                    end
+                if #public > 0 then
+                    table.join2(args, {"--scan", path.relative(root, libraries)})
                 end
+                table.join2(inputs, public)
             end
         end
         table.join2(inputs, os.files(path.join(generator, "*.cs")))
-        for _, folder in ipairs({"Parsing", "Bindings"}) do
+        for _, folder in ipairs({"Parsing", "Bindings", "Cli"}) do
             table.join2(inputs, os.files(path.join(generator, folder, "**.cs")))
         end
         table.join2(inputs, os.files(path.join(generator, "Parsing/**.h")))
@@ -94,7 +87,7 @@ target("F4Forge.Bindings")
             os.isfile(path.join(output, "AutoEventSinks.h")) and
             os.isfile(path.join(output, "AutoRegistry.cpp")) and os.isfile(path.join(output, "API.md"))
         depend.on_changed(function()
-            os.vrunv("dotnet", args, {envs = target:dep("commonlibf4"):toolchain("msvc"):runenvs()})
+            os.execv("dotnet", args, {envs = common_target:toolchain("msvc"):runenvs()})
         end, {files = inputs, values = args, changed = not complete, dependfile = path.join(output, "cppsharp.d")})
     end)
 

@@ -13,7 +13,7 @@ var outputDirectory = new Argument<string>("output-directory")
 {
     Description = "Directory for generated bindings."
 };
-var header = RepeatableOption("--header", "path", "Public entry header, relative to the include directory.");
+var scan = RepeatableOption("--scan", "directory", "Public header directory to scan recursively, relative to the include directory.");
 var include = RepeatableOption("--include", "directory", "Additional native include directory.");
 var system = RepeatableOption("--system", "directory", "Dependency headers used for parsing only.");
 var define = RepeatableOption("--define", "NAME[=value]", "Preprocessor definition for this build.");
@@ -22,11 +22,11 @@ var archive = RepeatableOption("--archive", "file.lib", "Compiled implementation
 var forceInclude = RepeatableOption("--force-include", "file", "Prefix header required by the library.");
 
 var command = new RootCommand(
-    "Generate bridge bindings from native headers. Without --header, all .h, .hh, .hpp and .hxx files under the include directory are inputs.")
+    "Generate bridge bindings from native headers. The include directory is scanned recursively unless --scan specifies subdirectories.")
 {
     includeDirectory,
     outputDirectory,
-    header,
+    scan,
     include,
     system,
     define,
@@ -64,23 +64,17 @@ int RunGenerator(ParseResult arguments)
     var exitCode = 1;
     var worker = new Thread(() =>
     {
-        try
-        {
-            Generate(arguments);
-            exitCode = 0;
-        }
-        catch (Exception error)
-        {
-            Console.Error.WriteLine(error);
-        }
+        var display = new GenerationDisplay();
+        exitCode = display.Run(() => Generate(arguments, display));
     }, 64 * 1024 * 1024);
     worker.Start();
     worker.Join();
     return exitCode;
 }
 
-void Generate(ParseResult arguments)
+(int HeaderCount, int MethodCount, string OutputDirectory) Generate(ParseResult arguments, GenerationDisplay display)
 {
+    display.ReportStage(1, "Preparing headers and native libraries");
     var root = Path.GetFullPath(arguments.GetRequiredValue(includeDirectory));
     var output = Path.GetFullPath(arguments.GetRequiredValue(outputDirectory));
     if (!Directory.Exists(root))
@@ -88,7 +82,6 @@ void Generate(ParseResult arguments)
         throw new DirectoryNotFoundException(root);
     }
 
-    var headers = new SortedSet<string>(StringComparer.Ordinal);
     var prefixes = new List<string>();
     var includeDirectories = new List<string> { root };
     var symbols = new HashSet<string>(StringComparer.Ordinal);
@@ -114,20 +107,23 @@ void Generate(ParseResult arguments)
         options.AddSystemIncludeDirs(directory);
     }
 
-    foreach (var value in arguments.GetValue(header) ?? [])
-    {
-        var path = Path.GetFullPath(value, root);
-        if (!File.Exists(path) || !IsInside(root, path))
-        {
-            throw new ArgumentException($"Public header must exist inside {root}: {value}");
-        }
-        headers.Add(path);
-    }
     foreach (var value in arguments.GetValue(include) ?? [])
     {
         var path = Path.GetFullPath(value);
         options.AddIncludeDirs(path);
         includeDirectories.Add(path);
+    }
+    var scanDirectories = new List<string>();
+    foreach (var value in arguments.GetValue(scan) ?? [])
+    {
+        var directory = Path.GetFullPath(value, root);
+        if (!Directory.Exists(directory) || !IsInside(root, directory))
+        {
+            throw new ArgumentException($"Public header directory must exist inside {root}: {value}");
+        }
+        scanDirectories.Add(directory);
+        options.AddIncludeDirs(directory);
+        includeDirectories.Add(directory);
     }
     foreach (var value in arguments.GetValue(system) ?? [])
     {
@@ -139,7 +135,7 @@ void Generate(ParseResult arguments)
     }
     foreach (var value in arguments.GetValue(archive) ?? [])
     {
-        ReadSymbols(Path.GetFullPath(value), symbols);
+        ReadSymbols(Path.GetFullPath(value), symbols, display);
     }
 
     // Use parsed values and retain the ordering between raw compiler flags and forced includes.
@@ -164,25 +160,23 @@ void Generate(ParseResult arguments)
         }
     }
 
-    if (headers.Count == 0)
+    if (scanDirectories.Count == 0)
     {
-        foreach (var path in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
-        {
-            if (Path.GetExtension(path).ToLowerInvariant() is ".h" or ".hh" or ".hpp" or ".hxx")
-            {
-                headers.Add(path);
-            }
-        }
+        scanDirectories.Add(root);
     }
-    if (headers.Count == 0)
+    var headers = HeaderDiscovery.Scan(scanDirectories, includeDirectories);
+    if (headers.Length == 0)
     {
         throw new InvalidDataException($"No public headers found in {root}.");
     }
 
+    display.ReportStage(2, $"Parsing {headers.Length:N0} C++ entry headers");
     using var compatibilityHeaders = new CppSharpHeaderOverlay();
     compatibilityHeaders.Configure(options, includeDirectories);
     using var result = ClangParser.ParseSourceFiles(headers, options);
-    CheckResult(result);
+    CheckResult(result, display);
+
+    display.ReportStage(3, "Collecting bridge declarations");
     using var nativeContext = options.ASTContext;
     var declarations = new BridgeDeclarationVisitor();
     var catalog = new BridgeCatalog(symbols);
@@ -194,6 +188,7 @@ void Generate(ParseResult arguments)
         }
     }
 
+    display.ReportStage(4, "Writing bindings and API catalog");
     var includes = prefixes.Concat(headers).Select(path =>
         IsInside(root, path) ? Path.GetRelativePath(root, path) : path);
     CppSharp.TextGenerator.SetLineEndingType(CppSharp.NewLineType.Host);
@@ -203,7 +198,7 @@ void Generate(ParseResult arguments)
     };
     context.TypeMaps = new CppSharp.Types.TypeMapDatabase(context);
     catalog.Write(output, includes, context);
-    Console.WriteLine($"Generated {catalog.MethodCount} bridge methods in {output}.");
+    return (headers.Length, catalog.MethodCount, output);
 }
 
 static bool IsInside(string root, string path)
@@ -217,13 +212,13 @@ static bool IsInside(string root, string path)
         !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
 }
 
-static void ReadSymbols(string archive, HashSet<string> symbols)
+static void ReadSymbols(string archive, HashSet<string> symbols, GenerationDisplay display)
 {
     using var options = new LinkerOptions();
     options.AddLibraryDirs(Path.GetDirectoryName(archive)!);
     options.AddLibraries(Path.GetFileName(archive));
     using var result = ClangParser.ParseLibrary(options);
-    CheckResult(result);
+    CheckResult(result, display);
     for (uint index = 0; index < result.LibrariesCount; index++)
     {
         var library = result.GetLibraries(index);
@@ -234,12 +229,12 @@ static void ReadSymbols(string archive, HashSet<string> symbols)
     }
 }
 
-static void CheckResult(ParserResult result)
+static void CheckResult(ParserResult result, GenerationDisplay display)
 {
     for (uint index = 0; index < result.DiagnosticsCount; index++)
     {
         var diagnostic = result.GetDiagnostics(index);
-        Console.Error.WriteLine($"{diagnostic.FileName}({diagnostic.LineNumber},{diagnostic.ColumnNumber}): {diagnostic.Level}: {diagnostic.Message}");
+        display.ReportDiagnostic($"{diagnostic.FileName}({diagnostic.LineNumber},{diagnostic.ColumnNumber}): {diagnostic.Level}: {diagnostic.Message}");
     }
     if (result.Kind != ParserResultKind.Success)
     {
