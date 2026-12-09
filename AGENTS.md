@@ -34,6 +34,20 @@ that rewrite. This repository is an MVP; backward version compatibility is not a
 Never add per-feature interop exports or central method switches. SDK-specific build
 rules belong in the root `xmake.lua`; source discovery must remain automatic.
 
+## Plugin Requests and Missing SDK Capabilities
+
+When asked to write a plugin, first check which of its requirements the current
+framework already supports. If a required capability is missing, present an
+implementation plan before making framework changes. For each gap, identify the
+reusable API contract, the owning native and SDK subsystems, the existing mechanisms
+to reuse, and how to verify the behavior.
+
+Design each addition as a general-purpose framework capability that other plugins can
+use independently. Keep plugin-specific workflows, names, and configuration in the
+plugin. Follow the current architecture, naming standards, and query, command, and event
+conventions. Apply the extension rule above, including approval for any required edits
+to existing code.
+
 ## .NET Queries and Commands
 
 Keep read-only `IQuery<TResult>` types in the owning subsystem's `Queries/` directory
