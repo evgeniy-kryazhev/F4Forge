@@ -40,10 +40,9 @@ public sealed class ModContext
     /// <summary>The same serializer used for messages, events, arguments and results.</summary>
     public IDataSerializer Serializer { get; }
 
-    /// <summary>Gets this mod context's cached singleton proxy or subsystem facade.</summary>
-    /// <typeparam name="T">A supported singleton proxy or subsystem facade.</typeparam>
-    /// <returns>A typed proxy; the engine singleton need not exist yet.</returns>
-    /// <remarks>Engine proxy members require the game thread. Native pointers are never cached.</remarks>
+    /// <summary>Gets this mod context's cached subsystem facade.</summary>
+    /// <typeparam name="T">A supported subsystem facade.</typeparam>
+    /// <returns>The instance of the facade owned by this mod context.</returns>
     public T GetSingleton<T>() where T : class, IGameSingleton<T>
     {
         // ConditionalWeakTable may invoke its factory concurrently. Only the stored

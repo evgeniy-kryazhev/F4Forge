@@ -2,12 +2,12 @@ using F4Forge.Net.Mods;
 
 namespace F4Forge.Net.Singletons;
 
-/// <summary>A typed engine singleton proxy or context-owned service.</summary>
-/// <typeparam name="TSelf">The singleton proxy or service type.</typeparam>
+/// <summary>A subsystem facade owned by a mod context.</summary>
+/// <typeparam name="TSelf">The facade type.</typeparam>
 public interface IGameSingleton<TSelf> where TSelf : class, IGameSingleton<TSelf>
 {
-    /// <summary>Creates a singleton proxy or service for the owning mod context.</summary>
+    /// <summary>Creates a facade for the owning mod context.</summary>
     /// <param name="context">The owning mod context.</param>
-    /// <returns>A proxy or service that does not own engine objects.</returns>
+    /// <returns>The context-owned facade.</returns>
     static abstract TSelf Create(ModContext context);
 }

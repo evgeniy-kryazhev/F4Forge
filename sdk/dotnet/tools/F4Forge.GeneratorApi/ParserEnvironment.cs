@@ -1,26 +1,20 @@
 using System.Diagnostics;
 
-namespace F4Forge.SingletonGenerator;
+namespace F4Forge.GeneratorApi;
 
 internal sealed record ParserEnvironment(string Source, string[] Arguments)
 {
     internal static ParserEnvironment Create(string root)
     {
         var commonLib = Path.Combine(root, "native/lib/commonlibf4");
-        var source = Path.Combine(root, "build/singletons/input.cpp");
-        Directory.CreateDirectory(Path.GetDirectoryName(source)!);
-        var headers = Directory.GetFiles(Path.Combine(commonLib, "include/RE"), "*.h", SearchOption.AllDirectories)
-            .Where(header => File.ReadAllText(header).Contains("GetSingleton(", StringComparison.Ordinal))
-            .Order(StringComparer.Ordinal)
-            .Select(header => Path.GetRelativePath(Path.Combine(commonLib, "include"), header).Replace('\\', '/'));
-        File.WriteAllText(source, "#include <F4SE/Impl/PCH.h>\n#include <RE/Fallout.h>\n" +
-            string.Join("\n", headers.Select(header => $"#include <{header}>")) + "\n");
+        var source = Path.Combine(commonLib, "include/RE/Fallout.h");
 
         var arguments = new List<string>
         {
             "-x", "c++", "-std=c++23", "--target=x86_64-pc-windows-msvc", "-fms-extensions",
             "-fms-compatibility", "-fms-compatibility-version=19.51", "-Wno-everything",
             "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH", "-DNOMINMAX", "-DWIN32_LEAN_AND_MEAN",
+            "-include", Path.Combine(commonLib, "include/F4SE/Impl/PCH.h"),
             "-I" + Path.Combine(commonLib, "include"),
             "-I" + Path.Combine(commonLib, "lib/commonlib-shared/include")
         };
@@ -73,7 +67,7 @@ internal sealed record ParserEnvironment(string Source, string[] Arguments)
         process.WaitForExit();
         if (process.ExitCode != 0 || !Directory.Exists(path))
         {
-            throw new InvalidOperationException("Install Visual Studio C++ x64 tools before generating singleton bindings.");
+            throw new InvalidOperationException("Install Visual Studio C++ x64 tools before generating the API reference.");
         }
         return path;
     }

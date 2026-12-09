@@ -24,6 +24,24 @@ xmake run F4Forge.Hosting.Tests
 dotnet test tests/dotnet/F4Forge.Net.Tests/F4Forge.Net.Tests.csproj -c Release
 ```
 
+## Native API reference
+
+[docs/api.md](docs/api.md) lists CommonLibF4 methods and functions by header and
+scope. Mark an entry after implementing it in F4Forge; regeneration keeps checked
+entries whose signatures are unchanged.
+
+After configuring the build dependencies, regenerate the reference from the repository root:
+
+```powershell
+dotnet run --project sdk/dotnet/tools/F4Forge.GeneratorApi -c Release -- .
+```
+
+The generator parses the headers using the installed Visual Studio x64 toolset and
+Windows SDK. Set `F4FORGE_SPDLOG_INCLUDE` if the spdlog headers are outside the xmake
+package cache. The normal F4Forge build does not run the documentation generator.
+
+## Installation
+
 Install `build/bin/F4Forge.dll` in `Data/F4SE/Plugins/`, or use the single-DLL ZIP created by
 `scripts/build-archive.ps1`. The plugin loads the embedded .NET SDK directly from memory.
 For a manual upgrade, remove `F4Forge.Core.dll` from `Data/F4SE/Plugins/` and any standalone

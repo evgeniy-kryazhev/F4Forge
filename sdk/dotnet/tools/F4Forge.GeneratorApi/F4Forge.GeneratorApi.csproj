@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
+        <AssemblyName>F4Forge.GeneratorApi</AssemblyName>
         <OutputType>Exe</OutputType>
         <GenerateDocumentationFile>false</GenerateDocumentationFile>
         <RuntimeIdentifier>win-x64</RuntimeIdentifier>

@@ -14,17 +14,6 @@ details, not naming criteria.
 This rule applies to subsystem facades obtained through `context.GetSingleton<T>()`.
 It does not require every SDK type to start with `Game`.
 
-## Generated CommonLibF4 Wrappers
-
-Generated wrappers retain CommonLibF4 type names, such as `UI`, `PlayerCamera`, and
-`PlayerControls`. They do not receive an additional `Game` prefix or a facade suffix.
-The generator removes a leading `RE::` and replaces remaining namespace or nested
-type separators (`::`) with underscores (`_`). For example, `RE::UI` becomes `UI`,
-and the hypothetical native name `RE::Outer::Inner` becomes `Outer_Inner`.
-
-These rules describe the existing generator behavior; they do not introduce a
-generator change.
-
 ## Domain Types and Infrastructure
 
 Game entities and values retain descriptive domain names such as `Actor`, `Form`,
@@ -50,8 +39,6 @@ type does not change its stable `EventName` or serialized payload.
 - Private fields use `_camelCase`.
 - Source files match their type names. A separate partial declaration containing a
   singleton factory uses `<TypeName>.Singleton.cs`.
-- Generated aggregate files, such as `Singletons.g.cs`, retain their generator-defined
-  names.
 
 ## Subsystem Facade Names
 
@@ -77,5 +64,4 @@ var console = context.GetSingleton<GameConsole>();
 var papyrus = context.GetSingleton<GamePapyrus>();
 ```
 
-Facade names do not affect native channel routes, code generation, or runtime
-lifetime rules.
+Facade names do not affect native channel routes or runtime lifetime rules.
