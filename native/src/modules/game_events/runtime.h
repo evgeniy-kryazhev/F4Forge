@@ -49,7 +49,7 @@ public:
     bool DataReady() const noexcept { return dataReady_.load(); }
 
     // Engine callbacks take a lease. Stop disables new leases and drains existing ones
-    // before detaching sources or releasing the channel. No mutex spans mod code.
+    // before detaching sources or releasing the channel. No mutex spans plugin code.
     template<class Callback>
     void Invoke(Callback&& callback) noexcept
     {

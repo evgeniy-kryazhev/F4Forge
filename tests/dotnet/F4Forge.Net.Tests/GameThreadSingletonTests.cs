@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using F4Forge.Net.Events;
 using F4Forge.Net.Interop;
 using F4Forge.Net.Messaging;
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 using F4Forge.Net.Singletons;
 
 namespace F4Forge.Net.Tests;
@@ -11,12 +11,12 @@ namespace F4Forge.Net.Tests;
 public sealed partial class GameThreadSingletonTests : IAsyncLifetime
 {
     private readonly NativeChannel _channel = new(Create());
-    private readonly ModLifetime _lifetime = new();
+    private readonly PluginLifetime _lifetime = new();
     private readonly ConcurrentQueue<string> _queuedTasks = new();
     private readonly List<IDisposable> _registrations = [];
     private readonly ScopedChannel _messages;
     private readonly ScopedEvents _events;
-    private readonly ModContext _context;
+    private readonly PluginContext _context;
     private bool _isGameThread;
     private int _threadChecks;
 
@@ -30,7 +30,7 @@ public sealed partial class GameThreadSingletonTests : IAsyncLifetime
     {
         _messages = new ScopedChannel(_channel, _lifetime);
         _events = new ScopedEvents(_channel, _lifetime);
-        _context = new ModContext(@"C:\mods\GameThreadSingleton", _messages, _events, _channel.Serializer,
+        _context = new PluginContext(@"C:\plugins\GameThreadSingleton", _messages, _events, _channel.Serializer,
             lifetime: _lifetime);
         _registrations.Add(_channel.Register<object?, bool>("threading.is_game_thread", _ =>
         {
@@ -48,7 +48,7 @@ public sealed partial class GameThreadSingletonTests : IAsyncLifetime
     public void AccessIsCachedPerContextAndDoesNotQueryEngine()
     {
         var scheduler = _context.GetSingleton<GameThread>();
-        var otherContext = new ModContext(@"C:\mods\OtherGameThreadSingleton", _messages, _events,
+        var otherContext = new PluginContext(@"C:\plugins\OtherGameThreadSingleton", _messages, _events,
             _channel.Serializer, lifetime: _lifetime);
 
         Assert.Same(scheduler, _context.GetSingleton<GameThread>());
@@ -145,7 +145,7 @@ public sealed partial class GameThreadSingletonTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ModShutdownCancelsQueuedWorkAndRejectsRetainedProxy()
+    public async Task PluginShutdownCancelsQueuedWorkAndRejectsRetainedProxy()
     {
         var scheduler = _context.GetSingleton<GameThread>();
         var singletonWork = scheduler.RunAsync(() => 42);
@@ -163,7 +163,7 @@ public sealed partial class GameThreadSingletonTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task FirstLookupAfterModShutdownUsesTheClosedLifetime()
+    public async Task FirstLookupAfterPluginShutdownUsesTheClosedLifetime()
     {
         _lifetime.Close();
         await _lifetime.Completion.WaitAsync(TimeSpan.FromSeconds(5));

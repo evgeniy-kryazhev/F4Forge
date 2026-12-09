@@ -6,7 +6,7 @@ using F4Forge.Net.Diagnostics;
 using F4Forge.Net.Hosting;
 using F4Forge.Net.Interop;
 using F4Forge.Net.Messaging;
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 using F4Forge.Net.Objects.Queries;
 using F4Forge.Net.Objects;
 using F4Forge.Net.Operations;
@@ -45,8 +45,8 @@ public sealed partial class FoundationTests : IDisposable
         var handler = Assert.Single(records, entry => entry.Name == "first" && entry.Kind == "message.handle");
         var nested = Assert.Single(records, entry => entry.Name == "second" && entry.Kind == "message.call");
         var nestedHandler = Assert.Single(records, entry => entry.Name == "second" && entry.Kind == "message.handle");
-        Assert.Equal(first.GetSingleton<GameDiagnostics>().ModId, handler.ModId);
-        Assert.Equal(second.GetSingleton<GameDiagnostics>().ModId, nestedHandler.ModId);
+        Assert.Equal(first.GetSingleton<GameDiagnostics>().PluginId, handler.PluginId);
+        Assert.Equal(second.GetSingleton<GameDiagnostics>().PluginId, nestedHandler.PluginId);
         Assert.Equal(outer.Id, handler.ParentId);
         Assert.Equal(handler.Id, nested.ParentId);
         Assert.Equal(nested.Id, nestedHandler.ParentId);
@@ -62,7 +62,7 @@ public sealed partial class FoundationTests : IDisposable
         Assert.Throws<MessageException>(() => second.Messages.Call<int>("broken", 0));
         var error = Assert.Single(records, entry => entry.Name == "broken" && entry.Kind == "message.handle");
         Assert.False(error.Success);
-        Assert.Equal(first.GetSingleton<GameDiagnostics>().ModId, error.ModId);
+        Assert.Equal(first.GetSingleton<GameDiagnostics>().PluginId, error.PluginId);
         Assert.Equal(typeof(InvalidOperationException).FullName, error.ExceptionType);
         Assert.Contains("Error 🌍", error.Message);
         Assert.Contains(nameof(DiagnosticsKeepDllOwnershipNestedCallsAndFullErrors), error.StackTrace);
@@ -109,7 +109,7 @@ public sealed partial class FoundationTests : IDisposable
         var context = Context(channel);
         Track(channel.Register<JsonElement, DiagnosticRecord[]>("diagnostics.operations", arguments =>
         {
-            Assert.Equal(context.GetSingleton<GameDiagnostics>().ModId, arguments.GetProperty("modId").GetString());
+            Assert.Equal(context.GetSingleton<GameDiagnostics>().PluginId, arguments.GetProperty("pluginId").GetString());
             Assert.Equal(2, arguments.GetProperty("maximum").GetInt32());
             return records.ToArray();
         }));
@@ -310,14 +310,14 @@ public sealed partial class FoundationTests : IDisposable
     }
 
     [Fact]
-    public void ClosingModScopeRevokesRetainedObjectsAndCallbacks()
+    public void ClosingPluginScopeRevokesRetainedObjectsAndCallbacks()
     {
         var channel = Open();
         Track(channel.Register<object?, FormSnapshot>("forms.player", _ => Snapshot(2, "ACHR", actor: true)));
-        var lifetime = new ModLifetime();
+        var lifetime = new PluginLifetime();
         using var messages = new ScopedChannel(channel, lifetime);
         using var events = new ScopedEvents(channel, lifetime);
-        var context = new ModContext(Path.GetTempPath(), messages, events, channel.Serializer);
+        var context = new PluginContext(Path.GetTempPath(), messages, events, channel.Serializer);
         var actor = context.GetSingleton<GameObjects>().Query(new GetPlayer())!;
         context.Messages.Register<int, int>("owned", value => value);
         context.Subscribe<int>("owned.event", _ => throw new InvalidOperationException());
@@ -356,18 +356,18 @@ public sealed partial class FoundationTests : IDisposable
             }
             var errors = new List<string>();
             var cleanupLog = new System.Collections.Concurrent.ConcurrentQueue<string>();
-            await using (var loader = new ModLoader(channel, channel, channel.Serializer, errors.Add, cleanupLog.Enqueue))
+            await using (var loader = new PluginLoader(channel, channel, channel.Serializer, errors.Add, cleanupLog.Enqueue))
             {
                 loader.LoadDirectory(directory);
                 Assert.Equal(fail ? 0 : 1, loader.Count);
             }
-            var modId = Path.Combine(directory, "Fixture.dll");
-            var ownRecords = records.Where(entry => entry.ModId == modId).ToArray();
-            Assert.Equal(!fail, Assert.Single(ownRecords, entry => entry.Kind == "mod.start").Success);
-            Assert.Equal(!fail, Assert.Single(ownRecords, entry => entry.Kind == "mod.load").Success);
+            var pluginId = Path.Combine(directory, "Fixture.dll");
+            var ownRecords = records.Where(entry => entry.PluginId == pluginId).ToArray();
+            Assert.Equal(!fail, Assert.Single(ownRecords, entry => entry.Kind == "plugin.start").Success);
+            Assert.Equal(!fail, Assert.Single(ownRecords, entry => entry.Kind == "plugin.load").Success);
             Assert.Equal(["events", "messages", "instance", "assembly"],
-                cleanupLog.Where(line => line.Contains(modId, StringComparison.Ordinal))
-                    .Select(line => line.Split("mod.stop/", StringSplitOptions.None)[1].Split(':')[0]).ToArray());
+                cleanupLog.Where(line => line.Contains(pluginId, StringComparison.Ordinal))
+                    .Select(line => line.Split("plugin.stop/", StringSplitOptions.None)[1].Split(':')[0]).ToArray());
             Assert.Throws<MessageException>(() => channel.Call<string>("fixture.directory", null));
             Assert.Equal(fail ? 1 : 0, errors.Count);
             Assert.Null(DiagnosticTrace.CurrentOwner);
@@ -389,10 +389,10 @@ public sealed partial class FoundationTests : IDisposable
         return records;
     }
 
-    private static ModContext Context(NativeChannel channel, string filename = "Example.dll")
+    private static PluginContext Context(NativeChannel channel, string filename = "Example.dll")
     {
         var directory = Path.Combine(Path.GetTempPath(), "F4Forge.Foundation.Tests");
-        return new ModContext(directory, channel, channel, channel.Serializer, Path.Combine(directory, filename));
+        return new PluginContext(directory, channel, channel, channel.Serializer, Path.Combine(directory, filename));
     }
 
     private static FormSnapshot Snapshot(uint id, string type, bool actor = false, bool value = false)

@@ -1,4 +1,4 @@
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 using F4Forge.Net.Singletons;
 
 namespace F4Forge.Net.UI;
@@ -6,14 +6,14 @@ namespace F4Forge.Net.UI;
 /// <summary>Accesses open Scaleform movies using copied values rather than native pointers.</summary>
 public sealed class GameScaleform : IGameSingleton<GameScaleform>
 {
-    private readonly ModContext _context;
+    private readonly PluginContext _context;
 
-    private GameScaleform(ModContext context)
+    private GameScaleform(PluginContext context)
     {
         _context = context;
     }
 
-    static GameScaleform IGameSingleton<GameScaleform>.Create(ModContext context) => new(context);
+    static GameScaleform IGameSingleton<GameScaleform>.Create(PluginContext context) => new(context);
 
     /// <summary>Reads a movie variable on the game thread.</summary>
     /// <typeparam name="T">Copied primitive or array result.</typeparam>

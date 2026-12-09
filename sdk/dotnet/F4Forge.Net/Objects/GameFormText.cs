@@ -1,4 +1,4 @@
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 using F4Forge.Net.Singletons;
 
 namespace F4Forge.Net.Objects;
@@ -6,14 +6,14 @@ namespace F4Forge.Net.Objects;
 /// <summary>Reads localized description text from game forms.</summary>
 public sealed class GameFormText : IGameSingleton<GameFormText>
 {
-    private readonly ModContext _context;
+    private readonly PluginContext _context;
 
-    private GameFormText(ModContext context)
+    private GameFormText(PluginContext context)
     {
         _context = context;
     }
 
-    static GameFormText IGameSingleton<GameFormText>.Create(ModContext context) => new(context);
+    static GameFormText IGameSingleton<GameFormText>.Create(PluginContext context) => new(context);
 
     /// <summary>Reads a form description using a plugin-local or runtime identifier.</summary>
     /// <param name="plugin">Plugin filename, or empty for a runtime form ID.</param>

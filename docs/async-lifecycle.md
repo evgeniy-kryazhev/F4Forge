@@ -1,18 +1,18 @@
 # Notifications, Interceptors, and async/await
 
-`IMod` implements `Task StartAsync(ModContext, CancellationToken)` and
-`ValueTask DisposeAsync()`. The old `Start` and `IDisposable` contracts are not supported:
-mods must be rebuilt. The new contract is available starting with version 0.3.0.
+A managed plugin implements `IPlugin` from `F4Forge.Net.Plugins`. Its lifecycle
+methods are `Task StartAsync(PluginContext, CancellationToken)` and
+`ValueTask DisposeAsync()`.
 
 ## Startup and Shutdown
 
-The loader discovers DLLs in path order and starts each mod until its first
+The loader discovers DLLs in path order and starts each plugin until its first
 incomplete `await`, then continues starting the others. Registrations are available
 immediately. Events published before registration are not replayed. A startup exception removes
-registrations and starts cleanup for that mod only.
+registrations and starts cleanup for that plugin only.
 
 The SDK tracks startup, asynchronous notification, and game dispatcher tasks.
-Mods must finish any background tasks they create themselves
+Plugins must finish any background tasks they create themselves
 in `DisposeAsync`. Do not use `async void` or leave tasks unobserved.
 
 During shutdown, the SDK rejects new operations, removes native registrations, and
@@ -22,7 +22,7 @@ outside the game thread, and unloads the `AssemblyLoadContext`. Context services
 unavailable inside `DisposeAsync`; use it to finish your own
 tasks and release your own resources.
 
-If a mod ignores cancellation, a warning appears after five seconds.
+If a plugin ignores cancellation, a warning appears after five seconds.
 The instance and assembly are retained until completion; there is no forced
 unload. Late diagnostic entries go to the managed log.
 Restarting the SDK before cleanup completes is rejected.
@@ -47,7 +47,7 @@ using F4Forge.Net.Events;
 
 public sealed record InventoryChangedEvent(uint OwnerFormId) : IGameEvent
 {
-    public static string EventName => "mymod.inventory.changed";
+    public static string EventName => "myplugin.inventory.changed";
 }
 ```
 
@@ -63,7 +63,7 @@ The SDK observes errors after `await` and logs them with the owner and duration
 of the entire operation. Cancellation through the subscription token is treated as normal completion.
 
 Calling `Dispose` on a subscription prevents new invocations and cancels its token, but does not wait for
-the handler's continuation. Mod shutdown waits for it to complete.
+the handler's continuation. Plugin shutdown waits for it to complete.
 For a lambda consisting only of `throw`, specify `Action<T>` explicitly if you need
 a synchronous contract; without an explicit type, the compiler may choose `Func<T, Task>`.
 
@@ -128,11 +128,11 @@ using F4Forge.Net.Interception;
 
 context.GetSingleton<GameInterception>().OnConsoleCommandExecuting(command =>
 {
-    if (command.Command == "mymod.help")
+    if (command.Command == "myplugin.help")
     {
         command.Command = "help";
     }
-    if (command.Command == "mymod.disabled")
+    if (command.Command == "myplugin.disabled")
     {
         command.Skip = true;
     }
@@ -141,16 +141,16 @@ context.GetSingleton<GameInterception>().OnConsoleCommandExecuting(command =>
 
 The context contains `OriginalCommand`, mutable `Command` and `Skip`, and
 immutable `SelectedReferenceFormId`. It can be modified only
-during the invocation. Handlers are synchronous and run in the mods' actual registration
+during the invocation. Handlers are synchronous and run in the plugins' actual registration
 order. Each receives the previous accepted decision. `Skip` ends the chain and
-cancels both the mod command and the original game command.
+cancels both the plugin command and the original game command.
 
 If a handler throws or returns an invalid response, that handler's changes
 are rolled back while earlier changes are preserved. Commands cannot contain NUL;
 an empty string is allowed. The shared transport message limit of 1 MiB applies,
 including the serialized envelope.
 
-Execution order: interceptors → mod command router → original
+Execution order: interceptors → plugin command router → original
 game function. The original is called at most once. During host shutdown
 or an infrastructure failure before a decision is obtained, the original input is preserved.
 

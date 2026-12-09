@@ -6,7 +6,7 @@
 namespace f4forge::console {
 
 // F4SE plugins remain loaded for the process lifetime. Keep the trampoline alive
-// too: a thread may already be forwarding to it when the host stops accepting mods.
+// too: a thread may already be forwarding to it when the host stops accepting plugins.
 class CommandHook final {
 public:
     using Function = void (*)(const char*);

@@ -1,6 +1,6 @@
 using F4Forge.Net.Events;
 using F4Forge.Net.Messaging;
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 
 namespace F4Forge.Net.Threading;
 
@@ -9,9 +9,9 @@ public sealed class GameThreadScheduler
 {
     private readonly IMessageChannel _messages;
     private readonly IEventChannel _events;
-    private readonly ModLifetime _lifetime;
+    private readonly PluginLifetime _lifetime;
 
-    internal GameThreadScheduler(IMessageChannel messages, IEventChannel events, ModLifetime lifetime)
+    internal GameThreadScheduler(IMessageChannel messages, IEventChannel events, PluginLifetime lifetime)
     {
         _messages = messages;
         _events = events;

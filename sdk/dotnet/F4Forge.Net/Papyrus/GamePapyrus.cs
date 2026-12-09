@@ -1,6 +1,6 @@
 using F4Forge.Net.Events;
 using F4Forge.Net.Messaging;
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 using F4Forge.Net.Objects;
 
 namespace F4Forge.Net.Papyrus;
@@ -11,13 +11,13 @@ public sealed partial class GamePapyrus : IDisposable
     private readonly IMessageChannel _messages;
     private readonly IMessageChannel _cleanup;
     private readonly IEventChannel _events;
-    private readonly ModLifetime _lifetime;
+    private readonly PluginLifetime _lifetime;
     private readonly string _scope = Guid.NewGuid().ToString("N");
     private readonly CancellationTokenSource _stopping = new();
     private int _closed;
     private int _used;
 
-    internal GamePapyrus(IMessageChannel messages, IMessageChannel cleanup, IEventChannel events, ModLifetime lifetime)
+    internal GamePapyrus(IMessageChannel messages, IMessageChannel cleanup, IEventChannel events, PluginLifetime lifetime)
     {
         _messages = messages;
         _cleanup = cleanup;
@@ -27,7 +27,7 @@ public sealed partial class GamePapyrus : IDisposable
     }
 
     /// <summary>Describes a form-backed script without resolving native memory on this thread.</summary>
-    /// <param name="form">Form in this mod's scope.</param>
+    /// <param name="form">Form in this plugin's scope.</param>
     /// <param name="scriptName">Attached script name.</param>
     /// <returns>An identity validated by the VM when an operation executes.</returns>
     public PapyrusObject Object(Form form, string scriptName)
@@ -38,7 +38,7 @@ public sealed partial class GamePapyrus : IDisposable
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _closed) != 0, this);
         if (!ReferenceEquals(form.Messages, _messages))
         {
-            throw new ArgumentException("The form belongs to another mod scope.", nameof(form));
+            throw new ArgumentException("The form belongs to another plugin scope.", nameof(form));
         }
         return new(form.FormId, form.Session, scriptName);
     }

@@ -94,7 +94,7 @@ RE::BSTSmartPointer<Object> Objects::Get(const std::string& scope, const std::st
     const auto found = scopes_.find(scope);
     if (found == scopes_.end() || !found->second.contains(token))
     {
-        throw std::invalid_argument("Script identity is stale or belongs to another mod scope.");
+        throw std::invalid_argument("Script identity is stale or belongs to another plugin scope.");
     }
     return found->second.at(token);
 }

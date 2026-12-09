@@ -26,7 +26,7 @@ Store& Global()
 
 void Store::Record(const DataValue& operation)
 {
-    const auto modId = Text(operation, "modId", 4096);
+    const auto pluginId = Text(operation, "pluginId", 4096);
     const auto name = Text(operation, "name", 256);
     Text(operation, "id", 64);
     Text(operation, "parentId", 64);
@@ -36,7 +36,7 @@ void Store::Record(const DataValue& operation)
     Text(operation, "stackTrace", 32768);
     const auto elapsed = operation.at("elapsedMilliseconds").get<double>();
     const auto success = operation.at("success").get<bool>();
-    if (modId.empty() || name.empty() || !std::isfinite(elapsed) || elapsed < 0) {
+    if (pluginId.empty() || name.empty() || !std::isfinite(elapsed) || elapsed < 0) {
         throw std::invalid_argument("Invalid diagnostic operation.");
     }
     {
@@ -47,11 +47,11 @@ void Store::Record(const DataValue& operation)
         operations_.push_back(operation);
     }
     if (!success) {
-        Report("Mod '" + modId + "', " + name + ": " + message + "\n" + operation.at("stackTrace").get<std::string>());
+        Report("Plugin '" + pluginId + "', " + name + ": " + message + "\n" + operation.at("stackTrace").get<std::string>());
     }
 }
 
-DataValue Store::Operations(std::string_view modId, std::size_t maximum) const
+DataValue Store::Operations(std::string_view pluginId, std::size_t maximum) const
 {
     if (maximum == 0 || maximum > Capacity) {
         throw std::invalid_argument("Diagnostic limit must be between 1 and 256.");
@@ -59,7 +59,7 @@ DataValue Store::Operations(std::string_view modId, std::size_t maximum) const
     std::lock_guard lock(gate_);
     auto result = DataValue::array();
     for (auto entry = operations_.rbegin(); entry != operations_.rend() && result.size() < maximum; ++entry) {
-        if (modId.empty() || entry->at("modId").get_ref<const std::string&>() == modId) {
+        if (pluginId.empty() || entry->at("pluginId").get_ref<const std::string&>() == pluginId) {
             result.push_back(*entry);
         }
     }
@@ -109,7 +109,7 @@ void Store::Report(std::string_view text) const noexcept
             sink(text);
         }
     } catch (...) {
-        // Diagnostics must not turn a recoverable mod error into a host failure.
+        // Diagnostics must not turn a recoverable plugin error into a host failure.
     }
 }
 
@@ -123,7 +123,7 @@ Service::Service(Channel& channel, Store& store) : channel_(channel)
             return true;
         }));
         registrations_.push_back(channel_.Add("diagnostics.operations", [&store, &channel](const DataValue& value) {
-            auto result = store.Operations(value.value("modId", std::string{}), value.value("maximum", std::size_t{64}));
+            auto result = store.Operations(value.value("pluginId", std::string{}), value.value("maximum", std::size_t{64}));
             // Fit the complete envelope using the actual configured codec. Large
             // stack traces must not make the history endpoint unusable.
             while (!result.empty() && channel.Serializer().Serialize({{"success", true}, {"value", result}}).size() > Channel::MaxMessageBytes) {

@@ -1,15 +1,15 @@
 using System.Text.Json;
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 using F4Forge.Net.Operations;
 using F4Forge.Tests.FixtureDependency;
 
 namespace F4Forge.Tests.Fixture;
 
-public sealed class FixtureMod : IMod
+public sealed class FixturePlugin : IPlugin
 {
     private string? _directory;
 
-    public async Task StartAsync(ModContext context, CancellationToken cancellationToken)
+    public async Task StartAsync(PluginContext context, CancellationToken cancellationToken)
     {
         _directory = context.Directory;
         if (File.Exists(Path.Combine(context.Directory, "async-start")))

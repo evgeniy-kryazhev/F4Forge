@@ -1,4 +1,4 @@
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 using F4Forge.Net.Singletons;
 
 namespace F4Forge.Net.Papyrus;
@@ -6,14 +6,14 @@ namespace F4Forge.Net.Papyrus;
 /// <summary>Dispatches external F4SE events to registered Papyrus scripts.</summary>
 public sealed class GamePapyrusEvents : IGameSingleton<GamePapyrusEvents>
 {
-    private readonly ModContext _context;
+    private readonly PluginContext _context;
 
-    private GamePapyrusEvents(ModContext context)
+    private GamePapyrusEvents(PluginContext context)
     {
         _context = context;
     }
 
-    static GamePapyrusEvents IGameSingleton<GamePapyrusEvents>.Create(ModContext context) => new(context);
+    static GamePapyrusEvents IGameSingleton<GamePapyrusEvents>.Create(PluginContext context) => new(context);
 
     /// <summary>Copies primitive arguments and schedules the registered Papyrus callbacks.</summary>
     /// <param name="name">Event name used by RegisterForExternalEvent.</param>

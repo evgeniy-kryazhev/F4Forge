@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using F4Forge.Net.Console;
 using F4Forge.Net.Interop;
 using F4Forge.Net.Messaging;
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 using F4Forge.Net.Serialization;
 
 namespace F4Forge.Net.Tests;
@@ -28,9 +28,9 @@ public sealed partial class ConsoleTests : IDisposable
     private static partial void Destroy();
 
     [Fact]
-    public void ModContextExposesTheGameConsole()
+    public void PluginContextExposesTheGameConsole()
     {
-        var context = new ModContext(@"C:\mods\Hello", _channel, _channel, _channel.Serializer);
+        var context = new PluginContext(@"C:\plugins\Hello", _channel, _channel, _channel.Serializer);
         using var registration = context.GetSingleton<GameConsole>().AddHandler("hello", command => command.WriteLine("connected"));
         Assert.Equal(["connected"], Invoke("hello").Lines);
     }
@@ -129,9 +129,9 @@ public sealed partial class ConsoleTests : IDisposable
     }
 
     [Fact]
-    public void ModShutdownRemovesCommandsAndAllowsAnotherModToReuseAlias()
+    public void PluginShutdownRemovesCommandsAndAllowsAnotherPluginToReuseAlias()
     {
-        using var scope = new ScopedChannel(_channel, new ModLifetime());
+        using var scope = new ScopedChannel(_channel, new PluginLifetime());
         var console = new GameConsole(scope);
         console.AddHandler("hello", command => command.WriteLine("running"));
         Assert.Equal(["running"], Invoke("hello").Lines);

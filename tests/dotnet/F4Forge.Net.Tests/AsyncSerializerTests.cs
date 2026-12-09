@@ -4,7 +4,7 @@ using F4Forge.Net.Actors.Commands;
 using F4Forge.Net.Events;
 using F4Forge.Net.Interception;
 using F4Forge.Net.Interop;
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 using F4Forge.Net.Objects.Queries;
 using F4Forge.Net.Objects;
 using F4Forge.Net.Operations;
@@ -32,10 +32,10 @@ public sealed partial class AsyncSerializerTests
     public async Task NotificationsInterceptorsQueriesAndCommandsAfterAwaitUseSharedSerializer(bool binary)
     {
         var channel = binary ? new NativeChannel(CreateBinary(), new TaggedSerializer()) : new NativeChannel(Create());
-        var lifetime = new ModLifetime();
+        var lifetime = new PluginLifetime();
         using var messages = new ScopedChannel(channel, lifetime);
         using var events = new ScopedEvents(channel, lifetime);
-        var context = new ModContext(Path.GetTempPath(), messages, events, channel.Serializer, "SerializerMod.dll", lifetime);
+        var context = new PluginContext(Path.GetTempPath(), messages, events, channel.Serializer, "SerializerPlugin.dll", lifetime);
         var queued = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var scheduled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var completed = new TaskCompletionSource<Position?>(TaskCreationOptions.RunContinuationsAsynchronously);

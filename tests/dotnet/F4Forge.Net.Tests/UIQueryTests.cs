@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using F4Forge.Net.Interop;
 using F4Forge.Net.Messaging;
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 using F4Forge.Net.Operations;
 using F4Forge.Net.Serialization;
 using F4Forge.Net.UI;
@@ -37,7 +37,7 @@ public sealed partial class UIQueryTests : IDisposable
             calls++;
             return isOpen;
         });
-        var context = new ModContext(@"C:\mods\UIQuery", channel, channel, channel.Serializer);
+        var context = new PluginContext(@"C:\plugins\UIQuery", channel, channel, channel.Serializer);
         var query = new IsPauseMenuOpen();
 
         Assert.Equal("ui.is_pause_menu_open", query.MethodName);
@@ -55,7 +55,7 @@ public sealed partial class UIQueryTests : IDisposable
         {
             throw new InvalidOperationException("UI queries must execute on the game thread.");
         });
-        var context = new ModContext(@"C:\mods\UIQuery", channel, channel, channel.Serializer);
+        var context = new PluginContext(@"C:\plugins\UIQuery", channel, channel, channel.Serializer);
 
         var exception = Assert.Throws<MessageException>(() => context.IsPauseMenuOpen());
 

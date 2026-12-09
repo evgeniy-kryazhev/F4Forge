@@ -1,4 +1,4 @@
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 using F4Forge.Net.Singletons;
 
 namespace F4Forge.Net.Objects;
@@ -6,14 +6,14 @@ namespace F4Forge.Net.Objects;
 /// <summary>Reads and updates global variables using load-order-independent identifiers.</summary>
 public sealed class GameGlobals : IGameSingleton<GameGlobals>
 {
-    private readonly ModContext _context;
+    private readonly PluginContext _context;
 
-    private GameGlobals(ModContext context)
+    private GameGlobals(PluginContext context)
     {
         _context = context;
     }
 
-    static GameGlobals IGameSingleton<GameGlobals>.Create(ModContext context) => new(context);
+    static GameGlobals IGameSingleton<GameGlobals>.Create(PluginContext context) => new(context);
 
     /// <summary>Reads a global variable on the game thread.</summary>
     /// <param name="plugin">Plugin filename.</param>

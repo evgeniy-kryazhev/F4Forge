@@ -6,7 +6,7 @@ internal static class DataSerializers
     {
         IDataSerializer? selected = null;
         // SDK codec implementations are discovered from new source files, without
-        // adding cases to a central switch. Mod assemblies do not control the format.
+        // adding cases to a central switch. Plugin assemblies do not control the format.
         foreach (var type in typeof(IDataSerializer).Assembly.GetTypes())
         {
             if (!type.IsClass || type.IsAbstract || !typeof(IDataSerializer).IsAssignableFrom(type))

@@ -2,9 +2,13 @@
 
 These modules use the existing message channel and its `IDataSerializer`. They add no ABI exports, central dispatch switches or native pointers to the SDK. Core and SDK remain the two distribution DLLs.
 
-## Mod diagnostics
+## Plugin diagnostics
 
-`context.GetSingleton<GameDiagnostics>().ModId` is the absolute mod DLL path. Calls, publications, managed handlers and loader stages record the owner, operation/parent IDs, UTC time, thread, duration and outcome. Failures include exception type, message and managed stack; native diagnostics forward failures to the framework log.
+`context.GetSingleton<GameDiagnostics>().PluginId` is the absolute managed plugin DLL path.
+Calls, publications, managed handlers and loader stages record the owner (`pluginId` on
+the channel), operation/parent IDs, UTC time, thread, duration and outcome. Loader stages
+use `plugin.load`, `plugin.start`, and `plugin.stop`. Failures include exception type,
+message and managed stack; native diagnostics forward failures to the framework log.
 
 ```csharp
 using F4Forge.Net.Diagnostics;
@@ -13,7 +17,7 @@ var recent = context.GetSingleton<GameDiagnostics>().GetOperations(maximum: 32);
 var hooks = context.GetSingleton<GameDiagnostics>().GetHooks();
 ```
 
-The host retains the newest 256 operations across all mods. Queries filter by the current mod and may return fewer records to fit the transport limit. Exception text is truncated. Diagnostic failures cannot replace the original result or exception. Records retain values and strings; subscriptions remain owned by the mod. Startup failure triggers the usual rollback, with separate records for each cleanup stage. This is managed operation diagnostics, not an OS crash-dump facility.
+The host retains the newest 256 operations across all plugins. Queries filter by the current plugin and may return fewer records to fit the transport limit. Exception text is truncated. Diagnostic failures cannot replace the original result or exception. Records retain values and strings; subscriptions remain owned by the plugin. Startup failure triggers the usual rollback, with separate records for each cleanup stage. This is managed operation diagnostics, not an OS crash-dump facility.
 
 ## Hook validation
 
@@ -59,13 +63,13 @@ Add a module-specific lookup by implementing `IFormQuery<TForm>` in that module.
 
 `Form` describes any form. Use `Messages.Query(new DescribeForm(form))` to refresh its copied description, or `Messages.Query(new GetReferenceSnapshot(reference))` for position and base/cell/location IDs. `GetActorValue(actor, value, kind)` and `SetActorBaseValue(actor, value, amount)` live in `Actors/Queries` and `Actors/Commands`; invoke them with `Messages.Query(...)` and `Messages.Execute(...)`. They support built-in and mod-defined actor values. Base writes preserve damage and temporary modifiers. `0` means an absent linked object. The old `Describe`, `GetSnapshot`, `GetValue` and `SetBaseValue` methods are replaced by these contracts; see [typed operations](operations.md).
 
-Operations are synchronous and allowed only on the engine's main thread, identified by `RE::Main::threadID`. Load notifications update readiness and session identity without changing thread ownership; they may arrive on a loader thread. Console handlers on the main thread can resolve the player and read snapshots through nested channel calls. Calls during loading, from other threads, after mod disposal or with a previous session's identity fail explicitly. Calls do not queue work or wait on another thread while holding the shared dispatch lane. Resolve wrappers again after loading/new game. Form IDs are not persistent handles; missing objects are checked again in C++. No native pointer is retained by a managed wrapper.
+Operations are synchronous and allowed only on the engine's main thread, identified by `RE::Main::threadID`. Load notifications update readiness and session identity without changing thread ownership; they may arrive on a loader thread. Console handlers on the main thread can resolve the player and read snapshots through nested channel calls. Calls during loading, from other threads, after plugin disposal or with a previous session's identity fail explicitly. Calls do not queue work or wait on another thread while holding the shared dispatch lane. Resolve wrappers again after loading/new game. Form IDs are not persistent handles; missing objects are checked again in C++. No native pointer is retained by a managed wrapper.
 
 ## Additive extensions
 
 A custom form type implements `IFormType<T>` in a new class; no SDK type table changes.
 `Matches` checks the copied description; `Create` retains the original form identity and
-mod-owned channel. Neither method creates a game object or owns native memory:
+plugin-owned channel. Neither method creates a game object or owns native memory:
 
 ```csharp
 public sealed class Weapon : Form, IFormType<Weapon>

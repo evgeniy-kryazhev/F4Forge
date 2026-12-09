@@ -1,6 +1,6 @@
 namespace F4Forge.Net.Objects;
 
-/// <summary>A world-reference identity scoped to one mod and game session.</summary>
+/// <summary>A world-reference identity scoped to one plugin and game session.</summary>
 public class Reference : Form, IFormType<Reference>
 {
     /// <summary>Copies a compatible form identity.</summary>

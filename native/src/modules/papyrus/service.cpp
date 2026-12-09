@@ -45,7 +45,7 @@ struct Service::State
                 return;
             }
         }
-        // Publication may call mod code. No registry lock spans this callback.
+        // Publication may call plugin code. No registry lock spans this callback.
         publish(
             {{"requestId", id}, {"success", error.empty()}, {"value", std::move(value)}, {"error", std::move(error)}});
     }

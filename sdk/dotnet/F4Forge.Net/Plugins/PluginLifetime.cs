@@ -1,6 +1,6 @@
-namespace F4Forge.Net.Mods;
+namespace F4Forge.Net.Plugins;
 
-internal sealed class ModLifetime
+internal sealed class PluginLifetime
 {
     private readonly object _gate = new();
     private readonly CancellationTokenSource _cancellation = new();
@@ -11,7 +11,7 @@ internal sealed class ModLifetime
     private bool _detaching;
     private readonly Action<string> _reportError;
 
-    internal ModLifetime(Action<string>? reportError = null)
+    internal PluginLifetime(Action<string>? reportError = null)
     {
         _reportError = reportError ?? System.Console.Error.WriteLine;
     }
@@ -41,7 +41,7 @@ internal sealed class ModLifetime
             }
         }
         resource.Dispose();
-        throw new ObjectDisposedException(nameof(ModLifetime));
+        throw new ObjectDisposedException(nameof(PluginLifetime));
     }
 
     // Reserve before invoking user code: shutdown must include the synchronous
@@ -147,9 +147,9 @@ internal sealed class ModLifetime
         }
     }
 
-    private sealed class Lease(ModLifetime lifetime) : IDisposable
+    private sealed class Lease(PluginLifetime lifetime) : IDisposable
     {
-        private ModLifetime? _lifetime = lifetime;
+        private PluginLifetime? _lifetime = lifetime;
 
         public void Dispose()
         {

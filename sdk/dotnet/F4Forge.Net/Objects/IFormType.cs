@@ -9,7 +9,7 @@ public interface IFormType<TSelf> where TSelf : Form
     /// <returns>Whether the description matches this form type.</returns>
     static abstract bool Matches(FormSnapshot snapshot);
 
-    /// <summary>Creates a typed wrapper retaining the original identity and mod scope.</summary>
+    /// <summary>Creates a typed wrapper retaining the original identity and plugin scope.</summary>
     /// <param name="form">The form whose identity and channel must be retained.</param>
     /// <returns>A wrapper of this form type.</returns>
     static abstract TSelf Create(Form form);

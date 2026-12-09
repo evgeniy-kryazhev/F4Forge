@@ -1,23 +1,23 @@
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 using F4Forge.Net.Singletons;
 
 namespace F4Forge.Net.UI;
 
-/// <summary>Adds independent, mod-owned entries to the standard pause menu.</summary>
+/// <summary>Adds independent, plugin-owned entries to the standard pause menu.</summary>
 public sealed class GamePauseMenu : IGameSingleton<GamePauseMenu>
 {
-    private readonly ModContext _context;
+    private readonly PluginContext _context;
 
-    private GamePauseMenu(ModContext context)
+    private GamePauseMenu(PluginContext context)
     {
         _context = context;
     }
 
-    static GamePauseMenu IGameSingleton<GamePauseMenu>.Create(ModContext context) => new(context);
+    static GamePauseMenu IGameSingleton<GamePauseMenu>.Create(PluginContext context) => new(context);
 
-    /// <summary>Registers a pause menu entry until disposal or mod shutdown.</summary>
+    /// <summary>Registers a pause menu entry until disposal or plugin shutdown.</summary>
     /// <param name="label">Player-visible label.</param>
-    /// <param name="onSelected">Asynchronous action tracked by the mod lifetime.</param>
+    /// <param name="onSelected">Asynchronous action tracked by the plugin lifetime.</param>
     /// <returns>An owned registration.</returns>
     public IDisposable Register(string label, Func<Task> onSelected)
     {
@@ -46,7 +46,7 @@ public sealed class GamePauseMenu : IGameSingleton<GamePauseMenu>
 
     private sealed record SelectionNotification(string Scope);
 
-    private sealed class Registration(ModContext context, string scope, IDisposable subscription) : IDisposable
+    private sealed class Registration(PluginContext context, string scope, IDisposable subscription) : IDisposable
     {
         private int _closed;
 

@@ -7,7 +7,7 @@ public static class OperationExtensions
 {
     /// <summary>Reads copied data synchronously on the calling thread.</summary>
     /// <typeparam name="TResult">The response inferred from the query.</typeparam>
-    /// <param name="messages">The mod-owned message channel.</param>
+    /// <param name="messages">The plugin-owned message channel.</param>
     /// <param name="query">The query and its wire arguments.</param>
     /// <returns>The deserialized response.</returns>
     public static TResult Query<TResult>(this IMessageChannel messages, IQuery<TResult> query)
@@ -17,7 +17,7 @@ public static class OperationExtensions
 
     /// <summary>Changes state synchronously on the calling thread.</summary>
     /// <typeparam name="TResult">The response inferred from the command.</typeparam>
-    /// <param name="messages">The mod-owned message channel.</param>
+    /// <param name="messages">The plugin-owned message channel.</param>
     /// <param name="command">The command and its wire arguments.</param>
     /// <returns>The native result; false and other acknowledgements are preserved.</returns>
     public static TResult Execute<TResult>(this IMessageChannel messages, ICommand<TResult> command)

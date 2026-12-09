@@ -1,8 +1,8 @@
 using F4Forge.Net.Messaging;
 
-namespace F4Forge.Net.Mods;
+namespace F4Forge.Net.Plugins;
 
-internal sealed class ScopedChannel(IMessageChannel channel, ModLifetime lifetime) : IMessageChannel, IDisposable
+internal sealed class ScopedChannel(IMessageChannel channel, PluginLifetime lifetime) : IMessageChannel, IDisposable
 {
     // Used exclusively by synchronous detach while the native host is alive.
     internal IMessageChannel Transport => channel;

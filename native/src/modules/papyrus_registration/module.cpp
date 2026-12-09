@@ -106,7 +106,7 @@ struct Binding
 };
 
 // The VM owns native functions permanently. Only their revocable binding refers
-// to a mod; closing a registration leaves a safe, inert VM stub.
+// to a plugin; closing a registration leaves a safe, inert VM stub.
 class Function final : public RE::BSScript::NF_util::NativeFunctionBase
 {
   public:

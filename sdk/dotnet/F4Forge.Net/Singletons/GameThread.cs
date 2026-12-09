@@ -1,20 +1,20 @@
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 using F4Forge.Net.Threading;
 
 namespace F4Forge.Net.Singletons;
 
-/// <summary>Runs synchronous operations on the game thread for one mod context.</summary>
+/// <summary>Runs synchronous operations on the game thread for one plugin context.</summary>
 public sealed class GameThread : IGameSingleton<GameThread>
 {
     private readonly GameThreadScheduler _scheduler;
 
-    private GameThread(ModContext context)
+    private GameThread(PluginContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         _scheduler = new GameThreadScheduler(context.Messages, context.Events, context.Lifetime);
     }
 
-    static GameThread IGameSingleton<GameThread>.Create(ModContext context)
+    static GameThread IGameSingleton<GameThread>.Create(PluginContext context)
     {
         return new GameThread(context);
     }

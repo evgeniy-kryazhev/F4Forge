@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using F4Forge.Net.Events;
 using F4Forge.Net.Input.Events;
 using F4Forge.Net.Interop;
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 
 namespace F4Forge.Net.Tests;
 
@@ -79,9 +79,9 @@ public sealed partial class InputEventTests : IDisposable
     }
 
     [Fact]
-    public void InputSubscriptionsStopWithTheirMod()
+    public void InputSubscriptionsStopWithTheirPlugin()
     {
-        var lifetime = new ModLifetime();
+        var lifetime = new PluginLifetime();
         using var events = new ScopedEvents(_channel, lifetime);
         var presses = 0;
         var holds = 0;

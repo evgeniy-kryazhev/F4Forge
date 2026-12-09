@@ -1,7 +1,7 @@
 # Reusable UI and Papyrus extensions
 
 These capabilities belong to F4Forge and contain no MCM-specific script names, setting formats, or UI assets.
-Engine operations use the existing scheduler, serializer, channels, and mod lifetime.
+Engine operations use the existing scheduler, serializer, channels, and plugin lifetime.
 No new interop exports or central dispatch table entries are required.
 
 ## PrismaUI_F4 views
@@ -17,7 +17,7 @@ if (!await ui.IsAvailableAsync(cancellationToken))
 
 var view = await ui.CreateAsync("MyMod/index.html", message =>
 {
-    context.Events.Publish("mymod.ui.message", message);
+    context.Events.Publish("myplugin.ui.message", message);
 }, cancellationToken);
 await view.WaitUntilReadyAsync(cancellationToken);
 await view.SendAsync("application-defined text");
@@ -25,7 +25,7 @@ await view.ShowAsync();
 ```
 
 JavaScript sends text with `window.f4forge(text)` and receives text in
-`window.f4forgeReceive = function (text) { ... }`. Application serialization is chosen by the mod.
+`window.f4forgeReceive = function (text) { ... }`. Application serialization is chosen by the plugin.
 Renderer callbacks copy borrowed data and queue publication on the game thread.
 Readiness is subscribed before native creation, so immediate completion is supported.
 Dispose detaches callbacks synchronously and schedules unfocus/destruction without retaining managed callback state.
@@ -71,7 +71,7 @@ Shutdown disables bindings before the channel is released, including partial sta
 ## Pause menu and Scaleform
 
 `GamePauseMenu.Register(label, Func<Task>)` adds an independent entry to the standard pause menu.
-Multiple mods can register entries. Selection callbacks use the mod's tracked asynchronous event lifetime.
+Multiple plugins can register entries. Selection callbacks use the plugin's tracked asynchronous event lifetime.
 Disposal removes the entry and its callback; no replacement `MainMenu.swf` is distributed.
 The native pause-menu movie-advance hook reconciles owned entries after the engine updates the list,
 including later `InitList` rebuilds. It preserves other entries and inserts registered items near the top.

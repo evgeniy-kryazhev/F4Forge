@@ -5,44 +5,44 @@ using F4Forge.Net.Serialization;
 using F4Forge.Net.Diagnostics;
 using F4Forge.Net.Singletons;
 
-namespace F4Forge.Net.Mods;
+namespace F4Forge.Net.Plugins;
 
-/// <summary>Directory, shared channels, serializer, and lifetime belonging to one mod.</summary>
-public sealed class ModContext
+/// <summary>Directory, shared channels, serializer, and lifetime belonging to one plugin.</summary>
+public sealed class PluginContext
 {
-    internal ModContext(string directory, IMessageChannel messages, IEventChannel events, IDataSerializer serializer,
-        string? modId = null, ModLifetime? lifetime = null)
+    internal PluginContext(string directory, IMessageChannel messages, IEventChannel events, IDataSerializer serializer,
+        string? pluginId = null, PluginLifetime? lifetime = null)
     {
         Directory = directory;
-        ModId = Path.GetFullPath(modId ?? directory);
-        Lifetime = lifetime ?? new ModLifetime();
+        PluginId = Path.GetFullPath(pluginId ?? directory);
+        Lifetime = lifetime ?? new PluginLifetime();
         CleanupMessages = (messages as ScopedChannel)?.Transport ?? messages;
-        var ownedChannels = new OwnedChannels(ModId, messages, events, Lifetime);
+        var ownedChannels = new OwnedChannels(PluginId, messages, events, Lifetime);
         Messages = ownedChannels;
         Events = ownedChannels;
         Serializer = serializer;
     }
 
-    internal ModLifetime Lifetime { get; }
-    internal string ModId { get; }
-    // Detach must bypass closed mod channels while the native host is still alive.
+    internal PluginLifetime Lifetime { get; }
+    internal string PluginId { get; }
+    // Detach must bypass closed plugin channels while the native host is still alive.
     internal IMessageChannel CleanupMessages { get; }
 
-    /// <summary>Absolute path to the mod directory.</summary>
+    /// <summary>Absolute path to the plugin directory.</summary>
     public string Directory { get; }
 
-    /// <summary>Shared channel with registrations owned by this mod.</summary>
+    /// <summary>Shared channel with registrations owned by this plugin.</summary>
     public IMessageChannel Messages { get; }
 
-    /// <summary>Shared events with subscriptions owned by this mod.</summary>
+    /// <summary>Shared events with subscriptions owned by this plugin.</summary>
     public IEventChannel Events { get; }
 
     /// <summary>The same serializer used for messages, events, arguments and results.</summary>
     public IDataSerializer Serializer { get; }
 
-    /// <summary>Gets this mod context's cached subsystem facade.</summary>
+    /// <summary>Gets this plugin context's cached subsystem facade.</summary>
     /// <typeparam name="T">A supported subsystem facade.</typeparam>
-    /// <returns>The instance of the facade owned by this mod context.</returns>
+    /// <returns>The instance of the facade owned by this plugin context.</returns>
     public T GetSingleton<T>() where T : class, IGameSingleton<T>
     {
         // ConditionalWeakTable may invoke its factory concurrently. Only the stored
@@ -57,7 +57,7 @@ public sealed class ModContext
     /// <summary>Subscribes synchronously using the notification type's event name.</summary>
     /// <typeparam name="T">The notification contract.</typeparam>
     /// <param name="handler">Callback invoked in the publisher's thread.</param>
-    /// <returns>A subscription owned by this mod.</returns>
+    /// <returns>A subscription owned by this plugin.</returns>
     public IDisposable Subscribe<T>(Action<T> handler) where T : IGameEvent
     {
         return Events.Subscribe(handler);
@@ -66,7 +66,7 @@ public sealed class ModContext
     /// <summary>Subscribes asynchronously using the notification type's event name.</summary>
     /// <typeparam name="T">The notification contract.</typeparam>
     /// <param name="handler">Callback tracked through asynchronous completion.</param>
-    /// <returns>A subscription owned by this mod.</returns>
+    /// <returns>A subscription owned by this plugin.</returns>
     public IDisposable Subscribe<T>(Func<T, Task> handler) where T : IGameEvent
     {
         return Events.Subscribe(handler);
@@ -75,7 +75,7 @@ public sealed class ModContext
     /// <summary>Subscribes to a typed notification with cancellation on unsubscription or shutdown.</summary>
     /// <typeparam name="T">The notification contract.</typeparam>
     /// <param name="handler">Callback receiving its subscription's cancellation token.</param>
-    /// <returns>A subscription owned by this mod.</returns>
+    /// <returns>A subscription owned by this plugin.</returns>
     public IDisposable Subscribe<T>(Func<T, CancellationToken, Task> handler) where T : IGameEvent
     {
         return Events.Subscribe(handler);
@@ -85,7 +85,7 @@ public sealed class ModContext
     /// <typeparam name="T">The notification payload.</typeparam>
     /// <param name="name">Event name.</param>
     /// <param name="handler">Synchronous callback; never wait on a thread that needs the channel.</param>
-    /// <returns>A subscription owned by this mod.</returns>
+    /// <returns>A subscription owned by this plugin.</returns>
     public IDisposable Subscribe<T>(string name, Action<T> handler)
     {
         return Events.Subscribe(name, handler);
@@ -95,7 +95,7 @@ public sealed class ModContext
     /// <typeparam name="T">The notification payload.</typeparam>
     /// <param name="name">Event name.</param>
     /// <param name="handler">Callback invoked in the publisher's thread until its first incomplete await.</param>
-    /// <returns>A subscription owned by this mod.</returns>
+    /// <returns>A subscription owned by this plugin.</returns>
     public IDisposable Subscribe<T>(string name, Func<T, Task> handler)
     {
         return Events.Subscribe(name, handler);
@@ -105,7 +105,7 @@ public sealed class ModContext
     /// <typeparam name="T">The notification payload.</typeparam>
     /// <param name="name">Event name.</param>
     /// <param name="handler">Callback receiving its subscription's cancellation token.</param>
-    /// <returns>A subscription owned by this mod.</returns>
+    /// <returns>A subscription owned by this plugin.</returns>
     public IDisposable Subscribe<T>(string name, Func<T, CancellationToken, Task> handler)
     {
         return Events.Subscribe(name, handler);
@@ -113,6 +113,6 @@ public sealed class ModContext
 
     private static class ProxyCache<T> where T : class, IGameSingleton<T>
     {
-        internal static readonly ConditionalWeakTable<ModContext, Lazy<T>> Instances = new();
+        internal static readonly ConditionalWeakTable<PluginContext, Lazy<T>> Instances = new();
     }
 }

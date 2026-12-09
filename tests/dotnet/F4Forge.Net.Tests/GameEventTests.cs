@@ -6,7 +6,7 @@ using F4Forge.Net.Player.Events;
 using F4Forge.Net.Saves.Events;
 using F4Forge.Net.UI.Events;
 using F4Forge.Net.Interop;
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 
 namespace F4Forge.Net.Tests;
 
@@ -98,11 +98,11 @@ public sealed partial class GameEventTests : IDisposable
     }
 
     [Fact]
-    public void ScopedSubscriptionsStopWithTheirMod()
+    public void ScopedSubscriptionsStopWithTheirPlugin()
     {
-        var lifetime = new ModLifetime();
+        var lifetime = new PluginLifetime();
         using var events = new ScopedEvents(_channel, lifetime);
-        var context = new ModContext(@"C:\mods\Example", _channel, events, _channel.Serializer);
+        var context = new PluginContext(@"C:\plugins\Example", _channel, events, _channel.Serializer);
         var count = 0;
         context.Subscribe<ActorDiedEvent>(_ => count++);
         _channel.Publish("game.actor.died", new ActorDiedEvent(0x14, 0, true));
@@ -114,7 +114,7 @@ public sealed partial class GameEventTests : IDisposable
     [Fact]
     public void ContextSubscriptionsValidateEveryHandlerOverload()
     {
-        var context = new ModContext(@"C:\mods\Example", _channel, _channel, _channel.Serializer);
+        var context = new PluginContext(@"C:\plugins\Example", _channel, _channel, _channel.Serializer);
 
         Assert.Throws<ArgumentNullException>(() => context.Subscribe<SaveLoadedEvent>((Action<SaveLoadedEvent>)null!));
         Assert.Throws<ArgumentNullException>(() => context.Subscribe<SaveLoadedEvent>((Func<SaveLoadedEvent, Task>)null!));
@@ -127,9 +127,9 @@ public sealed partial class GameEventTests : IDisposable
     [Fact]
     public async Task ContextSubscriptionsRejectRegistrationAfterShutdown()
     {
-        var lifetime = new ModLifetime();
+        var lifetime = new PluginLifetime();
         using var events = new ScopedEvents(_channel, lifetime);
-        var context = new ModContext(@"C:\mods\Example", _channel, events, _channel.Serializer, lifetime: lifetime);
+        var context = new PluginContext(@"C:\plugins\Example", _channel, events, _channel.Serializer, lifetime: lifetime);
         lifetime.Close();
         await lifetime.Completion.WaitAsync(TimeSpan.FromSeconds(5));
 
@@ -145,7 +145,7 @@ public sealed partial class GameEventTests : IDisposable
     public void SubscriberFailureDoesNotBlockLaterGameSubscribers()
     {
         var count = 0;
-        using var failing = _channel.Subscribe<PlayerLocationChangedEvent>((Action<PlayerLocationChangedEvent>)(_ => throw new InvalidOperationException("Mod failed")));
+        using var failing = _channel.Subscribe<PlayerLocationChangedEvent>((Action<PlayerLocationChangedEvent>)(_ => throw new InvalidOperationException("Plugin failed")));
         using var healthy = _channel.Subscribe<PlayerLocationChangedEvent>(_ => count++);
         _channel.Publish("game.player.location.changed", new PlayerLocationChangedEvent(0, 42));
         Assert.Equal(1, count);

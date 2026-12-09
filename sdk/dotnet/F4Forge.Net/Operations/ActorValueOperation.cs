@@ -19,7 +19,7 @@ public abstract record ActorValueOperation(Actor Actor, ActorValue ActorValue) :
         if (!ReferenceEquals(Actor, Form) || Actor.Session != ActorValue.Session ||
             !ReferenceEquals(ActorValue.Messages, messages))
         {
-            throw new ArgumentException("Actor and value must belong to the same game session and mod scope.");
+            throw new ArgumentException("Actor and value must belong to the same game session and plugin scope.");
         }
     }
 }

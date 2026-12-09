@@ -55,7 +55,7 @@ Properties are read and modified through the VM, preserving getter/setter behavi
 
 ## Values
 
-Arguments accept `null`, `bool`, `int`, finite `float`/`double`, `string`, forms belonging to the current mod, `PapyrusObject`, arrays, and `PapyrusStruct`. Nested values are limited to a depth of 32. Array types are inferred from the function signature; inside `Var`, a new array without an explicit signature is passed as `Var[]`. The returned `PapyrusValue` preserves the array element type in `TypeName`, including for empty arrays.
+Arguments accept `null`, `bool`, `int`, finite `float`/`double`, `string`, forms belonging to the current plugin, `PapyrusObject`, arrays, and `PapyrusStruct`. Nested values are limited to a depth of 32. Array types are inferred from the function signature; inside `Var`, a new array without an explicit signature is passed as `Var[]`. The returned `PapyrusValue` preserves the array element type in `TypeName`, including for empty arrays.
 
 ```csharp
 using F4Forge.Net.Papyrus;
@@ -68,7 +68,7 @@ var data = new PapyrusStruct("UI#MenuData", new Dictionary<string, object?>
 
 Use the VM struct name with `#`; fields are validated against metadata. Omitted fields retain the values created by the VM. Omitted function arguments are left to the VM's invocation mechanism; a missing required argument should cause the VM to reject the call rather than F4Forge supplying a value automatically.
 
-The result is a `PapyrusValue`: `Kind` identifies the populated field among `Boolean`, `Integer`, `Number`, `Text`, `Reference`, `Items`, and `Fields`. `none` also represents the result of a function with no return value. A returned `Reference` can be passed to subsequent client calls; it is an opaque token, not a memory address. Tokens belong to one client and session and are released when the mod stops or the save changes. Each client stores at most 4096 returned references.
+The result is a `PapyrusValue`: `Kind` identifies the populated field among `Boolean`, `Integer`, `Number`, `Text`, `Reference`, `Items`, and `Fields`. `none` also represents the result of a function with no return value. A returned `Reference` can be passed to subsequent client calls; it is an opaque token, not a memory address. Tokens belong to one client and session and are released when the plugin stops or the save changes. Each client stores at most 4096 returned references.
 
 ## Lifetime and Errors
 
@@ -76,11 +76,11 @@ Each call has a 30-second timeout. `CancellationToken` cancels the wait and work
 
 Calls require game data to be ready and save loading to be complete. An unknown script, function, or property, an incompatible argument, VM rejection, or a stale reference causes the task to fail. The VM reports some script execution errors only in its own log without invoking the callback; the timeout applies in those cases. VM bridge errors are reported as `MessageException` with the `papyrus_failed` code; requests rejected by the channel itself retain the channel's error code.
 
-Stopping a mod synchronously closes its native scope. Managed tasks remain tracked by the existing lifetime mechanism until completion. The native queue and VM callbacks hold no pointers to the managed mod. Buffers are copied before the callback returns; the same serializer and shared transport message size limit apply.
+Stopping a plugin synchronously closes its native scope. Managed tasks remain tracked by the existing lifetime mechanism until completion. The native queue and VM callbacks hold no pointers to the managed plugin. Buffers are copied before the callback returns; the same serializer and shared transport message size limit apply.
 
 ## Optional C# Wrapper
 
-A wrapper is an ordinary mod library that calls this same API. For example, a `ShowAsync(name)` method can delegate to `CallStaticAsync("PrismaUI", "Show", [name])`. This requires no new methods, query types, or dependencies in F4Forge. The low-level API remains available without a wrapper.
+A wrapper is an ordinary managed library that calls this same API. For example, a `ShowAsync(name)` method can delegate to `CallStaticAsync("PrismaUI", "Show", [name])`. This requires no new methods, query types, or dependencies in F4Forge. The low-level API remains available without a wrapper.
 
 ## Verification
 

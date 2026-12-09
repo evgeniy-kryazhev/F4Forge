@@ -17,13 +17,13 @@ to `Query` and `Execute`. Both paths use `IMessageChannel` for calls and respons
 The console API is in `F4Forge.Net.Console`; console handlers are not
 `ICommand<TResult>` commands and retain the synchronous `AddHandler` contract.
 
-The `Form`, `Reference`, and `Actor` types store object identity within the mod's scope.
+The `Form`, `Reference`, and `Actor` types store object identity within the plugin's scope.
 `IFormType<T>` defines validation of the stored description through `Matches` and creation
 of a typed wrapper through `Create`. The shared `Objects.Query` executor uses
 this contract without a type table. `Is<T>()` and `As<T>()` check the stored description;
 the native operation checks the current game state when the object is actually accessed.
 
-The shared `IOperation` defines `MethodName`, `Arguments`, and an optional `Validate(IMessageChannel)` method. The executor validates arguments and the mod scope, then calls the existing channel. Only `Arguments` are serialized. The compiler infers the result type from the contract; there is no reflection, method table, or additional interop export.
+The shared `IOperation` defines `MethodName`, `Arguments`, and an optional `Validate(IMessageChannel)` method. The executor validates arguments and the plugin scope, then calls the existing channel. Only `Arguments` are serialized. The compiler infers the result type from the contract; there is no reflection, method table, or additional interop export.
 
 ```csharp
 using F4Forge.Net.Actors.Commands;
@@ -54,13 +54,13 @@ using F4Forge.Net.Operations;
 
 public sealed record GetInventoryCount(uint OwnerFormId) : IQuery<int>
 {
-    public string MethodName => "mymod.inventory.count";
+    public string MethodName => "myplugin.inventory.count";
     public object Arguments => new { OwnerFormId };
 }
 
 public sealed record SetInventoryLimit(int Limit) : ICommand<bool>
 {
-    public string MethodName => "mymod.inventory.set_limit";
+    public string MethodName => "myplugin.inventory.set_limit";
     public object Arguments => new { Limit };
 }
 ```
@@ -69,7 +69,7 @@ Calls: `context.Messages.Query(new GetInventoryCount(ownerId))` and `context.Mes
 
 Keep shared contracts, the executor, and abstract bases in the SDK's root
 [`Operations/`](../sdk/dotnet/F4Forge.Net/Operations/) directory. `FormOperation`
-checks that a form belongs to the mod's channel. `ActorValueOperation` adds a check
+checks that a form belongs to the plugin's channel. `ActorValueOperation` adds a check
 that the actor and actor value definition share a session; both `GetActorValue`
 and `SetActorBaseValue` reuse it while declaring their own query or command contract.
 
@@ -111,4 +111,4 @@ bool applied = await context.GetSingleton<GameThread>().RunAsync(() =>
 }, cancellationToken);
 ```
 
-Cancellation before the block starts prevents execution; a synchronous operation that has already started is not forcibly interrupted. The mod's channel rejects calls after shutdown. A contract may hold a safe managed object representation, but not a native pointer. Resolve objects again after loading a save.
+Cancellation before the block starts prevents execution; a synchronous operation that has already started is not forcibly interrupted. The plugin's channel rejects calls after shutdown. A contract may hold a safe managed object representation, but not a native pointer. Resolve objects again after loading a save.

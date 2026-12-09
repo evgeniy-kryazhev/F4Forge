@@ -27,7 +27,7 @@ void OnMessage(Runtime& runtime, const Message& message)
 const AdapterRegistration adapter({"lifecycle.game", OnMessage, [] {
     std::lock_guard lock(stateMutex);
     runtimeLoaded = false;
-}, 100}); // Attach sources and reset subsystem state before notifying mods.
+}, 100}); // Attach sources and reset subsystem state before notifying plugins.
 
 }
 }

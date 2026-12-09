@@ -1,4 +1,4 @@
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 using F4Forge.Net.Singletons;
 
 namespace F4Forge.Net.Objects;
@@ -6,14 +6,14 @@ namespace F4Forge.Net.Objects;
 /// <summary>Queries active data plugins, including light plugins.</summary>
 public sealed class GamePluginFiles : IGameSingleton<GamePluginFiles>
 {
-    private readonly ModContext _context;
+    private readonly PluginContext _context;
 
-    private GamePluginFiles(ModContext context)
+    private GamePluginFiles(PluginContext context)
     {
         _context = context;
     }
 
-    static GamePluginFiles IGameSingleton<GamePluginFiles>.Create(ModContext context) => new(context);
+    static GamePluginFiles IGameSingleton<GamePluginFiles>.Create(PluginContext context) => new(context);
 
     /// <summary>Checks whether an ESP, ESM, or ESL is active in the current load order.</summary>
     /// <param name="name">Plugin filename.</param>

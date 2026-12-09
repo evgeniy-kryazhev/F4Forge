@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using F4Forge.Net.Interop;
 using F4Forge.Net.Messaging;
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 using F4Forge.Net.Objects;
 using F4Forge.Net.Papyrus;
 using F4Forge.Net.Serialization;
@@ -67,7 +67,7 @@ public sealed partial class PapyrusTests
                 new PapyrusStruct("UI#MenuData", new Dictionary<string, object?> { ["depth"] = 4 })]);
         Assert.Equal("done 🌍", result.Text);
         await Assert.ThrowsAsync<ArgumentException>(() => fixture.Context.GetSingleton<GamePapyrus>().CallStaticAsync("Probe", "Values", [float.NaN]));
-        var foreign = new Form(new ModContext(Path.GetTempPath(), fixture.Channel, fixture.Channel, fixture.Channel.Serializer).Messages, form.Snapshot);
+        var foreign = new Form(new PluginContext(Path.GetTempPath(), fixture.Channel, fixture.Channel, fixture.Channel.Serializer).Messages, form.Snapshot);
         await Assert.ThrowsAsync<ArgumentException>(() => fixture.Context.GetSingleton<GamePapyrus>().CallStaticAsync("Probe", "Values", [foreign]));
     }
 
@@ -165,15 +165,15 @@ public sealed partial class PapyrusTests
         private readonly IDisposable _forget;
         private readonly IDisposable _release;
         internal NativeChannel Channel { get; }
-        internal ModLifetime Lifetime { get; } = new();
-        internal ModContext Context { get; }
+        internal PluginLifetime Lifetime { get; } = new();
+        internal PluginContext Context { get; }
         internal int Forgotten { get; private set; }
         internal int Released { get; private set; }
 
         internal Fixture(bool binary)
         {
             Channel = binary ? new NativeChannel(CreateBinary(), new TaggedSerializer()) : new NativeChannel(Create());
-            Context = new ModContext(Path.GetTempPath(), Channel, Channel, Channel.Serializer, lifetime: Lifetime);
+            Context = new PluginContext(Path.GetTempPath(), Channel, Channel, Channel.Serializer, lifetime: Lifetime);
             _forget = Channel.Register<JsonElement, bool>("papyrus.forget", _ =>
             {
                 Forgotten++;

@@ -7,7 +7,7 @@ namespace F4Forge.Net.Hosting;
 
 internal static unsafe class Bootstrap
 {
-    private static ModLoader? _loader;
+    private static PluginLoader? _loader;
     private static readonly object Gate = new();
     private static Task _cleanup = Task.CompletedTask;
     private static NativeChannel? _channel;
@@ -36,16 +36,16 @@ internal static unsafe class Bootstrap
                 {
                     return 1;
                 }
-                var pluginDirectory = Path.GetFullPath(new string(arguments->Directory));
-                var directory = Path.Combine(pluginDirectory, "F4Forge");
+                var f4sePluginDirectory = Path.GetFullPath(new string(arguments->Directory));
+                var directory = Path.Combine(f4sePluginDirectory, "F4Forge");
                 System.IO.Directory.CreateDirectory(directory);
                 var channel = new NativeChannel(arguments->Channel);
                 _channel = channel;
-                _loader = new ModLoader(channel, channel, channel.Serializer,
+                _loader = new PluginLoader(channel, channel, channel.Serializer,
                     message => Log(directory, message), message => Log(directory, message));
-                var modDirectory = Path.GetFullPath(Path.Combine(pluginDirectory, "..", "..", "F4ForgeNet"));
+                var managedPluginDirectory = Path.GetFullPath(Path.Combine(f4sePluginDirectory, "..", "..", "F4ForgeNet"));
                 StartupApiReport.Log(channel, message => Log(directory, message));
-                _loader.LoadDirectory(modDirectory);
+                _loader.LoadDirectory(managedPluginDirectory);
             }
             return 0;
         }

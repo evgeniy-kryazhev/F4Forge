@@ -12,7 +12,7 @@ public interface IOperation
     object? Arguments { get; }
 
     /// <summary>Validates arguments and ownership before entering the transport.</summary>
-    /// <param name="messages">The mod-owned channel executing this operation.</param>
+    /// <param name="messages">The plugin-owned channel executing this operation.</param>
     void Validate(IMessageChannel messages)
     {
     }

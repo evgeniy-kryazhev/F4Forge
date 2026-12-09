@@ -1,5 +1,5 @@
 using System.Text;
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 using F4Forge.Net.Singletons;
 
 namespace F4Forge.Net.Resources;
@@ -7,14 +7,14 @@ namespace F4Forge.Net.Resources;
 /// <summary>Reads small files through the engine resource system, including BA2 archives.</summary>
 public sealed class GameResources : IGameSingleton<GameResources>
 {
-    private readonly ModContext _context;
+    private readonly PluginContext _context;
 
-    private GameResources(ModContext context)
+    private GameResources(PluginContext context)
     {
         _context = context;
     }
 
-    static GameResources IGameSingleton<GameResources>.Create(ModContext context) => new(context);
+    static GameResources IGameSingleton<GameResources>.Create(PluginContext context) => new(context);
 
     /// <summary>Reads a text resource up to 128 KiB, honoring UTF-8 and UTF-16 byte-order marks.</summary>
     /// <param name="path">Path relative to game resources, without a Data prefix.</param>

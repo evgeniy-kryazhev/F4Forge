@@ -54,7 +54,7 @@ use each type with `context.GetSingleton<T>()`.
 | `GamePapyrus` | `F4Forge.Net.Papyrus` |
 | `GameThread` | `F4Forge.Net.Singletons` |
 
-For example, resolve the console and Papyrus facades from a mod context:
+For example, resolve the console and Papyrus facades from a plugin context:
 
 ```csharp
 using F4Forge.Net.Console;

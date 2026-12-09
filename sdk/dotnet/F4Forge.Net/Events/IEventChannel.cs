@@ -8,7 +8,7 @@ public interface IEventChannel
     /// <param name="data">Event data supported by the shared serializer.</param>
     void Publish<T>(string name, T data);
 
-    /// <summary>Subscribes in registration order until disposal or mod shutdown.</summary>
+    /// <summary>Subscribes in registration order until disposal or plugin shutdown.</summary>
     /// <param name="name">Event name.</param>
     /// <param name="handler">Synchronous callback; never wait on a thread that needs the channel.</param>
     /// <returns>An owned subscription. Disposal waits for active delivery except when called from that delivery.</returns>
@@ -17,7 +17,7 @@ public interface IEventChannel
     /// <summary>Starts an async notification without waiting for completion.</summary>
     /// <param name="name">Event name.</param>
     /// <param name="handler">Callback invoked in the publisher's thread until its first incomplete await.</param>
-    /// <returns>A subscription disposed automatically when its mod stops.</returns>
+    /// <returns>A subscription disposed automatically when its plugin stops.</returns>
     IDisposable Subscribe<T>(string name, Func<T, Task> handler);
 
     /// <summary>Starts a cancellable async notification without delaying the engine.</summary>

@@ -23,7 +23,7 @@ using F4Forge.Net.Player.Events;
 using F4Forge.Net.Saves.Events;
 using F4Forge.Net.Logging;
 
-// Inside IMod.StartAsync(ModContext context, CancellationToken cancellationToken):
+// Inside IPlugin.StartAsync(PluginContext context, CancellationToken cancellationToken):
 context.Subscribe<SaveLoadedEvent>(notification =>
 {
     context.LogInfo($"Save loaded: {notification.Success}");
@@ -44,7 +44,7 @@ context.Subscribe<PlayerLocationChangedEvent>(notification =>
 ```
 
 All subscription overloads return `IDisposable`. Subscriptions made through `context.Events`
-are removed when the mod stops. Disposing a subscription early is also supported.
+are removed when the plugin stops. Disposing a subscription early is also supported.
 
 ## Available notifications
 
@@ -89,7 +89,7 @@ Host shutdown must run outside event handlers, as for the rest of the SDK.
 Callbacks start in the engine publisher's thread, which may differ between sources.
 Async callbacks are tracked without making the publisher wait for their continuations.
 No history is replayed and no automatic game-thread scheduling is performed.
-Keep handlers short and never wait for another thread that needs the channel. A mod
+Keep handlers short and never wait for another thread that needs the channel. A plugin
 subscriber's exception is logged without preventing delivery to other subscribers.
 
 Location interception uses `RE::VTABLE::GameScript__BasicEventHandler[16]`, resolved by
@@ -110,7 +110,7 @@ To add another event adapter, add a file under its subsystem's `events/` directo
 An adapter can attach a new engine sink after `Runtime::DataReady()` becomes true.
 Use `Runtime::Invoke` at native callback boundaries and publish copied values through
 `Runtime::Publish`. Never retain borrowed engine event pointers. Lifecycle publication
-has order 100 so the other adapters attach before mods receive readiness notifications.
+has order 100 so the other adapters attach before plugins receive readiness notifications.
 Save correlation resets run at order 50, before general lifecycle notifications.
 Add its record implementing `IGameEvent` under that subsystem's SDK `Events/`
 directory, with `EventName` matching the native publication. No extra subscription

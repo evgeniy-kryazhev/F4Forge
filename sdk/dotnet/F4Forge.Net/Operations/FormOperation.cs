@@ -19,7 +19,7 @@ public abstract record FormOperation(Form Form) : IOperation
         ArgumentNullException.ThrowIfNull(Form);
         if (!ReferenceEquals(Form.Messages, messages))
         {
-            throw new ArgumentException("The form must belong to the channel's mod scope.", nameof(messages));
+            throw new ArgumentException("The form must belong to the channel's plugin scope.", nameof(messages));
         }
     }
 }

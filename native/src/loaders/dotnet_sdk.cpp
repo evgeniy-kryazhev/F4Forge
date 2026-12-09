@@ -159,7 +159,7 @@ ManagedEntrypoints LoadManagedEntrypoints()
 
 void Start(f4forge::Channel& channel, const std::filesystem::path& directory)
 {
-    // The default load context retains the SDK across stops of the mod loader.
+    // The default load context retains the SDK across stops of the plugin loader.
     static const auto managed = LoadManagedEntrypoints();
     stopManaged = managed.stop;
     const BootstrapArguments arguments{channel.Binding(), directory.c_str()};

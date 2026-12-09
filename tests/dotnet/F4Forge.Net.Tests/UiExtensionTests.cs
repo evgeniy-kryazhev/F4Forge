@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using F4Forge.Net.Interop;
 using F4Forge.Net.Messaging;
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 using F4Forge.Net.Papyrus;
 using F4Forge.Net.Serialization;
 using F4Forge.Net.UI;
@@ -128,7 +128,7 @@ public sealed partial class UiExtensionTests
     }
 
     [Fact]
-    public async Task ModShutdownRevokesPauseMenuEntryAndPreventsLateSelection()
+    public async Task PluginShutdownRevokesPauseMenuEntryAndPreventsLateSelection()
     {
         await using var fixture = new Fixture(false);
         string? scope = null;
@@ -193,13 +193,13 @@ public sealed partial class UiExtensionTests
     {
         private readonly IDisposable _gameThread;
         internal NativeChannel Channel { get; }
-        internal ModLifetime Lifetime { get; } = new();
-        internal ModContext Context { get; }
+        internal PluginLifetime Lifetime { get; } = new();
+        internal PluginContext Context { get; }
 
         internal Fixture(bool binary)
         {
             Channel = binary ? new NativeChannel(CreateBinary(), new TaggedSerializer()) : new NativeChannel(Create());
-            Context = new ModContext(Path.GetTempPath(), Channel, Channel, Channel.Serializer, lifetime: Lifetime);
+            Context = new PluginContext(Path.GetTempPath(), Channel, Channel, Channel.Serializer, lifetime: Lifetime);
             _gameThread = Channel.Register<object?, bool>("threading.is_game_thread", _ => true);
         }
 

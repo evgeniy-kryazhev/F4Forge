@@ -58,7 +58,7 @@ DataValue Call(f4forge::Channel& channel, std::string method, DataValue argument
 
 DataValue Record(std::string owner, std::string name, bool success = true)
 {
-    return {{"modId", owner}, {"name", name}, {"id", "operation"}, {"parentId", "parent"},
+    return {{"pluginId", owner}, {"name", name}, {"id", "operation"}, {"parentId", "parent"},
         {"kind", "message.call"}, {"elapsedMilliseconds", 1.5}, {"success", success},
         {"exceptionType", "ExampleError"}, {"message", "Error 🌍"}, {"stackTrace", "Example stack"}};
 }
@@ -70,20 +70,22 @@ void Diagnostics(std::shared_ptr<const f4forge::IDataSerializer> serializer)
     int failures = 0;
     store.SetErrorSink([&](std::string_view text) {
         ++failures;
-        Require(text.find("Mod A") != std::string_view::npos, "Missing diagnostic owner");
-        Require(!store.Operations("Mod A", 1).empty(), "Sink ran before record was visible");
+        Require(text.find("Plugin A") != std::string_view::npos, "Missing diagnostic owner");
+        Require(!store.Operations("Plugin A", 1).empty(), "Sink ran before record was visible");
         throw std::runtime_error("Logger failed");
     });
     {
         f4forge::diagnostics::Service service(channel, store);
-        Require(Call(channel, "diagnostics.record", Record("Mod A", "nested", false)).at("value") == true, "Logger failure escaped diagnostics");
+        Require(Call(channel, "diagnostics.record", Record("Plugin A", "nested", false)).at("value") == true, "Logger failure escaped diagnostics");
         Require(failures == 1, "Failure was not logged");
         store.SetErrorSink({});
         for (int index = 0; index < 300; ++index) {
-            store.Record(Record(index % 2 == 0 ? "Mod A" : "Mod B", std::to_string(index)));
+            store.Record(Record(index % 2 == 0 ? "Plugin A" : "Plugin B", std::to_string(index)));
         }
         Require(store.Operations("", 256).size() == 256, "Diagnostic history is not bounded");
-        Require(store.Operations("Mod A", 1).at(0).at("name") == "298", "Owner filter or newest-first ordering failed");
+        Require(store.Operations("Plugin A", 1).at(0).at("name") == "298", "Owner filter or newest-first ordering failed");
+        const auto filtered = Call(channel, "diagnostics.operations", {{"pluginId", "Plugin A"}, {"maximum", 1}});
+        Require(filtered.at("value").at(0).at("pluginId") == "Plugin A", "The diagnostic query did not filter by plugin ID");
         Require(Throws([&] { store.Operations("", 0); }), "Invalid limit was accepted");
         auto invalid = Record("", "test");
         Require(Call(channel, "diagnostics.record", invalid).at("success") == false, "Empty owner was accepted");
@@ -92,7 +94,7 @@ void Diagnostics(std::shared_ptr<const f4forge::IDataSerializer> serializer)
         for (int index = 0; index < 80; ++index) {
             store.Record(large);
         }
-        const auto history = Call(channel, "diagnostics.operations", {{"modId", "Large"}, {"maximum", 256}});
+        const auto history = Call(channel, "diagnostics.operations", {{"pluginId", "Large"}, {"maximum", 256}});
         Require(history.at("success") == true && !history.at("value").empty() && history.at("value").size() < 80, "Large history did not fit transport limits");
         store.Hook("example", "vtable", "failed", "Not executable");
         Require(Call(channel, "diagnostics.hooks", nullptr).at("value").at(0).at("state") == "failed", "Hook status was lost");

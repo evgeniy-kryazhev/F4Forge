@@ -3,7 +3,7 @@ using F4Forge.Net.Messaging;
 
 namespace F4Forge.Net.Console;
 
-/// <summary>Mod-owned aliases entered directly into the Fallout 4 console.</summary>
+/// <summary>Plugin-owned aliases entered directly into the Fallout 4 console.</summary>
 public sealed partial class GameConsole : IConsole
 {
     private readonly IMessageChannel _messages;
@@ -27,7 +27,7 @@ public sealed partial class GameConsole : IConsole
         {
             throw new InvalidOperationException($"Command alias is unavailable: {alias}");
         }
-        // Register through the mod's scoped channel so unload and startup rollback
+        // Register through the plugin's scoped channel so unload and startup rollback
         // use the same callback barrier as all other message handlers.
         return _messages.Register<ConsoleInvocation, ConsoleResult>("console.command." + normalizedAlias, invocation =>
         {

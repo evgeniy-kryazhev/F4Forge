@@ -105,7 +105,7 @@ public sealed partial class ChannelTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ModLoaderLoadsOrRollsBackPartialStartup(bool failStartup)
+    public async Task PluginLoaderLoadsOrRollsBackPartialStartup(bool failStartup)
     {
         var root = Path.Combine(Path.GetTempPath(), "F4ForgeTests", Guid.NewGuid().ToString("N"));
         var directory = Path.Combine(root, "Fixture");
@@ -117,7 +117,7 @@ public sealed partial class ChannelTests : IDisposable
             File.WriteAllText(Path.Combine(directory, "fail-start"), "");
         }
         var errors = new List<string>();
-        await using var loader = new ModLoader(_channel, _channel, _channel.Serializer, errors.Add);
+        await using var loader = new PluginLoader(_channel, _channel, _channel.Serializer, errors.Add);
         try
         {
             loader.LoadDirectory(root);

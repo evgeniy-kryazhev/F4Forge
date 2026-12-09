@@ -12,7 +12,7 @@ internal sealed unsafe class NativeChannel : IMessageChannel, IEventChannel
 {
     private const int MaximumMessageBytes = 1024 * 1024;
     private readonly ChannelBinding _binding;
-    private readonly F4Forge.Net.Mods.ModLifetime _notifications = new();
+    private readonly F4Forge.Net.Plugins.PluginLifetime _notifications = new();
     private readonly object _transportGate = new();
     private int _activeCalls;
     private bool _detaching;
@@ -273,9 +273,9 @@ internal sealed unsafe class NativeChannel : IMessageChannel, IEventChannel
             try
             {
                 using var invocation = callback.Lifetime?.Enter();
-                using var ownership = callback.ModId is null ? null : DiagnosticTrace.Bind(callback.ModId, callback.Lifetime);
+                using var ownership = callback.PluginId is null ? null : DiagnosticTrace.Bind(callback.PluginId, callback.Lifetime);
                 var payload = new ReadOnlySpan<byte>(data, (int)length).ToArray();
-                response = DiagnosticTrace.Run(callback.ModId, callback.Subscribe ? "event.handle" : "message.handle",
+                response = DiagnosticTrace.Run(callback.PluginId, callback.Subscribe ? "event.handle" : "message.handle",
                     callback.Name, callback.Record, () => callback.Handler(payload));
             }
             catch (ObjectDisposedException) when (callback.Subscribe && callback.Lifetime?.Token.IsCancellationRequested == true)
@@ -308,7 +308,7 @@ internal sealed unsafe class NativeChannel : IMessageChannel, IEventChannel
     }
 
     private sealed record Callback(IDataSerializer Serializer, Func<byte[], byte[]> Handler,
-        string? ModId, F4Forge.Net.Mods.ModLifetime? Lifetime, string Name, bool Subscribe, Action<DiagnosticRecord> Record);
+        string? PluginId, F4Forge.Net.Plugins.PluginLifetime? Lifetime, string Name, bool Subscribe, Action<DiagnosticRecord> Record);
 
     private sealed class ResponseBuffer
     {

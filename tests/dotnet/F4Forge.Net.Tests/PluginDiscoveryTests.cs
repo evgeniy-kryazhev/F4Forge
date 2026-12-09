@@ -4,7 +4,7 @@ using F4Forge.Net.Interop;
 
 namespace F4Forge.Net.Tests;
 
-public sealed partial class ModDiscoveryTests : IDisposable
+public sealed partial class PluginDiscoveryTests : IDisposable
 {
     private readonly NativeChannel _channel = new(Create());
     private readonly string _root = Path.Combine(Path.GetTempPath(), "F4ForgeTests", Guid.NewGuid().ToString("N"), "F4ForgeNet");
@@ -22,9 +22,9 @@ public sealed partial class ModDiscoveryTests : IDisposable
     {
         var directory = DeployFixture(relativeDirectory);
         // Assembly discovery must not depend on the filename matching its folder or assembly name.
-        File.Move(Path.Combine(directory, "Fixture.dll"), Path.Combine(directory, "AnyModName.DLL"));
+        File.Move(Path.Combine(directory, "Fixture.dll"), Path.Combine(directory, "AnyPluginName.DLL"));
         var errors = new List<string>();
-        await using var loader = new ModLoader(_channel, _channel, _channel.Serializer, errors.Add);
+        await using var loader = new PluginLoader(_channel, _channel, _channel.Serializer, errors.Add);
 
         loader.LoadDirectory(_root);
 
@@ -44,7 +44,7 @@ public sealed partial class ModDiscoveryTests : IDisposable
         File.Copy(Path.Combine(AppContext.BaseDirectory, "F4Forge.TestTransport.dll"),
             Path.Combine(directory, "NativeDependency.dll"));
         var errors = new List<string>();
-        await using var loader = new ModLoader(_channel, _channel, _channel.Serializer, errors.Add);
+        await using var loader = new PluginLoader(_channel, _channel, _channel.Serializer, errors.Add);
 
         loader.LoadDirectory(_root);
 
@@ -54,13 +54,13 @@ public sealed partial class ModDiscoveryTests : IDisposable
     }
 
     [Fact]
-    public async Task FailedModDoesNotPreventLoadingAnotherDll()
+    public async Task FailedPluginDoesNotPreventLoadingAnotherDll()
     {
         var failedDirectory = DeployFixture("A-Failed");
         File.WriteAllText(Path.Combine(failedDirectory, "fail-start"), "");
         var workingDirectory = DeployFixture("B-Working/Nested");
         var errors = new List<string>();
-        await using var loader = new ModLoader(_channel, _channel, _channel.Serializer, errors.Add);
+        await using var loader = new PluginLoader(_channel, _channel, _channel.Serializer, errors.Add);
 
         loader.LoadDirectory(_root);
 
@@ -71,10 +71,10 @@ public sealed partial class ModDiscoveryTests : IDisposable
     }
 
     [Fact]
-    public async Task CreatesMissingModDirectory()
+    public async Task CreatesMissingPluginDirectory()
     {
         var errors = new List<string>();
-        await using var loader = new ModLoader(_channel, _channel, _channel.Serializer, errors.Add);
+        await using var loader = new PluginLoader(_channel, _channel, _channel.Serializer, errors.Add);
 
         loader.LoadDirectory(_root);
 

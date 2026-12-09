@@ -1,4 +1,4 @@
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 using F4Forge.Net.Operations;
 using F4Forge.Net.UI.Queries;
 
@@ -8,9 +8,9 @@ namespace F4Forge.Net.UI;
 public static class UIExtensions
 {
     /// <summary>Reads whether the Escape pause menu is open. Call on the game thread or through context.GetSingleton&lt;GameThread&gt;().RunAsync.</summary>
-    /// <param name="context">The mod context owning the message channel.</param>
+    /// <param name="context">The plugin context owning the message channel.</param>
     /// <returns>True when PauseMenu is on the menu stack; false when closed or the engine UI is unavailable.</returns>
-    public static bool IsPauseMenuOpen(this ModContext context)
+    public static bool IsPauseMenuOpen(this PluginContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         return context.Messages.Query(new IsPauseMenuOpen());

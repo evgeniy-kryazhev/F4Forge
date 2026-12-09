@@ -1,12 +1,12 @@
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 using F4Forge.Net.Singletons;
 
 namespace F4Forge.Net.UI;
 
-/// <summary>A revocable Prisma view with callbacks scoped to its owning mod.</summary>
+/// <summary>A revocable Prisma view with callbacks scoped to its owning plugin.</summary>
 public sealed class PrismaView : IDisposable
 {
-    private readonly ModContext _context;
+    private readonly PluginContext _context;
     private readonly string _scope = Guid.NewGuid().ToString("N");
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly IDisposable _readiness;
@@ -14,7 +14,7 @@ public sealed class PrismaView : IDisposable
     private int _closed;
     private bool _created;
 
-    internal PrismaView(ModContext context, Action<string> onMessage)
+    internal PrismaView(PluginContext context, Action<string> onMessage)
     {
         _context = context;
         _readiness = context.Subscribe<ReadyNotification>("prisma.ready", notification =>

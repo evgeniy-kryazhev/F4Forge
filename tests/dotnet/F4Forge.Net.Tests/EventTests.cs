@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 using F4Forge.Net.Interop;
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 
 namespace F4Forge.Net.Tests;
 
@@ -150,9 +150,9 @@ public sealed partial class EventTests : IDisposable
     }
 
     [Fact]
-    public void StoppingModClosesBothChannelsAndRemovesSubscriptions()
+    public void StoppingPluginClosesBothChannelsAndRemovesSubscriptions()
     {
-        var lifetime = new ModLifetime();
+        var lifetime = new PluginLifetime();
         using var messages = new ScopedChannel(_channel, lifetime);
         using var events = new ScopedEvents(_channel, lifetime);
         var received = 0;

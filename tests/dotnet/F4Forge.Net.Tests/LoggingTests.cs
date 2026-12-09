@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using F4Forge.Net.Interop;
 using F4Forge.Net.Logging;
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 
 namespace F4Forge.Net.Tests;
 
@@ -27,7 +27,7 @@ public sealed partial class LoggingTests : IDisposable
             received = request;
             return true;
         });
-        var context = new ModContext(@"C:\mods\HelloMod\", _channel, _channel, _channel.Serializer);
+        var context = new PluginContext(@"C:\plugins\HelloPlugin\", _channel, _channel, _channel.Serializer);
         const string message = "Hello 🌍 {value}";
         switch (level)
         {
@@ -41,13 +41,13 @@ public sealed partial class LoggingTests : IDisposable
                 context.LogError(message);
                 break;
         }
-        Assert.Equal(new LogRequest(level, "HelloMod", message), received);
+        Assert.Equal(new LogRequest(level, "HelloPlugin", message), received);
     }
 
     [Fact]
     public void ExtensionsRejectNullMessage()
     {
-        var context = new ModContext(@"C:\mods\HelloMod", _channel, _channel, _channel.Serializer);
+        var context = new PluginContext(@"C:\plugins\HelloPlugin", _channel, _channel, _channel.Serializer);
         Assert.Throws<ArgumentNullException>(() => context.LogInfo(null!));
     }
 

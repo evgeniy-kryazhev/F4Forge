@@ -6,7 +6,7 @@ using F4Forge.Net.Events;
 using F4Forge.Net.Interception;
 using F4Forge.Net.Interop;
 using F4Forge.Net.Messaging;
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 using F4Forge.Net.Objects;
 using F4Forge.Net.Objects.Queries;
 using F4Forge.Net.Papyrus;
@@ -16,7 +16,7 @@ namespace F4Forge.Net.Tests;
 public sealed partial class ServiceSingletonTests : IAsyncLifetime
 {
     private readonly NativeChannel _channel = new(Create());
-    private readonly List<ModLifetime> _lifetimes = [];
+    private readonly List<PluginLifetime> _lifetimes = [];
 
     [LibraryImport("F4Forge.TestTransport", EntryPoint = "TestCreate")]
     private static partial ChannelBinding Create();
@@ -35,8 +35,8 @@ public sealed partial class ServiceSingletonTests : IAsyncLifetime
         AssertContextOwnership<GameObjects>(first, second);
         AssertContextOwnership<GameInterception>(first, second);
         AssertContextOwnership<GamePapyrus>(first, second);
-        Assert.Equal(Path.GetFullPath(@"C:\mods\Services\First.dll"), first.GetSingleton<GameDiagnostics>().ModId);
-        Assert.Equal(Path.GetFullPath(@"C:\mods\Services\Second.dll"), second.GetSingleton<GameDiagnostics>().ModId);
+        Assert.Equal(Path.GetFullPath(@"C:\plugins\Services\First.dll"), first.GetSingleton<GameDiagnostics>().PluginId);
+        Assert.Equal(Path.GetFullPath(@"C:\plugins\Services\Second.dll"), second.GetSingleton<GameDiagnostics>().PluginId);
         Assert.IsAssignableFrom<IConsole>(first.GetSingleton<GameConsole>());
     }
 
@@ -63,7 +63,7 @@ public sealed partial class ServiceSingletonTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task PapyrusUsesRawCleanupTransportAfterModScopeCloses()
+    public async Task PapyrusUsesRawCleanupTransportAfterPluginScopeCloses()
     {
         var context = CreateContext("Cleanup.dll");
         var releases = 0;
@@ -106,17 +106,17 @@ public sealed partial class ServiceSingletonTests : IAsyncLifetime
         Assert.Throws<ObjectDisposedException>(() => context.GetSingleton<GameInterception>().Register<int, int>("closed", value => value));
     }
 
-    private ModContext CreateContext(string modName)
+    private PluginContext CreateContext(string pluginName)
     {
-        var lifetime = new ModLifetime();
+        var lifetime = new PluginLifetime();
         _lifetimes.Add(lifetime);
         var messages = new ScopedChannel(_channel, lifetime);
         var events = new ScopedEvents(_channel, lifetime);
-        return new ModContext(@"C:\mods\Services", messages, events, _channel.Serializer,
-            Path.Combine(@"C:\mods\Services", modName), lifetime);
+        return new PluginContext(@"C:\plugins\Services", messages, events, _channel.Serializer,
+            Path.Combine(@"C:\plugins\Services", pluginName), lifetime);
     }
 
-    private static void AssertContextOwnership<T>(ModContext first, ModContext second)
+    private static void AssertContextOwnership<T>(PluginContext first, PluginContext second)
         where T : class, F4Forge.Net.Singletons.IGameSingleton<T>
     {
         var service = first.GetSingleton<T>();
@@ -128,7 +128,7 @@ public sealed partial class ServiceSingletonTests : IAsyncLifetime
     {
         public static int CreationCount;
 
-        public static CreationProbe Create(ModContext context)
+        public static CreationProbe Create(PluginContext context)
         {
             Interlocked.Increment(ref CreationCount);
             // Widen the overlap between concurrent first lookups without blocking on another factory.

@@ -1,9 +1,9 @@
 using F4Forge.Net.Diagnostics;
 using F4Forge.Net.Events;
 
-namespace F4Forge.Net.Mods;
+namespace F4Forge.Net.Plugins;
 
-internal sealed class ScopedEvents(IEventChannel events, ModLifetime lifetime,
+internal sealed class ScopedEvents(IEventChannel events, PluginLifetime lifetime,
     Action<DiagnosticRecord>? record = null, Action<string>? report = null) : IEventChannel, IDisposable
 {
     public void Publish<T>(string name, T data)

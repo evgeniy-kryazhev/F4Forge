@@ -8,7 +8,7 @@ using F4Forge.Net.Hosting;
 using F4Forge.Net.Interception;
 using F4Forge.Net.Interop;
 using F4Forge.Net.Messaging;
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 using F4Forge.Net.Saves.Events;
 using F4Forge.Net.Singletons;
 
@@ -17,13 +17,13 @@ namespace F4Forge.Net.Tests;
 public sealed partial class AsyncLifecycleTests : IDisposable
 {
     private readonly NativeChannel _channel = new(Create());
-    private readonly ModLifetime _lifetime = new();
+    private readonly PluginLifetime _lifetime = new();
     private readonly List<IDisposable> _nativeRegistrations = [];
     private readonly ConcurrentQueue<DiagnosticRecord> _records = new();
     private readonly ConcurrentQueue<string> _errors = new();
     private readonly ScopedChannel _messages;
     private readonly ScopedEvents _events;
-    private readonly ModContext _context;
+    private readonly PluginContext _context;
 
     [LibraryImport("F4Forge.TestTransport", EntryPoint = "TestCreate")]
     private static partial ChannelBinding Create();
@@ -35,7 +35,7 @@ public sealed partial class AsyncLifecycleTests : IDisposable
     {
         _messages = new ScopedChannel(_channel, _lifetime);
         _events = new ScopedEvents(_channel, _lifetime, _records.Enqueue, _errors.Enqueue);
-        _context = new ModContext(Path.GetTempPath(), _messages, _events, _channel.Serializer, "AsyncExample.dll", _lifetime);
+        _context = new PluginContext(Path.GetTempPath(), _messages, _events, _channel.Serializer, "AsyncExample.dll", _lifetime);
     }
 
     private static TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -88,7 +88,7 @@ public sealed partial class AsyncLifecycleTests : IDisposable
     {
         var entered = Signal();
         var release = Signal();
-        var lifetime = new ModLifetime();
+        var lifetime = new PluginLifetime();
         using var messages = new ScopedChannel(new DelayedRegistrationChannel(_channel, entered, release), lifetime);
         var registering = Task.Run(() => messages.Register<int, int>("scope.race", value => value));
         try
@@ -164,7 +164,7 @@ public sealed partial class AsyncLifecycleTests : IDisposable
         _lifetime.Close();
         await _lifetime.Completion.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(2, _records.Count(record => record.Kind == "event.handle.async" && !record.Success));
-        Assert.All(_records, record => Assert.EndsWith("AsyncExample.dll", record.ModId));
+        Assert.All(_records, record => Assert.EndsWith("AsyncExample.dll", record.PluginId));
     }
 
     private sealed record LifecycleNotificationEvent(int Value) : IGameEvent
@@ -333,13 +333,13 @@ public sealed partial class AsyncLifecycleTests : IDisposable
     }
 
     [Fact]
-    public async Task PendingStartupDoesNotPreventAnotherModFromStarting()
+    public async Task PendingStartupDoesNotPreventAnotherPluginFromStarting()
     {
         var root = Path.Combine(Path.GetTempPath(), "F4Forge.Async.Tests", Guid.NewGuid().ToString("N"));
         var waiting = Deploy(root, "A-Waiting", asynchronous: true);
         Deploy(root, "B-Ready", asynchronous: false);
         var errors = new ConcurrentQueue<string>();
-        var loader = new ModLoader(_channel, _channel, _channel.Serializer, errors.Enqueue);
+        var loader = new PluginLoader(_channel, _channel, _channel.Serializer, errors.Enqueue);
         try
         {
             loader.LoadDirectory(root);
@@ -358,13 +358,13 @@ public sealed partial class AsyncLifecycleTests : IDisposable
     }
 
     [Fact]
-    public async Task SlowShutdownWarnsAndRetainsTheModUntilItActuallyFinishes()
+    public async Task SlowShutdownWarnsAndRetainsThePluginUntilItActuallyFinishes()
     {
         var root = Path.Combine(Path.GetTempPath(), "F4Forge.Async.Tests", Guid.NewGuid().ToString("N"));
         var directory = Deploy(root, "Slow", asynchronous: true);
         File.WriteAllText(Path.Combine(directory, "ignore-cancellation"), string.Empty);
         var warning = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var loader = new ModLoader(_channel, _channel, _channel.Serializer, text => warning.TrySetResult(text));
+        var loader = new PluginLoader(_channel, _channel, _channel.Serializer, text => warning.TrySetResult(text));
         try
         {
             loader.LoadDirectory(root);
@@ -389,7 +389,7 @@ public sealed partial class AsyncLifecycleTests : IDisposable
         var directory = Deploy(root, "Failing", asynchronous: true);
         File.WriteAllText(Path.Combine(directory, "fail-after-await"), string.Empty);
         var errors = new ConcurrentQueue<string>();
-        var loader = new ModLoader(_channel, _channel, _channel.Serializer, errors.Enqueue);
+        var loader = new PluginLoader(_channel, _channel, _channel.Serializer, errors.Enqueue);
         try
         {
             loader.LoadDirectory(root);
@@ -419,7 +419,7 @@ public sealed partial class AsyncLifecycleTests : IDisposable
             File.WriteAllText(Path.Combine(directory, "ignore-cancellation"), string.Empty);
         }
         var errors = new ConcurrentQueue<string>();
-        var loader = new ModLoader(_channel, _channel, _channel.Serializer, errors.Enqueue);
+        var loader = new PluginLoader(_channel, _channel, _channel.Serializer, errors.Enqueue);
         try
         {
             loader.LoadDirectory(root);

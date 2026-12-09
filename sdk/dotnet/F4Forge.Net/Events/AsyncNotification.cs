@@ -1,33 +1,33 @@
 using F4Forge.Net.Diagnostics;
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 
 namespace F4Forge.Net.Events;
 
 internal sealed class AsyncNotification<T> : IDisposable
 {
-    private readonly ModLifetime _delivery = new();
-    private readonly ModLifetime _owner;
+    private readonly PluginLifetime _delivery = new();
+    private readonly PluginLifetime _owner;
     private Func<T, CancellationToken, Task>? _handler;
-    private readonly string? _modId;
+    private readonly string? _pluginId;
     private readonly string _name;
     private readonly Action<DiagnosticRecord> _record;
     private readonly Action<string> _report;
     private readonly CancellationTokenRegistration _shutdown;
     private IDisposable? _subscription;
 
-    internal AsyncNotification(ModLifetime owner, string name, Func<T, CancellationToken, Task> handler,
+    internal AsyncNotification(PluginLifetime owner, string name, Func<T, CancellationToken, Task> handler,
         Func<Action<T>, IDisposable> subscribe, Action<DiagnosticRecord> record, Action<string> report)
     {
         _owner = owner;
         _handler = handler;
-        _modId = DiagnosticTrace.CurrentOwner;
+        _pluginId = DiagnosticTrace.CurrentOwner;
         _name = name;
         _record = record;
         _report = report;
         _shutdown = owner.Token.Register(_delivery.Close);
         try
         {
-            // Cancellation callbacks registered by the mod also belong to its
+            // Cancellation callbacks registered by the plugin also belong to its
             // lifetime, even when the notification itself has already finished.
             _ = owner.Run(() => _delivery.Completion);
             _subscription = subscribe(Invoke);
@@ -63,7 +63,7 @@ internal sealed class AsyncNotification<T> : IDisposable
     {
         try
         {
-            await _delivery.Run(() => DiagnosticTrace.RunAsync(_modId, "event.handle.async", _name, _record,
+            await _delivery.Run(() => DiagnosticTrace.RunAsync(_pluginId, "event.handle.async", _name, _record,
                 () => handler(value, _delivery.Token), _delivery.Token)).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (_delivery.Token.IsCancellationRequested)
@@ -76,7 +76,7 @@ internal sealed class AsyncNotification<T> : IDisposable
         {
             try
             {
-                _report($"Mod '{_modId}', async event '{_name}': {exception}");
+                _report($"Plugin '{_pluginId}', async event '{_name}': {exception}");
             }
             catch
             {

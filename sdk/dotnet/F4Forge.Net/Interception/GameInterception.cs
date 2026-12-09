@@ -1,17 +1,17 @@
 using F4Forge.Net.Callbacks;
 using F4Forge.Net.Messaging;
-using F4Forge.Net.Mods;
+using F4Forge.Net.Plugins;
 
 namespace F4Forge.Net.Interception;
 
-/// <summary>Mod-owned synchronous interceptors, separate from notifications.</summary>
+/// <summary>Plugin-owned synchronous interceptors, separate from notifications.</summary>
 public sealed partial class GameInterception
 {
     private readonly IMessageChannel _messages;
     private readonly IMessageChannel _cleanup;
-    private readonly ModLifetime _lifetime;
+    private readonly PluginLifetime _lifetime;
 
-    internal GameInterception(IMessageChannel messages, IMessageChannel cleanup, ModLifetime lifetime)
+    internal GameInterception(IMessageChannel messages, IMessageChannel cleanup, PluginLifetime lifetime)
     {
         _messages = messages;
         _cleanup = cleanup;
@@ -55,13 +55,13 @@ public sealed partial class GameInterception
 
     /// <summary>Adapts a synchronous mutable context and completes it on every exit path.</summary>
     /// <typeparam name="TInput">Serialized input defined by the native adapter.</typeparam>
-    /// <typeparam name="TContext">Mutable context exposed to the mod.</typeparam>
+    /// <typeparam name="TContext">Mutable context exposed to the plugin.</typeparam>
     /// <typeparam name="TDecision">Serialized result validated by the native adapter.</typeparam>
     /// <param name="name">The interception point exposed by a native module.</param>
-    /// <param name="handler">Synchronous mod callback.</param>
+    /// <param name="handler">Synchronous plugin callback.</param>
     /// <param name="createContext">Creates one fresh context from the input.</param>
     /// <param name="createDecision">Copies the decision before the context is completed.</param>
-    /// <returns>A registration owned by the mod.</returns>
+    /// <returns>A registration owned by the plugin.</returns>
     public IDisposable Register<TInput, TContext, TDecision>(string name, Action<TContext> handler,
         Func<TInput, TContext> createContext, Func<TContext, TDecision> createDecision)
         where TContext : InvocationContext

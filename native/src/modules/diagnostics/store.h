@@ -14,7 +14,7 @@ public:
     static constexpr std::size_t Capacity = 256;
 
     void Record(const DataValue& operation);
-    DataValue Operations(std::string_view modId, std::size_t maximum) const;
+    DataValue Operations(std::string_view pluginId, std::size_t maximum) const;
     void Hook(std::string name, std::string kind, std::string state, std::string detail = {});
     DataValue Hooks() const;
     void SetErrorSink(ErrorSink sink);

@@ -2,9 +2,9 @@
 
 Custom aliases entered directly in the Fallout 4 console are routed through the
 existing message channel and `IDataSerializer`. The native module registers
-itself; `context.GetSingleton<GameConsole>()` provides the mod's scoped command service.
+itself; `context.GetSingleton<GameConsole>()` provides the plugin's scoped command service.
 
-## Mod API
+## Plugin API
 
 ```csharp
 using F4Forge.Net.Console;
@@ -28,7 +28,7 @@ quotes have no special meaning. Arguments may contain Unicode.
 Handlers are synchronous. `WriteLine()` buffers literal output until successful
 return; output is discarded if the handler throws. Do not use `async void` or
 retain the context for later writes. Dispose the returned token to unregister
-early. Registrations made through the mod's scoped channel are removed on mod
+early. Registrations made through the plugin's scoped channel are removed on plugin
 shutdown and startup rollback.
 
 ## Shared channel contract
@@ -42,7 +42,7 @@ The selected reference is a form ID (`uint`, zero means absent). No pointers
 cross the channel. Requests, results and errors use the channel's
 `IDataSerializer`; there are no console-specific interop exports. A parse error
 is sent only to an existing handler; unknown input remains available to the game.
-The .NET service rejects parse errors before calling mod code.
+The .NET service rejects parse errors before calling plugin code.
 
 `context.GetSingleton<GameInterception>().OnConsoleCommandExecuting` runs before routing, including
 for built-in commands. It can replace `Command` or set `Skip` to cancel the entire
@@ -81,11 +81,11 @@ dotnet test tests/dotnet/F4Forge.Net.Tests/F4Forge.Net.Tests.csproj -c Release
 
 Native tests cover routing with JSON and binary serialization, parsing, reserved
 aliases, errors, disposal and restart. Managed tests cover registration,
-deserialization, callback lifetime, disposal and mod scope cleanup. The hook
+deserialization, callback lifetime, disposal and plugin scope cleanup. The hook
 suite exercises actual MinHook detours on a test function, original forwarding,
 restart, readiness changes and draining active callbacks on stop.
 
 **Game integration has not been verified by launching Fallout 4.** Compilation
 and automated tests do not verify the game's actual call path or text rendering.
 Game testing must verify direct aliases, selected references, normal vanilla
-commands, menu reopening and unloading a mod while the console is open.
+commands, menu reopening and unloading a plugin while the console is open.

@@ -4,7 +4,7 @@ using F4Forge.Net.Objects;
 
 namespace F4Forge.Net.Papyrus;
 
-/// <summary>A script identity. Tokens are opaque, scoped to one mod and one game session.</summary>
+/// <summary>A script identity. Tokens are opaque, scoped to one plugin and one game session.</summary>
 /// <param name="FormId">Form-backed target, or zero for an opaque VM object.</param>
 /// <param name="Session">Game session generation.</param>
 /// <param name="ScriptName">Attached script type.</param>
@@ -63,7 +63,7 @@ public sealed record PapyrusValue
             case Form form:
                 if (!ReferenceEquals(form.Messages, messages))
                 {
-                    throw new ArgumentException("The form belongs to another mod scope.", nameof(value));
+                    throw new ArgumentException("The form belongs to another plugin scope.", nameof(value));
                 }
                 return new() { Kind = "object", Reference = new(form.FormId, form.Session, "") };
             case PapyrusObject reference:

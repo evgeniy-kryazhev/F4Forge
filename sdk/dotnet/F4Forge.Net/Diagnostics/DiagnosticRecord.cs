@@ -1,9 +1,9 @@
 namespace F4Forge.Net.Diagnostics;
 
-/// <summary>A completed operation. Records retain strings and values, never mod objects or exceptions.</summary>
+/// <summary>A completed operation. Records retain strings and values, never plugin objects or exceptions.</summary>
 /// <param name="Id">Unique operation identifier.</param>
 /// <param name="ParentId">Enclosing operation, or an empty string.</param>
-/// <param name="ModId">Absolute path identifying the mod DLL.</param>
+/// <param name="PluginId">Absolute path identifying the plugin DLL.</param>
 /// <param name="Kind">Operation category.</param>
 /// <param name="Name">Method, event or lifecycle stage.</param>
 /// <param name="StartedAt">UTC start time.</param>
@@ -13,7 +13,7 @@ namespace F4Forge.Net.Diagnostics;
 /// <param name="ExceptionType">Exception type name, or an empty string.</param>
 /// <param name="Message">Failure message, or an empty string.</param>
 /// <param name="StackTrace">Managed exception details, or an empty string.</param>
-public sealed record DiagnosticRecord(string Id, string ParentId, string ModId, string Kind, string Name,
+public sealed record DiagnosticRecord(string Id, string ParentId, string PluginId, string Kind, string Name,
     DateTimeOffset StartedAt, int ThreadId, double ElapsedMilliseconds, bool Success,
     string ExceptionType, string Message, string StackTrace);
 

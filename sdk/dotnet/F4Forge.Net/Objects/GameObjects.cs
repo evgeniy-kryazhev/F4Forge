@@ -13,7 +13,7 @@ public sealed partial class GameObjects
         _messages = messages;
     }
 
-    /// <summary>Executes a typed lookup through the mod's shared message channel.</summary>
+    /// <summary>Executes a typed lookup through the plugin's shared message channel.</summary>
     /// <typeparam name="TForm">The form type inferred from the query contract.</typeparam>
     /// <param name="query">Module-owned method name and wire arguments.</param>
     /// <returns>A scoped form of the requested type, or null if the requested form does not exist.</returns>

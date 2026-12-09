@@ -11,7 +11,7 @@ public class Form : IFormType<Form>
     public static bool Matches(FormSnapshot snapshot) => true;
 
     /// <summary>Retains a generic form identity without allocating another wrapper.</summary>
-    /// <param name="form">Resolved form in the current mod scope.</param>
+    /// <param name="form">Resolved form in the current plugin scope.</param>
     /// <returns>The supplied form.</returns>
     public static Form Create(Form form) => form;
 
@@ -21,12 +21,12 @@ public class Form : IFormType<Form>
         Snapshot = snapshot;
     }
 
-    /// <summary>Allows external form types to retain the original identity and mod scope.</summary>
+    /// <summary>Allows external form types to retain the original identity and plugin scope.</summary>
     protected Form(Form source) : this(source.Messages, source.Snapshot)
     {
     }
 
-    /// <summary>The mod's scoped message channel for additive feature extensions.</summary>
+    /// <summary>The plugin's scoped message channel for additive feature extensions.</summary>
     public IMessageChannel Messages { get; }
 
     /// <summary>The copied description at resolution time; query DescribeForm for current data.</summary>
@@ -48,7 +48,7 @@ public class Form : IFormType<Form>
 
     /// <summary>Creates a typed form wrapper, or throws if the copied type is incompatible.</summary>
     /// <typeparam name="T">The form type to create.</typeparam>
-    /// <returns>A wrapper retaining this form's identity and mod scope.</returns>
+    /// <returns>A wrapper retaining this form's identity and plugin scope.</returns>
     public T As<T>() where T : Form, IFormType<T>
     {
         if (!T.Matches(Snapshot))

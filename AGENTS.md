@@ -14,9 +14,11 @@ F4Forge targets Windows x64, C++23, .NET 10, and F4SE.
 - `native/src/modules/` contains game features. Native modules register themselves
   with `ComponentRegistration` and start before the SDK loaders in `native/src/loaders/`.
 - `native/lib/commonlibf4/` is an external submodule.
-- `sdk/<language>/` owns each SDK and its mod-loading policy. `sdk/dotnet/F4Forge.Net/`
-  implements the managed API and mod loader. The build embeds `F4Forge.Net.dll` in
-  `F4Forge.dll`; `build/bin/F4Forge.Net.dll` is also available for mod projects to reference.
+- `sdk/<language>/` owns each SDK and its plugin-loading policy. `sdk/dotnet/F4Forge.Net/`
+  implements the managed API and plugin loader. The build embeds `F4Forge.Net.dll` in
+  `F4Forge.dll`; `build/bin/F4Forge.Net.dll` is also available for plugin projects to reference.
+- Managed extensions implement `IPlugin` and receive `PluginContext` from
+  `F4Forge.Net.Plugins`.
 - Native tests live in `native/src/tests/`; managed tests and fixtures live in
   `tests/dotnet/`. Build artifacts belong in ignored `build/`, `bin/`, and `obj/` directories.
 
@@ -41,7 +43,7 @@ Follow the [queries and commands guide](docs/operations.md) when adding SDK oper
 
 Give channel methods stable route names and define typed notification names
 through `IGameEvent.EventName`.
-Expose subsystem facades through `ModContext.GetSingleton<T>()`.
+Expose subsystem facades through `PluginContext.GetSingleton<T>()`.
 
 ## Build and Test
 
@@ -60,7 +62,7 @@ xmake run F4Forge.Hosting.Tests
 dotnet test tests/dotnet/F4Forge.Net.Tests/F4Forge.Net.Tests.csproj -c Release
 ```
 
-The hosting test starts the real CLR, loads the embedded SDK, and starts a fixture mod
+The hosting test starts the real CLR, loads the embedded SDK, and starts a fixture plugin
 without a standalone SDK DLL. Managed tests use xUnit and a native transport fixture.
 Test Unicode, error boundaries, registration lifetime, startup rollback, nested calls,
 event subscription races, and alternate serialization. No numeric coverage threshold
@@ -70,11 +72,11 @@ is imposed.
 
 Run `.\scripts\build-archive.ps1` to produce `build/packages/F4Forge-<version>.zip`.
 The archive contains only `F4SE/Plugins/F4Forge.dll`. Players need F4SE and the
-.NET 10 x64 Runtime. Put managed mods and their dependencies under `Data/F4ForgeNet/`.
+.NET 10 x64 Runtime. Put managed plugins and their dependencies under `Data/F4ForgeNet/`.
 
 The native `F4Forge.log` is in the game's F4SE log directory. The managed log at
 `Data/F4SE/Plugins/F4Forge/Net.log` lists the registered channel methods and public
-SDK events by name before mod discovery.
+SDK events by name before plugin discovery.
 
 ## Native API Reference
 
