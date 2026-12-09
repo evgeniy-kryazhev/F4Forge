@@ -1,20 +1,20 @@
 using System.Text.Json;
 using F4Forge.Net.Plugins;
-using F4Forge.Net.Singletons;
 
 namespace F4Forge.Net.Papyrus;
 
 /// <summary>Registers revocable, synchronous native Papyrus functions for one plugin.</summary>
-public sealed class GamePapyrusFunctions : IGameSingleton<GamePapyrusFunctions>
+public sealed class GamePapyrusFunctions
 {
     private readonly PluginContext _context;
 
-    private GamePapyrusFunctions(PluginContext context)
+    /// <summary>Creates a service for registering native Papyrus functions.</summary>
+    /// <param name="context">The plugin context that owns function registrations.</param>
+    public GamePapyrusFunctions(PluginContext context)
     {
+        ArgumentNullException.ThrowIfNull(context);
         _context = context;
     }
-
-    static GamePapyrusFunctions IGameSingleton<GamePapyrusFunctions>.Create(PluginContext context) => new(context);
 
     /// <summary>Registers a static function. Its compiled script declaration must be installed separately.</summary>
     /// <param name="script">Papyrus script name.</param>
@@ -37,7 +37,7 @@ public sealed class GamePapyrusFunctions : IGameSingleton<GamePapyrusFunctions>
         var registration = _context.Messages.Register<JsonElement[], object?>(callback, handler);
         try
         {
-            var key = await _context.GetSingleton<GameThread>().RunAsync(() =>
+            var key = await _context.ThreadScheduler.RunAsync(() =>
                 _context.Messages.Call<string>("papyrus.functions.register", new
                 {
                     Script = script, Name = name, ReturnType = returnType, Parameters = signature, Callback = callback

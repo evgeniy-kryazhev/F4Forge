@@ -1,18 +1,22 @@
 using F4Forge.Net.Diagnostics.Queries;
 using F4Forge.Net.Messaging;
 using F4Forge.Net.Operations;
+using F4Forge.Net.Plugins;
 
 namespace F4Forge.Net.Diagnostics;
 
 /// <summary>Bounded diagnostic history for one plugin and the host's native hook statuses.</summary>
-public sealed partial class GameDiagnostics
+public sealed class GameDiagnostics
 {
     private readonly IMessageChannel _messages;
 
-    internal GameDiagnostics(string pluginId, IMessageChannel messages)
+    /// <summary>Creates a diagnostics service for the given plugin.</summary>
+    /// <param name="context">The plugin context that owns the diagnostic history.</param>
+    public GameDiagnostics(PluginContext context)
     {
-        PluginId = pluginId;
-        _messages = messages;
+        ArgumentNullException.ThrowIfNull(context);
+        PluginId = context.PluginId;
+        _messages = context.Messages;
     }
 
     /// <summary>The plugin DLL path, independent of its containing directory.</summary>

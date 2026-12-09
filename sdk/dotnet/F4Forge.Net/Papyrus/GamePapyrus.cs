@@ -6,7 +6,7 @@ using F4Forge.Net.Objects;
 namespace F4Forge.Net.Papyrus;
 
 /// <summary>Dynamic VM calls with no per-function SDK bindings. All engine submission is queued.</summary>
-public sealed partial class GamePapyrus : IDisposable
+public sealed class GamePapyrus : IDisposable
 {
     private readonly IMessageChannel _messages;
     private readonly IMessageChannel _cleanup;
@@ -17,13 +17,16 @@ public sealed partial class GamePapyrus : IDisposable
     private int _closed;
     private int _used;
 
-    internal GamePapyrus(IMessageChannel messages, IMessageChannel cleanup, IEventChannel events, PluginLifetime lifetime)
+    /// <summary>Creates a Papyrus client with its own scope for script identities.</summary>
+    /// <param name="context">The plugin context that tracks calls and releases the client at shutdown.</param>
+    public GamePapyrus(PluginContext context)
     {
-        _messages = messages;
-        _cleanup = cleanup;
-        _events = events;
-        _lifetime = lifetime;
-        lifetime.Own(this);
+        ArgumentNullException.ThrowIfNull(context);
+        _messages = context.Messages;
+        _cleanup = context.CleanupMessages;
+        _events = context.Events;
+        _lifetime = context.Lifetime;
+        _lifetime.Own(this);
     }
 
     /// <summary>Describes a form-backed script without resolving native memory on this thread.</summary>

@@ -4,11 +4,11 @@ using F4Forge.Net.Events;
 using F4Forge.Net.Interop;
 using F4Forge.Net.Messaging;
 using F4Forge.Net.Plugins;
-using F4Forge.Net.Singletons;
+using F4Forge.Net.Threading;
 
 namespace F4Forge.Net.Tests;
 
-public sealed partial class GameThreadSingletonTests : IAsyncLifetime
+public sealed partial class GameThreadTests : IAsyncLifetime
 {
     private readonly NativeChannel _channel = new(Create());
     private readonly PluginLifetime _lifetime = new();
@@ -26,11 +26,11 @@ public sealed partial class GameThreadSingletonTests : IAsyncLifetime
     [LibraryImport("F4Forge.TestTransport", EntryPoint = "TestDestroy")]
     private static partial void Destroy();
 
-    public GameThreadSingletonTests()
+    public GameThreadTests()
     {
         _messages = new ScopedChannel(_channel, _lifetime);
         _events = new ScopedEvents(_channel, _lifetime);
-        _context = new PluginContext(@"C:\plugins\GameThreadSingleton", _messages, _events, _channel.Serializer,
+        _context = new PluginContext(@"C:\plugins\GameThread", _messages, _events, _channel.Serializer,
             lifetime: _lifetime);
         _registrations.Add(_channel.Register<object?, bool>("threading.is_game_thread", _ =>
         {
@@ -45,14 +45,12 @@ public sealed partial class GameThreadSingletonTests : IAsyncLifetime
     }
 
     [Fact]
-    public void AccessIsCachedPerContextAndDoesNotQueryEngine()
+    public void InstancesCanBeCreatedExplicitlyWithoutQueryingTheEngine()
     {
-        var scheduler = _context.GetSingleton<GameThread>();
-        var otherContext = new PluginContext(@"C:\plugins\OtherGameThreadSingleton", _messages, _events,
-            _channel.Serializer, lifetime: _lifetime);
+        var first = new GameThread(_context);
+        var second = new GameThread(_context);
 
-        Assert.Same(scheduler, _context.GetSingleton<GameThread>());
-        Assert.NotSame(scheduler, otherContext.GetSingleton<GameThread>());
+        Assert.NotSame(first, second);
         Assert.Equal(0, _threadChecks);
         Assert.Empty(_queuedTasks);
     }
@@ -61,7 +59,7 @@ public sealed partial class GameThreadSingletonTests : IAsyncLifetime
     public async Task BothOverloadsRunInlineAndPreserveValidationAndExceptions()
     {
         _isGameThread = true;
-        var scheduler = _context.GetSingleton<GameThread>();
+        var scheduler = new GameThread(_context);
         var actionCalls = 0;
         var action = scheduler.RunAsync(() =>
         {
@@ -84,7 +82,7 @@ public sealed partial class GameThreadSingletonTests : IAsyncLifetime
             _ = scheduler.RunAsync((Func<int>)null!);
         });
 
-        var expected = new InvalidOperationException("Inline singleton scheduler failure.");
+        var expected = new InvalidOperationException("Inline scheduler failure.");
         var failure = scheduler.RunAsync<int>(() => throw expected);
         Assert.Same(expected, await Assert.ThrowsAsync<InvalidOperationException>(() => failure));
     }
@@ -92,7 +90,7 @@ public sealed partial class GameThreadSingletonTests : IAsyncLifetime
     [Fact]
     public async Task QueuedWorkExecutesOnlyForItsEventAndPropagatesFailures()
     {
-        var scheduler = _context.GetSingleton<GameThread>();
+        var scheduler = new GameThread(_context);
         var result = scheduler.RunAsync(() => "Game result Ω");
         Assert.False(result.IsCompleted);
         Assert.True(_queuedTasks.TryDequeue(out var taskId));
@@ -103,7 +101,7 @@ public sealed partial class GameThreadSingletonTests : IAsyncLifetime
         Assert.Equal("Game result Ω", await result.WaitAsync(TimeSpan.FromSeconds(5)));
 
         _isGameThread = false;
-        var expected = new InvalidOperationException("Queued singleton scheduler failure.");
+        var expected = new InvalidOperationException("Queued scheduler failure.");
         var failure = scheduler.RunAsync<int>(() => throw expected);
         ExecuteNextTask();
         Assert.Same(expected, await Assert.ThrowsAsync<InvalidOperationException>(
@@ -113,7 +111,7 @@ public sealed partial class GameThreadSingletonTests : IAsyncLifetime
     [Fact]
     public async Task CancellationTokenIsForwardedForBothOverloads()
     {
-        var scheduler = _context.GetSingleton<GameThread>();
+        var scheduler = new GameThread(_context);
         using var cancellation = new CancellationTokenSource();
         var actionCalls = 0;
         var resultCalls = 0;
@@ -145,16 +143,16 @@ public sealed partial class GameThreadSingletonTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task PluginShutdownCancelsQueuedWorkAndRejectsRetainedProxy()
+    public async Task PluginShutdownCancelsQueuedWorkFromBothInstances()
     {
-        var scheduler = _context.GetSingleton<GameThread>();
-        var singletonWork = scheduler.RunAsync(() => 42);
-        var secondSingletonWork = _context.GetSingleton<GameThread>().RunAsync(() => 73);
+        var scheduler = new GameThread(_context);
+        var firstWork = scheduler.RunAsync(() => 42);
+        var secondWork = new GameThread(_context).RunAsync(() => 73);
 
         _lifetime.Close();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => singletonWork.WaitAsync(TimeSpan.FromSeconds(5)));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => secondSingletonWork.WaitAsync(TimeSpan.FromSeconds(5)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => firstWork.WaitAsync(TimeSpan.FromSeconds(5)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => secondWork.WaitAsync(TimeSpan.FromSeconds(5)));
         await _lifetime.Completion.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Throws<ObjectDisposedException>(() =>
         {
@@ -163,12 +161,12 @@ public sealed partial class GameThreadSingletonTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task FirstLookupAfterPluginShutdownUsesTheClosedLifetime()
+    public async Task InstanceCreatedAfterPluginShutdownUsesTheClosedLifetime()
     {
         _lifetime.Close();
         await _lifetime.Completion.WaitAsync(TimeSpan.FromSeconds(5));
 
-        var scheduler = _context.GetSingleton<GameThread>();
+        var scheduler = new GameThread(_context);
 
         Assert.Throws<ObjectDisposedException>(() =>
         {

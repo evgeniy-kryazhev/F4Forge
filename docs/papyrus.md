@@ -1,17 +1,18 @@
 # Dynamic Papyrus Bridge
 
-`context.GetSingleton<GamePapyrus>()` calls functions and accesses properties by name. Their types come from VM metadata: no separate class or ABI binding is needed for each method in another mod. The existing channel and its `IDataSerializer` are used; interop exports and the central method table remain unchanged.
+Create a `GamePapyrus` client with the plugin context to call functions and access properties by name. Their types come from VM metadata: no separate class or ABI binding is needed for each method in another mod. The existing channel and its `IDataSerializer` are used; interop exports and the central method table remain unchanged.
 
 ## Global Functions and UI
 
 ```csharp
 using F4Forge.Net.Papyrus;
 
-var result = await context.GetSingleton<GamePapyrus>().CallStaticAsync(
+using var papyrus = new GamePapyrus(context);
+var result = await papyrus.CallStaticAsync(
     "PrismaUI", "CreateView", ["my-overlay", "my-mod/index.html"], cancellationToken);
 if (result.Kind == "bool" && result.Boolean)
 {
-    await context.GetSingleton<GamePapyrus>().CallStaticAsync(
+    await papyrus.CallStaticAsync(
         "PrismaUI", "Show", ["my-overlay"], cancellationToken);
 }
 ```
@@ -23,10 +24,11 @@ The same mechanism calls UI functions registered by F4SE:
 ```csharp
 using F4Forge.Net.Papyrus;
 
-var isOpen = await context.GetSingleton<GamePapyrus>().CallStaticAsync(
+using var papyrus = new GamePapyrus(context);
+var isOpen = await papyrus.CallStaticAsync(
     "UI", "IsMenuOpen", ["HUDMenu"], cancellationToken);
 
-var result = await context.GetSingleton<GamePapyrus>().CallStaticAsync(
+var result = await papyrus.CallStaticAsync(
     "UI", "Invoke", ["HUDMenu", "root.myFunction", new object?[] { 42, "text" }], cancellationToken);
 ```
 
@@ -38,18 +40,23 @@ var result = await context.GetSingleton<GamePapyrus>().CallStaticAsync(
 using F4Forge.Net.Objects.Queries;
 using F4Forge.Net.Objects;
 using F4Forge.Net.Papyrus;
+using F4Forge.Net.Threading;
 
-var quest = context.GetSingleton<GameObjects>().Query(new FormByPlugin<Form>("Example.esp", 0x123));
+using var papyrus = new GamePapyrus(context);
+var objects = new GameObjects(context.Messages);
+var gameThread = new GameThread(context);
+var quest = await gameThread.RunAsync(
+    () => objects.Query(new FormByPlugin<Form>("Example.esp", 0x123)), cancellationToken);
 if (quest is not null)
 {
-    var script = context.GetSingleton<GamePapyrus>().Object(quest, "ExampleQuestScript");
-    var count = await context.GetSingleton<GamePapyrus>().CallAsync(script, "GetCount", cancellationToken: cancellationToken);
-    var property = await context.GetSingleton<GamePapyrus>().GetPropertyAsync(script, "Counter", cancellationToken);
-    await context.GetSingleton<GamePapyrus>().SetPropertyAsync(script, "Counter", 10, cancellationToken);
+    var script = papyrus.Object(quest, "ExampleQuestScript");
+    var count = await papyrus.CallAsync(script, "GetCount", cancellationToken: cancellationToken);
+    var property = await papyrus.GetPropertyAsync(script, "Counter", cancellationToken);
+    await papyrus.SetPropertyAsync(script, "Counter", 10, cancellationToken);
 }
 ```
 
-Retrieving a form through `context.GetSingleton<GameObjects>().Query` requires the game thread; after `await`, use `context.GetSingleton<GameThread>().RunAsync` for this step (import `F4Forge.Net.Singletons`). The Papyrus client itself queues dispatch and result conversion through F4SE and can be called from any managed thread. Custom scripts must already be attached to the form; the bridge does not attach them automatically. A native form representation, such as `Actor` or `Quest`, can be created through the standard VM mechanism.
+Retrieving a form through `GameObjects.Query` requires the game thread; use `GameThread.RunAsync` to schedule the lookup. The Papyrus client itself queues dispatch and result conversion through F4SE and can be called from any managed thread. Custom scripts must already be attached to the form; the bridge does not attach them automatically. A native form representation, such as `Actor` or `Quest`, can be created through the standard VM mechanism.
 
 Properties are read and modified through the VM, preserving getter/setter behavior. Direct writes to internal variables and subscriptions to other mods' custom events are not included in this release. For America Rising 2, obtain file, form, script, and function names from the resources of the specific installed version; the core contains no special AR2 names.
 
@@ -68,7 +75,7 @@ var data = new PapyrusStruct("UI#MenuData", new Dictionary<string, object?>
 
 Use the VM struct name with `#`; fields are validated against metadata. Omitted fields retain the values created by the VM. Omitted function arguments are left to the VM's invocation mechanism; a missing required argument should cause the VM to reject the call rather than F4Forge supplying a value automatically.
 
-The result is a `PapyrusValue`: `Kind` identifies the populated field among `Boolean`, `Integer`, `Number`, `Text`, `Reference`, `Items`, and `Fields`. `none` also represents the result of a function with no return value. A returned `Reference` can be passed to subsequent client calls; it is an opaque token, not a memory address. Tokens belong to one client and session and are released when the plugin stops or the save changes. Each client stores at most 4096 returned references.
+The result is a `PapyrusValue`: `Kind` identifies the populated field among `Boolean`, `Integer`, `Number`, `Text`, `Reference`, `Items`, and `Fields`. `none` also represents the result of a function with no return value. A returned `Reference` is an opaque token. Pass it back through the same `GamePapyrus` instance that returned it. Tokens are released when the client is disposed, the plugin stops, or the save changes. Each client stores at most 4096 returned references.
 
 ## Lifetime and Errors
 

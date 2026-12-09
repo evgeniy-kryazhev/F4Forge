@@ -4,12 +4,15 @@ using F4Forge.Net.Operations;
 namespace F4Forge.Net.Objects;
 
 /// <summary>Generic form resolution. Engine operations are synchronous and require the game thread.</summary>
-public sealed partial class GameObjects
+public sealed class GameObjects
 {
     private readonly IMessageChannel _messages;
 
-    internal GameObjects(IMessageChannel messages)
+    /// <summary>Creates a service that resolves forms in the supplied channel's scope.</summary>
+    /// <param name="messages">The plugin's message channel.</param>
+    public GameObjects(IMessageChannel messages)
     {
+        ArgumentNullException.ThrowIfNull(messages);
         _messages = messages;
     }
 

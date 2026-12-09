@@ -10,7 +10,7 @@ using F4Forge.Net.Interop;
 using F4Forge.Net.Messaging;
 using F4Forge.Net.Plugins;
 using F4Forge.Net.Saves.Events;
-using F4Forge.Net.Singletons;
+using F4Forge.Net.Threading;
 
 namespace F4Forge.Net.Tests;
 
@@ -221,11 +221,12 @@ public sealed partial class AsyncLifecycleTests : IDisposable
             queued.Enqueue(input.GetProperty("taskId").GetString()!);
             return true;
         }));
-        var immediate = _context.GetSingleton<GameThread>().RunAsync(() => 42);
+        var dispatcher = new GameThread(_context);
+        var immediate = dispatcher.RunAsync(() => 42);
         Assert.True(immediate.IsCompletedSuccessfully);
         Assert.Equal(42, await immediate);
         Volatile.Write(ref gameThread, 0);
-        var result = _context.GetSingleton<GameThread>().RunAsync(() => 73);
+        var result = dispatcher.RunAsync(() => 73);
         Assert.False(result.IsCompleted);
         Assert.True(queued.TryDequeue(out var id));
         Volatile.Write(ref gameThread, Environment.CurrentManagedThreadId);
@@ -234,19 +235,19 @@ public sealed partial class AsyncLifecycleTests : IDisposable
         Volatile.Write(ref gameThread, 0);
         using var cancellation = new CancellationTokenSource();
         var executed = false;
-        var cancelled = _context.GetSingleton<GameThread>().RunAsync(() => executed = true, cancellation.Token);
+        var cancelled = dispatcher.RunAsync(() => executed = true, cancellation.Token);
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled);
         Assert.True(queued.TryDequeue(out var cancelledId));
         _channel.Publish("threading.execute", new { TaskId = cancelledId });
         Assert.False(executed);
-        var failure = _context.GetSingleton<GameThread>().RunAsync<int>(() => throw new InvalidOperationException("Game-thread failure"));
+        var failure = dispatcher.RunAsync<int>(() => throw new InvalidOperationException("Game-thread failure"));
         Assert.True(queued.TryDequeue(out var failedId));
         Volatile.Write(ref gameThread, Environment.CurrentManagedThreadId);
         _channel.Publish("threading.execute", new { TaskId = failedId });
         await Assert.ThrowsAsync<InvalidOperationException>(() => failure);
         Volatile.Write(ref gameThread, 0);
-        var stopped = _context.GetSingleton<GameThread>().RunAsync(() => 1);
+        var stopped = dispatcher.RunAsync(() => 1);
         _lifetime.Close();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => stopped);
     }
@@ -255,23 +256,24 @@ public sealed partial class AsyncLifecycleTests : IDisposable
     public void InterceptorsCommitInOrderRollbackFailureAndStopAtSkip()
     {
         ConsoleCommandInterception? captured = null;
-        using var first = _context.GetSingleton<GameInterception>().OnConsoleCommandExecuting(context =>
+        var interception = new GameInterception(_context);
+        using var first = interception.OnConsoleCommandExecuting(context =>
         {
             Assert.Equal("help", context.OriginalCommand);
             context.Command = "modified";
             captured = context;
         });
-        using var broken = _context.GetSingleton<GameInterception>().OnConsoleCommandExecuting(context =>
+        using var broken = interception.OnConsoleCommandExecuting(context =>
         {
             context.Command = "must be rolled back";
             throw new InvalidOperationException("Interceptor failed");
         });
-        using var skip = _context.GetSingleton<GameInterception>().OnConsoleCommandExecuting(context =>
+        using var skip = interception.OnConsoleCommandExecuting(context =>
         {
             Assert.Equal("modified", context.Command);
             context.Skip = true;
         });
-        using var unreachable = _context.GetSingleton<GameInterception>().OnConsoleCommandExecuting(_ => Assert.Fail("Skip did not terminate the chain"));
+        using var unreachable = interception.OnConsoleCommandExecuting(_ => Assert.Fail("Skip did not terminate the chain"));
         var result = _channel.Call<JsonElement>("test.intercept",
             new { OriginalCommand = "help", Command = "help", SelectedReferenceFormId = 0x14, Skip = false });
         Assert.Equal("modified", result.GetProperty("command").GetString());
@@ -284,7 +286,7 @@ public sealed partial class AsyncLifecycleTests : IDisposable
     public void SharedInterceptorAdapterCompletesCustomContextsWhenDecisionConversionFails()
     {
         CustomInterception? captured = null;
-        using var interceptor = _context.GetSingleton<GameInterception>().Register<CustomInput, CustomInterception, object>(
+        using var interceptor = new GameInterception(_context).Register<CustomInput, CustomInterception, object>(
             "console.command.executing", context => captured = context,
             input => new CustomInterception(input.Command),
             _ => throw new InvalidOperationException("Decision conversion failed"));

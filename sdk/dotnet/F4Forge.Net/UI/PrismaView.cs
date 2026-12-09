@@ -1,5 +1,4 @@
 using F4Forge.Net.Plugins;
-using F4Forge.Net.Singletons;
 
 namespace F4Forge.Net.UI;
 
@@ -40,7 +39,7 @@ public sealed class PrismaView : IDisposable
     public event Action? Reloaded;
 
     internal Task CreateAsync(string path, CancellationToken cancellationToken) =>
-        _context.GetSingleton<GameThread>().RunAsync(() =>
+        _context.ThreadScheduler.RunAsync(() =>
         {
             _context.Messages.Call<bool>("prisma.create", new { Scope = _scope, Path = path });
             _created = true;
@@ -68,7 +67,7 @@ public sealed class PrismaView : IDisposable
     private Task UpdateAsync(string operation, string? message)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _closed) != 0, this);
-        return _context.GetSingleton<GameThread>().RunAsync(() =>
+        return _context.ThreadScheduler.RunAsync(() =>
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _closed) != 0, this);
             _context.Messages.Call<bool>("prisma.update", new { Scope = _scope, Operation = operation, Message = message });

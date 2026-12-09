@@ -1,20 +1,20 @@
 using System.Text;
 using F4Forge.Net.Plugins;
-using F4Forge.Net.Singletons;
 
 namespace F4Forge.Net.Resources;
 
 /// <summary>Reads small files through the engine resource system, including BA2 archives.</summary>
-public sealed class GameResources : IGameSingleton<GameResources>
+public sealed class GameResources
 {
     private readonly PluginContext _context;
 
-    private GameResources(PluginContext context)
+    /// <summary>Creates a game resource reader for the given plugin.</summary>
+    /// <param name="context">The plugin context that owns resource requests.</param>
+    public GameResources(PluginContext context)
     {
+        ArgumentNullException.ThrowIfNull(context);
         _context = context;
     }
-
-    static GameResources IGameSingleton<GameResources>.Create(PluginContext context) => new(context);
 
     /// <summary>Reads a text resource up to 128 KiB, honoring UTF-8 and UTF-16 byte-order marks.</summary>
     /// <param name="path">Path relative to game resources, without a Data prefix.</param>
@@ -22,7 +22,7 @@ public sealed class GameResources : IGameSingleton<GameResources>
     /// <returns>Decoded text, or null if no resource exists.</returns>
     public async Task<string?> ReadTextAsync(string path, CancellationToken cancellationToken = default)
     {
-        var bytes = await _context.GetSingleton<GameThread>().RunAsync(() =>
+        var bytes = await _context.ThreadScheduler.RunAsync(() =>
             _context.Messages.Call<int[]?>("resources.read", new { Path = path }), cancellationToken).ConfigureAwait(false);
         if (bytes is null)
         {

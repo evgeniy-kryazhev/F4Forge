@@ -9,7 +9,7 @@ No new interop exports or central dispatch table entries are required.
 ```csharp
 using F4Forge.Net.UI;
 
-var ui = context.GetSingleton<GamePrismaUi>();
+var ui = new GamePrismaUi(context);
 if (!await ui.IsAvailableAsync(cancellationToken))
 {
     throw new InvalidOperationException("PrismaUI_F4 API v2 is required.");
@@ -49,13 +49,14 @@ Handlers are synchronous and must never wait on asynchronous work that needs the
 ```csharp
 using F4Forge.Net.Papyrus;
 
-var functions = context.GetSingleton<GamePapyrusFunctions>();
+var functions = new GamePapyrusFunctions(context);
 var registration = await functions.RegisterAsync(
     "MyNativeApi", "Count", "int", ["int"],
     arguments => arguments[0].GetInt32() + 1,
     cancellationToken);
 
-await context.GetSingleton<GamePapyrusEvents>().SendExternalAsync(
+var events = new GamePapyrusEvents(context);
+await events.SendExternalAsync(
     "MyModChanged", ["SettingName", 42], cancellationToken);
 ```
 

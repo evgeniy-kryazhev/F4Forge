@@ -4,7 +4,7 @@ These modules use the existing message channel and its `IDataSerializer`. They a
 
 ## Plugin diagnostics
 
-`context.GetSingleton<GameDiagnostics>().PluginId` is the absolute managed plugin DLL path.
+`GameDiagnostics.PluginId` is the absolute managed plugin DLL path.
 Calls, publications, managed handlers and loader stages record the owner (`pluginId` on
 the channel), operation/parent IDs, UTC time, thread, duration and outcome. Loader stages
 use `plugin.load`, `plugin.start`, and `plugin.stop`. Failures include exception type,
@@ -13,8 +13,9 @@ message and managed stack; native diagnostics forward failures to the framework 
 ```csharp
 using F4Forge.Net.Diagnostics;
 
-var recent = context.GetSingleton<GameDiagnostics>().GetOperations(maximum: 32);
-var hooks = context.GetSingleton<GameDiagnostics>().GetHooks();
+var diagnostics = new GameDiagnostics(context);
+var recent = diagnostics.GetOperations(maximum: 32);
+var hooks = diagnostics.GetHooks();
 ```
 
 The host retains the newest 256 operations across all plugins. Queries filter by the current plugin and may return fewer records to fit the transport limit. Exception text is truncated. Diagnostic failures cannot replace the original result or exception. Records retain values and strings; subscriptions remain owned by the plugin. Startup failure triggers the usual rollback, with separate records for each cleanup stage. This is managed operation diagnostics, not an OS crash-dump facility.
@@ -36,9 +37,10 @@ using F4Forge.Net.Objects;
 using F4Forge.Net.Operations;
 using F4Forge.Net.Player.Queries;
 
+var objects = new GameObjects(context.Messages);
 context.Subscribe<ActorDiedEvent>(notification =>
 {
-    var actor = context.GetSingleton<GameObjects>().Query(new FormById<Actor>(notification.ActorFormId));
+    var actor = objects.Query(new FormById<Actor>(notification.ActorFormId));
     if (actor is not null)
     {
         var snapshot = context.Messages.Query(new GetReferenceSnapshot(actor));
@@ -47,14 +49,17 @@ context.Subscribe<ActorDiedEvent>(notification =>
 });
 ```
 
-All lookups use `context.GetSingleton<GameObjects>().Query(query)`. The query declares its native method, wire arguments and expected form type through `IFormQuery<TForm>`; the common executor handles transport, missing forms and type validation. Query metadata is never serialized with the arguments.
+All lookups use `GameObjects.Query(query)`. The query declares its native method, wire arguments and expected form type through `IFormQuery<TForm>`; the common executor handles transport, missing forms and type validation. Query metadata is never serialized with the arguments.
 
 ```csharp
 using F4Forge.Net.Objects;
+using F4Forge.Net.Objects.Queries;
+using F4Forge.Net.Player.Queries;
 
-Actor? player = context.GetSingleton<GameObjects>().Query(new GetPlayer());
-var weapon = context.GetSingleton<GameObjects>().Query(new FormByPlugin<Weapon>("Example.esp", 0x123));
-var form = context.GetSingleton<GameObjects>().Query(new FormByEditorId<Form>("ExampleWeapon"));
+var objects = new GameObjects(context.Messages);
+Actor? player = objects.Query(new GetPlayer());
+var weapon = objects.Query(new FormByPlugin<Weapon>("Example.esp", 0x123));
+var form = objects.Query(new FormByEditorId<Form>("ExampleWeapon"));
 ```
 
 `GetPlayer` belongs to `Player/Queries`; generic lookups belong to `Objects/Queries`. `FormById<TForm>`, `FormByPlugin<TForm>` and `FormByEditorId<TForm>` support built-in and external form types. Missing forms return `null`; incompatible types throw `InvalidCastException`. Editor IDs work only when retained by the game's runtime index. Plugin-local lookup supports regular and light plugins. The previous `Get`, `Resolve`, `Find` and `GetPlayer` service methods are replaced by these query contracts.

@@ -1,25 +1,25 @@
 using F4Forge.Net.Plugins;
-using F4Forge.Net.Singletons;
 
 namespace F4Forge.Net.Input;
 
 /// <summary>Reads input context and controller state without consuming engine input.</summary>
-public sealed class GameInput : IGameSingleton<GameInput>
+public sealed class GameInput
 {
     private readonly PluginContext _context;
 
-    private GameInput(PluginContext context)
+    /// <summary>Creates an input service for the given plugin.</summary>
+    /// <param name="context">The plugin context that owns input requests.</param>
+    public GameInput(PluginContext context)
     {
+        ArgumentNullException.ThrowIfNull(context);
         _context = context;
     }
-
-    static GameInput IGameSingleton<GameInput>.Create(PluginContext context) => new(context);
 
     /// <summary>Reads pause and modifier state on the game thread.</summary>
     /// <param name="cancellationToken">Cancels queued work.</param>
     /// <returns>A copied input context.</returns>
     public Task<InputSnapshot> ReadAsync(CancellationToken cancellationToken = default) =>
-        _context.GetSingleton<GameThread>().RunAsync(() =>
+        _context.ThreadScheduler.RunAsync(() =>
             _context.Messages.Call<InputSnapshot>("input.state", null), cancellationToken);
 
     /// <summary>Reads a controller without requiring the game thread.</summary>

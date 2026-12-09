@@ -1,19 +1,19 @@
 using F4Forge.Net.Plugins;
-using F4Forge.Net.Singletons;
 
 namespace F4Forge.Net.UI;
 
 /// <summary>Adds independent, plugin-owned entries to the standard pause menu.</summary>
-public sealed class GamePauseMenu : IGameSingleton<GamePauseMenu>
+public sealed class GamePauseMenu
 {
     private readonly PluginContext _context;
 
-    private GamePauseMenu(PluginContext context)
+    /// <summary>Creates a pause menu service for the given plugin.</summary>
+    /// <param name="context">The plugin context that owns menu entries.</param>
+    public GamePauseMenu(PluginContext context)
     {
+        ArgumentNullException.ThrowIfNull(context);
         _context = context;
     }
-
-    static GamePauseMenu IGameSingleton<GamePauseMenu>.Create(PluginContext context) => new(context);
 
     /// <summary>Registers a pause menu entry until disposal or plugin shutdown.</summary>
     /// <param name="label">Player-visible label.</param>

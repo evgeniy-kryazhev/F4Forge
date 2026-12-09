@@ -1,9 +1,8 @@
-using System.Runtime.CompilerServices;
-using F4Forge.Net.Messaging;
-using F4Forge.Net.Events;
-using F4Forge.Net.Serialization;
 using F4Forge.Net.Diagnostics;
-using F4Forge.Net.Singletons;
+using F4Forge.Net.Events;
+using F4Forge.Net.Messaging;
+using F4Forge.Net.Serialization;
+using F4Forge.Net.Threading;
 
 namespace F4Forge.Net.Plugins;
 
@@ -21,10 +20,12 @@ public sealed class PluginContext
         Messages = ownedChannels;
         Events = ownedChannels;
         Serializer = serializer;
+        ThreadScheduler = new GameThreadScheduler(Messages, Events, Lifetime);
     }
 
     internal PluginLifetime Lifetime { get; }
     internal string PluginId { get; }
+    internal GameThreadScheduler ThreadScheduler { get; }
     // Detach must bypass closed plugin channels while the native host is still alive.
     internal IMessageChannel CleanupMessages { get; }
 
@@ -39,20 +40,6 @@ public sealed class PluginContext
 
     /// <summary>The same serializer used for messages, events, arguments and results.</summary>
     public IDataSerializer Serializer { get; }
-
-    /// <summary>Gets this plugin context's cached subsystem facade.</summary>
-    /// <typeparam name="T">A supported subsystem facade.</typeparam>
-    /// <returns>The instance of the facade owned by this plugin context.</returns>
-    public T GetSingleton<T>() where T : class, IGameSingleton<T>
-    {
-        // ConditionalWeakTable may invoke its factory concurrently. Only the stored
-        // Lazy may construct a facade, because construction can register cleanup.
-        var singleton = ProxyCache<T>.Instances.GetValue(this, static owner =>
-        {
-            return new Lazy<T>(() => T.Create(owner), LazyThreadSafetyMode.ExecutionAndPublication);
-        });
-        return singleton.Value;
-    }
 
     /// <summary>Subscribes synchronously using the notification type's event name.</summary>
     /// <typeparam name="T">The notification contract.</typeparam>
@@ -109,10 +96,5 @@ public sealed class PluginContext
     public IDisposable Subscribe<T>(string name, Func<T, CancellationToken, Task> handler)
     {
         return Events.Subscribe(name, handler);
-    }
-
-    private static class ProxyCache<T> where T : class, IGameSingleton<T>
-    {
-        internal static readonly ConditionalWeakTable<PluginContext, Lazy<T>> Instances = new();
     }
 }

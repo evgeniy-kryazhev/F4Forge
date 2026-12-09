@@ -24,7 +24,7 @@ public sealed partial class PapyrusTests
     public async Task DynamicCallsUseSharedSerializerAndHandleImmediateCompletion(bool binary)
     {
         await using var fixture = new Fixture(binary);
-        var context = fixture.Context;
+        using var papyrus = new GamePapyrus(fixture.Context);
         using var begin = fixture.Channel.Register<JsonElement, bool>("papyrus.begin", request =>
         {
             Assert.Equal("static", request.GetProperty("operation").GetString());
@@ -34,7 +34,7 @@ public sealed partial class PapyrusTests
             fixture.Complete(request, new PapyrusValue { Kind = "bool", Boolean = true });
             return true;
         });
-        var result = await context.GetSingleton<GamePapyrus>().CallStaticAsync("PrismaUI", "Show", ["Interface Ω"]);
+        var result = await papyrus.CallStaticAsync("PrismaUI", "Show", ["Interface Ω"]);
         Assert.True(result.Boolean);
         Assert.Equal(1, fixture.Forgotten);
     }
@@ -45,6 +45,7 @@ public sealed partial class PapyrusTests
     public async Task ArgumentsSupportVariantsArraysStructsAndScopedForms(bool binary)
     {
         await using var fixture = new Fixture(binary);
+        using var papyrus = new GamePapyrus(fixture.Context);
         var form = new Form(fixture.Context.Messages, new(0x14, 7, "ACHR", "Player Ω", "Player", true, true, false));
         using var begin = fixture.Channel.Register<JsonElement, bool>("papyrus.begin", request =>
         {
@@ -62,21 +63,22 @@ public sealed partial class PapyrusTests
             fixture.Complete(request, new PapyrusValue { Kind = "string", Text = "done 🌍" });
             return true;
         });
-        var result = await fixture.Context.GetSingleton<GamePapyrus>().CallStaticAsync("Probe", "Values",
+        var result = await papyrus.CallStaticAsync("Probe", "Values",
             [null, true, -5, 1.5, form, new object?[] { 1, "two" },
                 new PapyrusStruct("UI#MenuData", new Dictionary<string, object?> { ["depth"] = 4 })]);
         Assert.Equal("done 🌍", result.Text);
-        await Assert.ThrowsAsync<ArgumentException>(() => fixture.Context.GetSingleton<GamePapyrus>().CallStaticAsync("Probe", "Values", [float.NaN]));
+        await Assert.ThrowsAsync<ArgumentException>(() => papyrus.CallStaticAsync("Probe", "Values", [float.NaN]));
         var foreign = new Form(new PluginContext(Path.GetTempPath(), fixture.Channel, fixture.Channel, fixture.Channel.Serializer).Messages, form.Snapshot);
-        await Assert.ThrowsAsync<ArgumentException>(() => fixture.Context.GetSingleton<GamePapyrus>().CallStaticAsync("Probe", "Values", [foreign]));
+        await Assert.ThrowsAsync<ArgumentException>(() => papyrus.CallStaticAsync("Probe", "Values", [foreign]));
     }
 
     [Fact]
     public async Task MethodsAndPropertiesUseTheSameDynamicProtocol()
     {
         await using var fixture = new Fixture(false);
+        using var papyrus = new GamePapyrus(fixture.Context);
         var form = new Form(fixture.Context.Messages, new(1, 7, "QUST", "Quest", "Quest", false, false, false));
-        var target = fixture.Context.GetSingleton<GamePapyrus>().Object(form, "MyQuestScript");
+        var target = papyrus.Object(form, "MyQuestScript");
         var operations = new List<string>();
         using var begin = fixture.Channel.Register<JsonElement, bool>("papyrus.begin", request =>
         {
@@ -86,9 +88,9 @@ public sealed partial class PapyrusTests
             fixture.Complete(request, new PapyrusValue { Kind = "int", Integer = 42 });
             return true;
         });
-        Assert.Equal(42, (await fixture.Context.GetSingleton<GamePapyrus>().CallAsync(target, "GetStage")).Integer);
-        Assert.Equal(42, (await fixture.Context.GetSingleton<GamePapyrus>().GetPropertyAsync(target, "Counter")).Integer);
-        await fixture.Context.GetSingleton<GamePapyrus>().SetPropertyAsync(target, "Counter", 10);
+        Assert.Equal(42, (await papyrus.CallAsync(target, "GetStage")).Integer);
+        Assert.Equal(42, (await papyrus.GetPropertyAsync(target, "Counter")).Integer);
+        await papyrus.SetPropertyAsync(target, "Counter", 10);
         Assert.Equal(new[] { "method", "get", "set" }, operations);
     }
 
@@ -96,14 +98,15 @@ public sealed partial class PapyrusTests
     public async Task ConcurrentCallsCorrelateResultsAndCopyBorrowedBuffers()
     {
         await using var fixture = new Fixture(false);
+        using var papyrus = new GamePapyrus(fixture.Context);
         var requests = new List<JsonElement>();
         using var begin = fixture.Channel.Register<JsonElement, bool>("papyrus.begin", request =>
         {
             requests.Add(request.Clone());
             return true;
         });
-        var first = fixture.Context.GetSingleton<GamePapyrus>().CallStaticAsync("Probe", "First");
-        var second = fixture.Context.GetSingleton<GamePapyrus>().CallStaticAsync("Probe", "Second");
+        var first = papyrus.CallStaticAsync("Probe", "First");
+        var second = papyrus.CallStaticAsync("Probe", "Second");
         fixture.Complete(requests[1], new PapyrusValue { Kind = "string", Text = "second" });
         fixture.Complete(requests[0], new PapyrusValue { Kind = "string", Text = "first" });
         Assert.Equal("first", (await first).Text);
@@ -114,6 +117,7 @@ public sealed partial class PapyrusTests
     public async Task CancellationAndShutdownDetachPendingWorkWithoutWaitingForVm()
     {
         await using var fixture = new Fixture(false);
+        var papyrus = new GamePapyrus(fixture.Context);
         var requests = new List<JsonElement>();
         using var begin = fixture.Channel.Register<JsonElement, bool>("papyrus.begin", request =>
         {
@@ -121,23 +125,24 @@ public sealed partial class PapyrusTests
             return true;
         });
         using var cancellation = new CancellationTokenSource();
-        var canceled = fixture.Context.GetSingleton<GamePapyrus>().CallStaticAsync("Probe", "Wait", cancellationToken: cancellation.Token);
+        var canceled = papyrus.CallStaticAsync("Probe", "Wait", cancellationToken: cancellation.Token);
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled);
         Assert.Equal(1, fixture.Forgotten);
-        var pending = fixture.Context.GetSingleton<GamePapyrus>().CallStaticAsync("Probe", "Wait");
+        var pending = papyrus.CallStaticAsync("Probe", "Wait");
         fixture.Lifetime.Close();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
         await fixture.Lifetime.Completion.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(1, fixture.Released);
         fixture.Complete(requests[1], new PapyrusValue { Kind = "int", Integer = 99 });
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => fixture.Context.GetSingleton<GamePapyrus>().CallStaticAsync("Probe", "Wait"));
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => papyrus.CallStaticAsync("Probe", "Wait"));
     }
 
     [Fact]
     public async Task ErrorsAndPreCanceledCallsDoNotLeavePendingRegistrations()
     {
         await using var fixture = new Fixture(false);
+        using var papyrus = new GamePapyrus(fixture.Context);
         var calls = 0;
         using var begin = fixture.Channel.Register<JsonElement, bool>("papyrus.begin", request =>
         {
@@ -149,15 +154,15 @@ public sealed partial class PapyrusTests
             });
             return true;
         });
-        var error = await Assert.ThrowsAsync<MessageException>(() => fixture.Context.GetSingleton<GamePapyrus>().CallStaticAsync("Probe", "Unknown"));
+        var error = await Assert.ThrowsAsync<MessageException>(() => papyrus.CallStaticAsync("Probe", "Unknown"));
         Assert.Equal("Function not found Ω", error.Message);
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            fixture.Context.GetSingleton<GamePapyrus>().CallStaticAsync("Probe", "Wait", cancellationToken: cancellation.Token));
+            papyrus.CallStaticAsync("Probe", "Wait", cancellationToken: cancellation.Token));
         Assert.Equal(1, calls);
-        await Assert.ThrowsAsync<ArgumentException>(() => fixture.Context.GetSingleton<GamePapyrus>().CallStaticAsync(" ", "Function"));
-        await Assert.ThrowsAsync<ArgumentException>(() => fixture.Context.GetSingleton<GamePapyrus>().CallStaticAsync("Probe", "bad\0name"));
+        await Assert.ThrowsAsync<ArgumentException>(() => papyrus.CallStaticAsync(" ", "Function"));
+        await Assert.ThrowsAsync<ArgumentException>(() => papyrus.CallStaticAsync("Probe", "bad\0name"));
     }
 
     private sealed class Fixture : IAsyncDisposable

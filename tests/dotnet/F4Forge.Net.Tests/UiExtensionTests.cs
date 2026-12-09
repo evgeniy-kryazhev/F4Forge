@@ -42,8 +42,9 @@ public sealed partial class UiExtensionTests
         });
         var firstMessages = new List<string>();
         var secondMessages = new List<string>();
-        using var first = await fixture.Context.GetSingleton<GamePrismaUi>().CreateAsync("first.html", firstMessages.Add);
-        using var second = await fixture.Context.GetSingleton<GamePrismaUi>().CreateAsync("second.html", secondMessages.Add);
+        var ui = new GamePrismaUi(fixture.Context);
+        using var first = await ui.CreateAsync("first.html", firstMessages.Add);
+        using var second = await ui.CreateAsync("second.html", secondMessages.Add);
         await first.WaitUntilReadyAsync();
         await second.WaitUntilReadyAsync();
         var reloads = 0;
@@ -70,7 +71,7 @@ public sealed partial class UiExtensionTests
             throw new InvalidOperationException("Renderer failed"));
         var calls = 0;
         await Assert.ThrowsAsync<MessageException>(() =>
-            fixture.Context.GetSingleton<GamePrismaUi>().CreateAsync("failed.html", _ => calls++));
+            new GamePrismaUi(fixture.Context).CreateAsync("failed.html", _ => calls++));
         fixture.Channel.Publish("prisma.message", new { Scope = "irrelevant", Message = "late" });
         Assert.Equal(0, calls);
     }
@@ -91,7 +92,7 @@ public sealed partial class UiExtensionTests
             return true;
         });
         await Assert.ThrowsAsync<ObjectDisposedException>(() =>
-            fixture.Context.GetSingleton<GamePrismaUi>().CreateAsync("closing.html", _ => { }));
+            new GamePrismaUi(fixture.Context).CreateAsync("closing.html", _ => { }));
         await fixture.Lifetime.Completion.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(1, released);
     }
@@ -118,7 +119,7 @@ public sealed partial class UiExtensionTests
             return true;
         });
         using var nested = fixture.Channel.Register<object?, int>("probe.nested", _ => 40);
-        using var registration = await fixture.Context.GetSingleton<GamePapyrusFunctions>().RegisterAsync(
+        using var registration = await new GamePapyrusFunctions(fixture.Context).RegisterAsync(
             "Probe", "Count", "int", ["int"], arguments =>
                 fixture.Context.Messages.Call<int>("probe.nested", null) + arguments[0].GetInt32());
         Assert.Equal(42, fixture.Channel.Call<int>(callback!, new[] { 2 }));
@@ -144,7 +145,7 @@ public sealed partial class UiExtensionTests
             return true;
         });
         var selections = 0;
-        fixture.Context.GetSingleton<GamePauseMenu>().Register("Example Ω", () =>
+        new GamePauseMenu(fixture.Context).Register("Example Ω", () =>
         {
             selections++;
             return Task.CompletedTask;
@@ -170,7 +171,7 @@ public sealed partial class UiExtensionTests
             var bytes = Encoding.Unicode.GetPreamble().Concat(Encoding.Unicode.GetBytes("$TITLE\tНастройки Ω"));
             return bytes.Select(value => (int)value).ToArray();
         });
-        var text = await fixture.Context.GetSingleton<GameResources>().ReadTextAsync("Interface/Translations/Example_ru.txt");
+        var text = await new GameResources(fixture.Context).ReadTextAsync("Interface/Translations/Example_ru.txt");
         Assert.Equal("$TITLE\tНастройки Ω", text);
     }
 
@@ -186,7 +187,7 @@ public sealed partial class UiExtensionTests
             Assert.Equal(42, request.GetProperty("arguments")[1].GetInt32());
             return true;
         });
-        await fixture.Context.GetSingleton<GameScaleform>().InvokeAsync("PauseMenu", "root.f4se.plugins.Probe.Apply", ["Ω", 42]);
+        await new GameScaleform(fixture.Context).InvokeAsync("PauseMenu", "root.f4se.plugins.Probe.Apply", ["Ω", 42]);
     }
 
     private sealed class Fixture : IAsyncDisposable

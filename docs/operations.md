@@ -9,7 +9,7 @@ Classify every concrete SDK operation by its effect:
   Put it in the owning subsystem's `Commands/` directory, implement `ICommand<TResult>`,
   and call it through `context.Messages.Execute(command)`. A command can return a
   value as well as an acknowledgement.
-- `IFormQuery<TForm>` extends a `FormSnapshot?` query; `context.GetSingleton<GameObjects>().Query(query)` also creates a typed object representation.
+- `IFormQuery<TForm>` extends a `FormSnapshot?` query; `GameObjects.Query(query)` also creates a typed object representation.
 
 Give each concrete operation one contract so the compiler can distinguish calls
 to `Query` and `Execute`. Both paths use `IMessageChannel` for calls and responses;
@@ -19,7 +19,7 @@ The console API is in `F4Forge.Net.Console`; console handlers are not
 
 The `Form`, `Reference`, and `Actor` types store object identity within the plugin's scope.
 `IFormType<T>` defines validation of the stored description through `Matches` and creation
-of a typed wrapper through `Create`. The shared `Objects.Query` executor uses
+of a typed wrapper through `Create`. The shared `GameObjects.Query` executor uses
 this contract without a type table. `Is<T>()` and `As<T>()` check the stored description;
 the native operation checks the current game state when the object is actually accessed.
 
@@ -33,8 +33,9 @@ using F4Forge.Net.Objects;
 using F4Forge.Net.Operations;
 using F4Forge.Net.Player.Queries;
 
-var player = context.GetSingleton<GameObjects>().Query(new GetPlayer());
-var health = context.GetSingleton<GameObjects>().Query(new FormByEditorId<ActorValue>("Health"));
+var objects = new GameObjects(context.Messages);
+var player = objects.Query(new GetPlayer());
+var health = objects.Query(new FormByEditorId<ActorValue>("Health"));
 if (player is not null && health is not null)
 {
     float current = context.Messages.Query(new GetActorValue(player, health));
@@ -87,21 +88,27 @@ Existing operations are organized by purpose:
 | `Diagnostics/Queries` | `GetDiagnosticOperations`, `GetHookStatuses`, `GetRegisteredMethods` | — |
 | `Logging/Commands` | — | `WriteLog` |
 
-The convenience methods `context.GetSingleton<GameDiagnostics>().GetOperations`, `GetHooks`, and `LogInfo`/`LogWarning`/`LogError` use these same contracts. The low-level `Messages.Call<TResult>(name, arguments)` remains available for dynamic methods and the transport's internal registration, dispatch, and diagnostic protocols.
+The convenience methods `GameDiagnostics.GetOperations`, `GameDiagnostics.GetHooks`, and `LogInfo`/`LogWarning`/`LogError` use these same contracts. The low-level `Messages.Call<TResult>(name, arguments)` remains available for dynamic methods and the transport's internal registration, dispatch, and diagnostic protocols.
 
 ## Game Thread and Lifetime
 
 Both calls are synchronous and run on the caller's thread. They do not enqueue work, wait for other threads, or add asynchronous console commands. After `await`, use the existing dispatcher:
 
 ```csharp
+using F4Forge.Net.Actors.Commands;
 using F4Forge.Net.Objects;
-using F4Forge.Net.Singletons;
+using F4Forge.Net.Objects.Queries;
+using F4Forge.Net.Operations;
+using F4Forge.Net.Player.Queries;
+using F4Forge.Net.Threading;
 using ActorValue = F4Forge.Net.Objects.ActorValue;
 
-bool applied = await context.GetSingleton<GameThread>().RunAsync(() =>
+var gameThread = new GameThread(context);
+var objects = new GameObjects(context.Messages);
+bool applied = await gameThread.RunAsync(() =>
 {
-    var player = context.GetSingleton<GameObjects>().Query(new GetPlayer());
-    var health = context.GetSingleton<GameObjects>().Query(new FormByEditorId<ActorValue>("Health"));
+    var player = objects.Query(new GetPlayer());
+    var health = objects.Query(new FormByEditorId<ActorValue>("Health"));
     if (player is null || health is null)
     {
         return false;

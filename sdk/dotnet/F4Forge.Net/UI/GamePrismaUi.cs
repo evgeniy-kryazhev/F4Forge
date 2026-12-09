@@ -1,25 +1,25 @@
 using F4Forge.Net.Plugins;
-using F4Forge.Net.Singletons;
 
 namespace F4Forge.Net.UI;
 
 /// <summary>Creates plugin-owned HTML views through the optional PrismaUI_F4 API.</summary>
-public sealed class GamePrismaUi : IGameSingleton<GamePrismaUi>
+public sealed class GamePrismaUi
 {
     private readonly PluginContext _context;
 
-    private GamePrismaUi(PluginContext context)
+    /// <summary>Creates a PrismaUI service for the given plugin.</summary>
+    /// <param name="context">The plugin context that owns created views.</param>
+    public GamePrismaUi(PluginContext context)
     {
+        ArgumentNullException.ThrowIfNull(context);
         _context = context;
     }
-
-    static GamePrismaUi IGameSingleton<GamePrismaUi>.Create(PluginContext context) => new(context);
 
     /// <summary>Checks whether PrismaUI_F4 API v2 is installed.</summary>
     /// <param name="cancellationToken">Cancels the queued check.</param>
     /// <returns>Whether a compatible API is available.</returns>
     public Task<bool> IsAvailableAsync(CancellationToken cancellationToken = default) =>
-        _context.GetSingleton<GameThread>().RunAsync(() =>
+        _context.ThreadScheduler.RunAsync(() =>
             _context.Messages.Call<bool>("prisma.available", null), cancellationToken);
 
     /// <summary>Creates a hidden view using a path relative to PrismaUI_F4/views.</summary>

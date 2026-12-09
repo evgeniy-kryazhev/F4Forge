@@ -43,7 +43,8 @@ Follow the [queries and commands guide](docs/operations.md) when adding SDK oper
 
 Give channel methods stable route names and define typed notification names
 through `IGameEvent.EventName`.
-Expose subsystem facades through `PluginContext.GetSingleton<T>()`.
+Create subsystem facades explicitly with constructors. Use the owning plugin's
+scoped channels or `PluginContext` so callbacks and queued work are cleaned up on shutdown.
 
 ## Build and Test
 

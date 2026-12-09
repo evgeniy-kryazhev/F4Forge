@@ -70,7 +70,7 @@ a synchronous contract; without an explicit type, the compiler may choose `Func<
 ## Game Objects After await
 
 A regular `await` does not guarantee a return to the game thread. Use
-`context.GetSingleton<GameThread>().RunAsync` with a synchronous block:
+`GameThread.RunAsync` with a synchronous block:
 
 ```csharp
 using System.Text.Json;
@@ -80,8 +80,10 @@ using F4Forge.Net.Objects;
 using F4Forge.Net.Operations;
 using F4Forge.Net.Player.Queries;
 using F4Forge.Net.Saves.Events;
-using F4Forge.Net.Singletons;
+using F4Forge.Net.Threading;
 
+var gameThread = new GameThread(context);
+var objects = new GameObjects(context.Messages);
 context.Subscribe<SaveLoadedEvent>(async (notification, cancellationToken) =>
 {
     if (!notification.Success)
@@ -89,10 +91,10 @@ context.Subscribe<SaveLoadedEvent>(async (notification, cancellationToken) =>
         return;
     }
 
-    var position = await context.GetSingleton<GameThread>().RunAsync(
+    var position = await gameThread.RunAsync(
         () =>
         {
-            var player = context.GetSingleton<GameObjects>().Query(new GetPlayer());
+            var player = objects.Query(new GetPlayer());
             if (player is null)
             {
                 return (Position?)null;
@@ -126,7 +128,8 @@ A notification reports something that has happened; an interceptor returns a dec
 ```csharp
 using F4Forge.Net.Interception;
 
-context.GetSingleton<GameInterception>().OnConsoleCommandExecuting(command =>
+var interception = new GameInterception(context);
+interception.OnConsoleCommandExecuting(command =>
 {
     if (command.Command == "myplugin.help")
     {

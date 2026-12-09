@@ -10,7 +10,7 @@ using F4Forge.Net.Objects;
 using F4Forge.Net.Operations;
 using F4Forge.Net.Player.Queries;
 using F4Forge.Net.Serialization;
-using F4Forge.Net.Singletons;
+using F4Forge.Net.Threading;
 using ActorValue = F4Forge.Net.Objects.ActorValue;
 
 namespace F4Forge.Net.Tests;
@@ -68,19 +68,21 @@ public sealed partial class AsyncSerializerTests
         });
         try
         {
-            using var interceptor = context.GetSingleton<GameInterception>().OnConsoleCommandExecuting(input => input.Command = "help Player Ω");
+            using var interceptor = new GameInterception(context).OnConsoleCommandExecuting(input => input.Command = "help Player Ω");
             var decision = channel.Call<JsonElement>("test.intercept", new
             {
                 OriginalCommand = "before", Command = "before", Skip = false, SelectedReferenceFormId = 0x14
             });
             Assert.Equal("help Player Ω", decision.GetProperty("command").GetString());
+            var gameObjects = new GameObjects(context.Messages);
+            var dispatcher = new GameThread(context);
             using var subscription = context.Subscribe<AfterAwaitEvent>(async (_, token) =>
             {
                 await scheduled.Task;
-                var position = await context.GetSingleton<GameThread>().RunAsync(
+                var position = await dispatcher.RunAsync(
                     () =>
                     {
-                        var player = context.GetSingleton<GameObjects>().Query(new GetPlayer());
+                        var player = gameObjects.Query(new GetPlayer());
                         if (player is null)
                         {
                             return (Position?)null;

@@ -1,5 +1,4 @@
 using F4Forge.Net.Plugins;
-using F4Forge.Net.Singletons;
 
 namespace F4Forge.Net.Console;
 
@@ -13,7 +12,7 @@ public static class ConsoleExecutionExtensions
     /// <returns>Completes after submission; engine errors remain in the console log.</returns>
     public static Task ExecuteConsoleCommandAsync(this PluginContext context, string command,
         CancellationToken cancellationToken = default) =>
-        context.GetSingleton<GameThread>().RunAsync(() =>
+        context.ThreadScheduler.RunAsync(() =>
         {
             context.Messages.Call<bool>("console.execute", new { Command = command });
         }, cancellationToken);

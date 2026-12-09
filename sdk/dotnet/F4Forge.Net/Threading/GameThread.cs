@@ -1,22 +1,18 @@
 using F4Forge.Net.Plugins;
-using F4Forge.Net.Threading;
 
-namespace F4Forge.Net.Singletons;
+namespace F4Forge.Net.Threading;
 
 /// <summary>Runs synchronous operations on the game thread for one plugin context.</summary>
-public sealed class GameThread : IGameSingleton<GameThread>
+public sealed class GameThread
 {
     private readonly GameThreadScheduler _scheduler;
 
-    private GameThread(PluginContext context)
+    /// <summary>Creates a game-thread service that tracks work with the plugin.</summary>
+    /// <param name="context">The plugin context that owns the scheduled work.</param>
+    public GameThread(PluginContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        _scheduler = new GameThreadScheduler(context.Messages, context.Events, context.Lifetime);
-    }
-
-    static GameThread IGameSingleton<GameThread>.Create(PluginContext context)
-    {
-        return new GameThread(context);
+        _scheduler = context.ThreadScheduler;
     }
 
     /// <summary>Runs a synchronous action on the game thread or queues it through F4SE.</summary>

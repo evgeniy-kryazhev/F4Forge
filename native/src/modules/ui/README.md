@@ -13,9 +13,10 @@ bool isOpen = context.IsPauseMenuOpen();
 From another thread, use the existing game-thread scheduler:
 
 ```csharp
-using F4Forge.Net.Singletons;
+using F4Forge.Net.Threading;
 
-bool isOpen = await context.GetSingleton<GameThread>().RunAsync(() => context.IsPauseMenuOpen());
+var gameThread = new GameThread(context);
+bool isOpen = await gameThread.RunAsync(() => context.IsPauseMenuOpen());
 ```
 
 Direct calls from other threads fail through the channel's standard error envelope.

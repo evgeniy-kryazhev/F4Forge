@@ -1,19 +1,19 @@
 using F4Forge.Net.Plugins;
-using F4Forge.Net.Singletons;
 
 namespace F4Forge.Net.Papyrus;
 
 /// <summary>Dispatches external F4SE events to registered Papyrus scripts.</summary>
-public sealed class GamePapyrusEvents : IGameSingleton<GamePapyrusEvents>
+public sealed class GamePapyrusEvents
 {
     private readonly PluginContext _context;
 
-    private GamePapyrusEvents(PluginContext context)
+    /// <summary>Creates a Papyrus event service for the given plugin.</summary>
+    /// <param name="context">The plugin context that owns dispatch requests.</param>
+    public GamePapyrusEvents(PluginContext context)
     {
+        ArgumentNullException.ThrowIfNull(context);
         _context = context;
     }
-
-    static GamePapyrusEvents IGameSingleton<GamePapyrusEvents>.Create(PluginContext context) => new(context);
 
     /// <summary>Copies primitive arguments and schedules the registered Papyrus callbacks.</summary>
     /// <param name="name">Event name used by RegisterForExternalEvent.</param>
@@ -23,7 +23,7 @@ public sealed class GamePapyrusEvents : IGameSingleton<GamePapyrusEvents>
     public Task SendExternalAsync(string name, object?[] arguments, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        return _context.GetSingleton<GameThread>().RunAsync(() =>
+        return _context.ThreadScheduler.RunAsync(() =>
         {
             _context.Messages.Call<bool>("papyrus.external.send", new { Name = name, Arguments = arguments });
         }, cancellationToken);

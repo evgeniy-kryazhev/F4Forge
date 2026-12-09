@@ -45,8 +45,9 @@ public sealed partial class FoundationTests : IDisposable
         var handler = Assert.Single(records, entry => entry.Name == "first" && entry.Kind == "message.handle");
         var nested = Assert.Single(records, entry => entry.Name == "second" && entry.Kind == "message.call");
         var nestedHandler = Assert.Single(records, entry => entry.Name == "second" && entry.Kind == "message.handle");
-        Assert.Equal(first.GetSingleton<GameDiagnostics>().PluginId, handler.PluginId);
-        Assert.Equal(second.GetSingleton<GameDiagnostics>().PluginId, nestedHandler.PluginId);
+        var firstDiagnostics = new GameDiagnostics(first);
+        Assert.Equal(firstDiagnostics.PluginId, handler.PluginId);
+        Assert.Equal(new GameDiagnostics(second).PluginId, nestedHandler.PluginId);
         Assert.Equal(outer.Id, handler.ParentId);
         Assert.Equal(handler.Id, nested.ParentId);
         Assert.Equal(nested.Id, nestedHandler.ParentId);
@@ -62,7 +63,7 @@ public sealed partial class FoundationTests : IDisposable
         Assert.Throws<MessageException>(() => second.Messages.Call<int>("broken", 0));
         var error = Assert.Single(records, entry => entry.Name == "broken" && entry.Kind == "message.handle");
         Assert.False(error.Success);
-        Assert.Equal(first.GetSingleton<GameDiagnostics>().PluginId, error.PluginId);
+        Assert.Equal(firstDiagnostics.PluginId, error.PluginId);
         Assert.Equal(typeof(InvalidOperationException).FullName, error.ExceptionType);
         Assert.Contains("Error 🌍", error.Message);
         Assert.Contains(nameof(DiagnosticsKeepDllOwnershipNestedCallsAndFullErrors), error.StackTrace);
@@ -107,18 +108,19 @@ public sealed partial class FoundationTests : IDisposable
         var channel = Open();
         var records = Capture(channel);
         var context = Context(channel);
+        var diagnostics = new GameDiagnostics(context);
         Track(channel.Register<JsonElement, DiagnosticRecord[]>("diagnostics.operations", arguments =>
         {
-            Assert.Equal(context.GetSingleton<GameDiagnostics>().PluginId, arguments.GetProperty("pluginId").GetString());
+            Assert.Equal(diagnostics.PluginId, arguments.GetProperty("pluginId").GetString());
             Assert.Equal(2, arguments.GetProperty("maximum").GetInt32());
             return records.ToArray();
         }));
         Track(channel.Register<object?, HookStatus[]>("diagnostics.hooks", _ => [new("console", "function", "failed", "Invalid target", 1)]));
         context.Messages.Call<int>("native.echo", 1);
-        Assert.Single(context.GetSingleton<GameDiagnostics>().GetOperations(2));
-        Assert.Equal("failed", Assert.Single(context.GetSingleton<GameDiagnostics>().GetHooks()).State);
+        Assert.Single(diagnostics.GetOperations(2));
+        Assert.Equal("failed", Assert.Single(diagnostics.GetHooks()).State);
         Assert.Single(records);
-        Assert.Throws<ArgumentOutOfRangeException>(() => context.GetSingleton<GameDiagnostics>().GetOperations(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => diagnostics.GetOperations(0));
     }
 
     [Theory]
@@ -146,13 +148,14 @@ public sealed partial class FoundationTests : IDisposable
             Assert.Equal(7UL, arguments.GetProperty("session").GetUInt64());
             return new ReferenceSnapshot(10, 20, 0, new Position(1, 2, 3));
         }));
-        Assert.Null(context.GetSingleton<GameObjects>().Query(new FormById<Form>(0)));
-        Assert.IsType<Weapon>(context.GetSingleton<GameObjects>().Query(new FormById<Weapon>(1)));
-        Assert.IsType<Weapon>(context.GetSingleton<GameObjects>().Query(new FormByPlugin<Weapon>("Example.esp", 1)));
-        Assert.IsType<Weapon>(context.GetSingleton<GameObjects>().Query(new FormByEditorId<Weapon>("ExampleWeapon")));
-        Assert.Throws<InvalidCastException>(() => context.GetSingleton<GameObjects>().Query(new FormById<Actor>(1)));
-        Assert.True(context.GetSingleton<GameObjects>().Query(new FormById<Form>(2))!.Is<Reference>());
-        var actor = context.GetSingleton<GameObjects>().Query(new GetPlayer())!;
+        var objects = new GameObjects(context.Messages);
+        Assert.Null(objects.Query(new FormById<Form>(0)));
+        Assert.IsType<Weapon>(objects.Query(new FormById<Weapon>(1)));
+        Assert.IsType<Weapon>(objects.Query(new FormByPlugin<Weapon>("Example.esp", 1)));
+        Assert.IsType<Weapon>(objects.Query(new FormByEditorId<Weapon>("ExampleWeapon")));
+        Assert.Throws<InvalidCastException>(() => objects.Query(new FormById<Actor>(1)));
+        Assert.True(objects.Query(new FormById<Form>(2))!.Is<Reference>());
+        var actor = objects.Query(new GetPlayer())!;
         Assert.Equal(new Position(1, 2, 3), context.Messages.Query(new GetReferenceSnapshot(actor)).Position);
         Assert.Equal(0U, context.Messages.Query(new GetReferenceSnapshot(actor)).LocationFormId);
 
@@ -168,12 +171,13 @@ public sealed partial class FoundationTests : IDisposable
             Assert.Equal(90f, arguments.GetProperty("value").GetSingle());
             return true;
         }));
-        var value = context.GetSingleton<GameObjects>().Query(new FormById<ActorValue>(3))!;
+        var value = objects.Query(new FormById<ActorValue>(3))!;
         Assert.Equal(75.5f, context.Messages.Query(new GetActorValue(actor, value, ActorValueKind.Permanent)));
         context.Messages.Execute(new SetActorBaseValue(actor, value, 90));
         Assert.Throws<ArgumentOutOfRangeException>(() => context.Messages.Execute(new SetActorBaseValue(actor, value, float.NaN)));
         Assert.Throws<ArgumentOutOfRangeException>(() => context.Messages.Query(new GetActorValue(actor, value, (ActorValueKind)999)));
-        var foreignValue = Context(channel, "Other.dll").GetSingleton<GameObjects>().Query(new FormById<ActorValue>(3))!;
+        var foreign = new GameObjects(Context(channel, "Other.dll").Messages);
+        var foreignValue = foreign.Query(new FormById<ActorValue>(3))!;
         Assert.Throws<ArgumentException>(() => context.Messages.Query(new GetActorValue(actor, foreignValue)));
         var oldValue = new Form(context.Messages, Snapshot(3, "AVIF", value: true) with { Session = 6 }).As<ActorValue>();
         Assert.Throws<ArgumentException>(() => context.Messages.Query(new GetActorValue(actor, oldValue)));
@@ -198,9 +202,10 @@ public sealed partial class FoundationTests : IDisposable
                 _ => Snapshot(2, "ACHR", actor: true)
             };
         }));
-        Assert.Null(context.GetSingleton<GameObjects>().Query(new GetPlayer()));
-        Assert.Throws<InvalidCastException>(() => context.GetSingleton<GameObjects>().Query(new GetPlayer()));
-        Actor? player = context.GetSingleton<GameObjects>().Query(new GetPlayer());
+        var objects = new GameObjects(context.Messages);
+        Assert.Null(objects.Query(new GetPlayer()));
+        Assert.Throws<InvalidCastException>(() => objects.Query(new GetPlayer()));
+        Actor? player = objects.Query(new GetPlayer());
         Assert.NotNull(player);
         Assert.Same(context.Messages, player.Messages);
         Assert.Equal(7UL, player.Session);
@@ -212,7 +217,7 @@ public sealed partial class FoundationTests : IDisposable
             Assert.Equal("Weapon Ω", property.Value.GetString());
             return Snapshot(1, "WEAP");
         }));
-        Weapon? weapon = context.GetSingleton<GameObjects>().Query(new WeaponQuery("Weapon Ω"));
+        Weapon? weapon = objects.Query(new WeaponQuery("Weapon Ω"));
         Assert.NotNull(weapon);
         Assert.Same(context.Messages, weapon.Messages);
 
@@ -223,10 +228,10 @@ public sealed partial class FoundationTests : IDisposable
             Assert.Equal(2, arguments.EnumerateObject().Count());
             return Snapshot(1, "WEAP");
         }));
-        Assert.NotNull(context.GetSingleton<GameObjects>().Query(new FormByPlugin<Weapon>("Mod Ω.esl", 0x123)));
-        Assert.Throws<ArgumentException>(() => context.GetSingleton<GameObjects>().Query(new FormByPlugin<Form>(" ", 1)));
-        Assert.Throws<ArgumentException>(() => context.GetSingleton<GameObjects>().Query(new FormByEditorId<Form>(" ")));
-        Assert.Throws<ArgumentNullException>(() => context.GetSingleton<GameObjects>().Query<Actor>(null!));
+        Assert.NotNull(objects.Query(new FormByPlugin<Weapon>("Mod Ω.esl", 0x123)));
+        Assert.Throws<ArgumentException>(() => objects.Query(new FormByPlugin<Form>(" ", 1)));
+        Assert.Throws<ArgumentException>(() => objects.Query(new FormByEditorId<Form>(" ")));
+        Assert.Throws<ArgumentNullException>(() => objects.Query<Actor>(null!));
     }
 
     [Theory]
@@ -318,7 +323,7 @@ public sealed partial class FoundationTests : IDisposable
         using var messages = new ScopedChannel(channel, lifetime);
         using var events = new ScopedEvents(channel, lifetime);
         var context = new PluginContext(Path.GetTempPath(), messages, events, channel.Serializer);
-        var actor = context.GetSingleton<GameObjects>().Query(new GetPlayer())!;
+        var actor = new GameObjects(context.Messages).Query(new GetPlayer())!;
         context.Messages.Register<int, int>("owned", value => value);
         context.Subscribe<int>("owned.event", _ => throw new InvalidOperationException());
         events.Dispose();

@@ -5,17 +5,20 @@ using F4Forge.Net.Plugins;
 namespace F4Forge.Net.Interception;
 
 /// <summary>Plugin-owned synchronous interceptors, separate from notifications.</summary>
-public sealed partial class GameInterception
+public sealed class GameInterception
 {
     private readonly IMessageChannel _messages;
     private readonly IMessageChannel _cleanup;
     private readonly PluginLifetime _lifetime;
 
-    internal GameInterception(IMessageChannel messages, IMessageChannel cleanup, PluginLifetime lifetime)
+    /// <summary>Creates a service for registering interceptors owned by the plugin.</summary>
+    /// <param name="context">The plugin context that owns the registrations.</param>
+    public GameInterception(PluginContext context)
     {
-        _messages = messages;
-        _cleanup = cleanup;
-        _lifetime = lifetime;
+        ArgumentNullException.ThrowIfNull(context);
+        _messages = context.Messages;
+        _cleanup = context.CleanupMessages;
+        _lifetime = context.Lifetime;
     }
 
     /// <summary>Registers a synchronous decision validated by its native game adapter.</summary>

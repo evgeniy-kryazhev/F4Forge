@@ -4,7 +4,7 @@ using F4Forge.Net.Messaging;
 namespace F4Forge.Net.Console;
 
 /// <summary>Plugin-owned aliases entered directly into the Fallout 4 console.</summary>
-public sealed partial class GameConsole : IConsole
+public sealed class GameConsole : IConsole
 {
     private readonly IMessageChannel _messages;
 

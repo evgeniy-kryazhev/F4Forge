@@ -7,12 +7,8 @@ APIs and use the facade table as a reference for existing subsystems.
 
 Handwritten facades for game subsystems use `Game<DomainName>`, such as
 `GameConsole`, `GamePapyrus`, and `GameThread`. Choose a domain noun that describes
-the subsystem. Do not append `Service`, `Client`, `Manager`, or `Singleton` to these
-facade names. Singleton lifetime and the underlying transport are implementation
-details, not naming criteria.
-
-This rule applies to subsystem facades obtained through `context.GetSingleton<T>()`.
-It does not require every SDK type to start with `Game`.
+the subsystem. Do not append `Service`, `Client`, or `Manager` to these facade
+names. The rule does not require every SDK type to start with `Game`.
 
 ## Domain Types and Infrastructure
 
@@ -37,13 +33,11 @@ type does not change its stable `EventName` or serialized payload.
 - Types and methods use `PascalCase`.
 - Interfaces use `I` followed by a descriptive contract name.
 - Private fields use `_camelCase`.
-- Source files match their type names. A separate partial declaration containing a
-  singleton factory uses `<TypeName>.Singleton.cs`.
+- Source files match their type names.
 
 ## Subsystem Facade Names
 
-The following facade names are the current API. Import the listed namespace to
-use each type with `context.GetSingleton<T>()`.
+Import the listed namespace and create the facade using its constructor.
 
 | Facade | Namespace |
 | --- | --- |
@@ -52,16 +46,16 @@ use each type with `context.GetSingleton<T>()`.
 | `GameObjects` | `F4Forge.Net.Objects` |
 | `GameInterception` | `F4Forge.Net.Interception` |
 | `GamePapyrus` | `F4Forge.Net.Papyrus` |
-| `GameThread` | `F4Forge.Net.Singletons` |
+| `GameThread` | `F4Forge.Net.Threading` |
 
-For example, resolve the console and Papyrus facades from a plugin context:
+For example, create the console and Papyrus facades using the plugin context:
 
 ```csharp
 using F4Forge.Net.Console;
 using F4Forge.Net.Papyrus;
 
-var console = context.GetSingleton<GameConsole>();
-var papyrus = context.GetSingleton<GamePapyrus>();
+var console = new GameConsole(context.Messages);
+var papyrus = new GamePapyrus(context);
 ```
 
 Facade names do not affect native channel routes or runtime lifetime rules.

@@ -103,7 +103,7 @@ Data requests use `Messages.Query(IQuery<TResult>)`, and state changes use
 `Messages.Execute(ICommand<TResult>)`; contracts and examples are described in
 [operations.md](docs/operations.md).
 Dynamic calls to functions and properties in other Papyrus scripts are available through
-`context.GetSingleton<GamePapyrus>()`; PrismaUI and F4SE UI examples are in [papyrus.md](docs/papyrus.md).
+`new GamePapyrus(context)`; PrismaUI and F4SE UI examples are in [papyrus.md](docs/papyrus.md).
 Plugins are isolated through `AssemblyLoadContext`; individual plugin errors are logged to
 `F4Forge/Net.log`. Automatic plugin reloading is not implemented yet.
 
@@ -116,18 +116,19 @@ The SDK uses the existing channels and typed contracts:
 | Calls and responses | `context.Messages`, `IMessageChannel` | `F4Forge.Net.Messaging` |
 | Typed queries and state changes | `Query`, `Execute`, `IQuery<T>`, `ICommand<T>` | `F4Forge.Net.Operations` |
 | Notifications | `context.Events`, `IEventChannel`, `IGameEvent` | `F4Forge.Net.Events` |
-| Game object resolution and types | `context.GetSingleton<GameObjects>()`, `Form`, `IFormQuery<T>`, `IFormType<T>` | `F4Forge.Net.Objects` |
-| Console handlers | `context.GetSingleton<GameConsole>()`, `IConsole` | `F4Forge.Net.Console` |
-| Synchronous decisions before an action | `context.GetSingleton<GameInterception>()` | `F4Forge.Net.Interception` |
-| Script calls | `context.GetSingleton<GamePapyrus>()` | `F4Forge.Net.Papyrus` |
-| Plugin diagnostics | `context.GetSingleton<GameDiagnostics>()` | `F4Forge.Net.Diagnostics` |
-| Game thread scheduling | `context.GetSingleton<GameThread>().RunAsync(...)` | `F4Forge.Net.Singletons` |
+| Game object resolution and types | `new GameObjects(context.Messages)`, `Form`, `IFormQuery<T>`, `IFormType<T>` | `F4Forge.Net.Objects` |
+| Console handlers | `new GameConsole(context.Messages)`, `IConsole` | `F4Forge.Net.Console` |
+| Synchronous decisions before an action | `new GameInterception(context)` | `F4Forge.Net.Interception` |
+| Script calls | `new GamePapyrus(context)` | `F4Forge.Net.Papyrus` |
+| Plugin diagnostics | `new GameDiagnostics(context)` | `F4Forge.Net.Diagnostics` |
+| Game thread scheduling | `new GameThread(context).RunAsync(...)` | `F4Forge.Net.Threading` |
 
 `Query` and `Execute` call the same `IMessageChannel`; they have no separate transport.
-`GetSingleton<T>()` and `Subscribe<T>()` are instance methods on `PluginContext`.
-Import the namespace of the required singleton type; no extension-method import is needed.
+Create the services you need and keep their instances to reuse them. The plugin context
+still owns its registrations and queued work. `Subscribe<T>()` is an instance method on
+`PluginContext`.
 Facade names follow the [SDK naming standard](docs/naming.md).
-`GetSingleton<GameObjects>().Query` also creates an object of the required C# type from the channel response.
+`GameObjects.Query` creates an object of the required C# type from the channel response.
 `IFormType<T>` defines type checking and wrapper creation with the same `FormId`, `Session`,
 and plugin channel. Custom types can be added without a central registry;
 see [foundations.md](docs/foundations.md) for an example.

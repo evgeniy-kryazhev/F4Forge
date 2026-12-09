@@ -28,10 +28,10 @@ public sealed partial class ConsoleTests : IDisposable
     private static partial void Destroy();
 
     [Fact]
-    public void PluginContextExposesTheGameConsole()
+    public void ConsoleUsesThePluginMessageChannel()
     {
         var context = new PluginContext(@"C:\plugins\Hello", _channel, _channel, _channel.Serializer);
-        using var registration = context.GetSingleton<GameConsole>().AddHandler("hello", command => command.WriteLine("connected"));
+        using var registration = new GameConsole(context.Messages).AddHandler("hello", command => command.WriteLine("connected"));
         Assert.Equal(["connected"], Invoke("hello").Lines);
     }
 
