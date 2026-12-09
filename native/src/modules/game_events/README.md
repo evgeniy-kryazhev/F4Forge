@@ -143,7 +143,7 @@ xmake f -P native/src/tests/game_events -m releasedbg -y
 xmake -P native/src/tests/game_events -j 2
 xmake run -P native/src/tests/game_events F4Forge.GameEvents.Tests
 dotnet test tests/dotnet/F4Forge.Net.Tests/F4Forge.Net.Tests.csproj -c Release
-.\build-mo2.ps1
+.\scripts\build-archive.ps1
 ```
 
 The standalone native tests use the production runtime, lifecycle adapter and payload
