@@ -2,7 +2,7 @@
 
 A minimal modular SDK host for Fallout 4 / F4SE on Windows x64.
 
-- `F4Forge.Core.dll` — native core, message channel, F4SE integration, and native SDK loaders.
+- `F4Forge.Core.dll` — native core, message channel, F4SE integration, and native SDK loaders from `native/src/loaders/`.
 - `F4Forge.Net.dll` — C# API, .NET mod loading, and the managed side of the channel.
 - `sdk/<language>/` — an independent SDK that defines its own mod-loading rules.
 
@@ -133,7 +133,7 @@ Native modules start before components in the `ComponentPhase::Sdk` phase.
 To add a feature, add a file in `native/src/modules/` with `ComponentRegistration` and a separate
 C# extension class in the SDK. The central router and interop table remain unchanged.
 To add an SDK, add `sdk/<language>/xmake.lua` with the `f4forge.sdk.<language>` rule and
-`native/*.cpp` files with component registration. Run `xmake f` again after adding files.
+a loader in `native/src/loaders/` with component registration. Run `xmake f` again after adding files.
 All native adapters are included in Core; new language DLLs use their own `F4Forge.<Language>` name.
 
 ## Development Tools

@@ -33,7 +33,7 @@ target("F4Forge.Core")
         author = "F4Forge contributors",
         description = "Modular SDK host"
     })
-    add_files("native/src/*.cpp", "native/src/core/**.cpp", "sdk/*/native/**.cpp")
+    add_files("native/src/*.cpp", "native/src/core/**.cpp", "native/src/loaders/**.cpp")
     add_files("native/src/modules/**.rc")
     for _, source in ipairs(os.files("native/src/modules/**.cpp")) do
         add_files(source)
@@ -80,4 +80,4 @@ target("F4Forge.Hosting.Tests")
         add_rules("f4forge.sdk." .. path.filename(directory))
     end
     add_deps("F4Forge.Net", "F4Forge.Net.Fixture")
-    add_files("native/src/core/**.cpp", "sdk/*/native/**.cpp", "native/src/tests/hosting_tests.cpp")
+    add_files("native/src/core/**.cpp", "native/src/loaders/**.cpp", "native/src/tests/hosting_tests.cpp")
