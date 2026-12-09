@@ -7,14 +7,18 @@ comments, log and error messages, commit messages, and pull request descriptions
 
 ## Structure and Architecture
 
-F4Forge targets Windows x64, C++23, .NET 10, and F4SE. `native/src/core/` contains the shared
-message/event channels, serializer interfaces, and component registry. `native/src/main.cpp` integrates F4SE.
-New native features belong in `native/src/modules/`. `native/lib/commonlibf4/` is an external submodule.
+F4Forge targets Windows x64, C++23, .NET 10, and F4SE.
 
-`native/src/loaders/` contains native SDK loaders, which compile into `F4Forge.dll`.
-`sdk/<language>/` owns each SDK and its mod-loading policy. The managed API and mod loader
-compile into `F4Forge.Net.dll`. Native tests live in `native/src/tests/`; managed tests and fixtures
-in `tests/dotnet/`. Build artifacts belong in ignored `build/`, `bin/`, and `obj/` folders.
+- `native/src/main.cpp` is the F4SE entry point. `native/src/core/` owns the shared
+  message and event channels, serializers, and component registry.
+- `native/src/modules/` contains game features. Native modules register themselves
+  with `ComponentRegistration` and start before the SDK loaders in `native/src/loaders/`.
+- `native/lib/commonlibf4/` is an external submodule.
+- `sdk/<language>/` owns each SDK and its mod-loading policy. `sdk/dotnet/F4Forge.Net/`
+  implements the managed API and mod loader. The build embeds `F4Forge.Net.dll` in
+  `F4Forge.dll`; `build/bin/F4Forge.Net.dll` is also available for mod projects to reference.
+- Native tests live in `native/src/tests/`; managed tests and fixtures live in
+  `tests/dotnet/`. Build artifacts belong in ignored `build/`, `bin/`, and `obj/` directories.
 
 ## Extension Rule — User Approval Required
 
@@ -28,24 +32,56 @@ that rewrite. This repository is an MVP; backward version compatibility is not a
 Never add per-feature interop exports or central method switches. SDK-specific build
 rules belong in the root `xmake.lua`; source discovery must remain automatic.
 
+Give channel methods stable route names. Use `IQuery<TResult>` for reads,
+`ICommand<TResult>` for changes, and `IGameEvent.EventName` for typed notifications.
+Expose subsystem facades through `ModContext.GetSingleton<T>()`.
+
 ## Build and Test
 
+Use MSVC with C++23 support, the .NET 10 x64 SDK, and xmake 3.1 or newer.
 Run from the repository root:
 
 ```powershell
+git submodule update --init --recursive
 xmake f -m releasedbg -y
 xmake -j 2
 xmake run F4Forge.Channel.Tests
+xmake run F4Forge.Regression.Tests
 xmake run F4Forge.Events.Tests
 xmake run F4Forge.Components.Tests
 xmake run F4Forge.Hosting.Tests
 dotnet test tests/dotnet/F4Forge.Net.Tests/F4Forge.Net.Tests.csproj -c Release
 ```
 
-The hosting test starts the real CLR and loads a fixture mod. Managed tests use xUnit
-and a native transport fixture. Test Unicode, error boundaries, registration lifetime,
-startup rollback, nested calls, event subscription races, and alternate serialization.
-No numeric coverage threshold is imposed.
+The hosting test starts the real CLR, loads the embedded SDK, and starts a fixture mod
+without a standalone SDK DLL. Managed tests use xUnit and a native transport fixture.
+Test Unicode, error boundaries, registration lifetime, startup rollback, nested calls,
+event subscription races, and alternate serialization. No numeric coverage threshold
+is imposed.
+
+## Installation and Logs
+
+Run `.\scripts\build-archive.ps1` to produce `build/packages/F4Forge-<version>.zip`.
+The archive contains only `F4SE/Plugins/F4Forge.dll`. Players need F4SE and the
+.NET 10 x64 Runtime. Put managed mods and their dependencies under `Data/F4ForgeNet/`.
+
+The native `F4Forge.log` is in the game's F4SE log directory. The managed log at
+`Data/F4SE/Plugins/F4Forge/Net.log` lists the registered channel methods and public
+SDK events by name before mod discovery.
+
+## Native API Reference
+
+`sdk/dotnet/tools/F4Forge.GeneratorApi/` produces the [CommonLibF4 API checklist](docs/api.md)
+for manual implementation. It generates Markdown only and runs separately from the
+normal build. Mark entries after implementing them; regeneration preserves checked
+entries with unchanged signatures.
+
+After configuring the build dependencies, run:
+
+```powershell
+dotnet run --project sdk/dotnet/tools/F4Forge.GeneratorApi -c Release -- .
+dotnet run --project sdk/dotnet/tools/F4Forge.GeneratorApi -c Release -- . --self-test
+```
 
 ## Readability and Ownership
 
