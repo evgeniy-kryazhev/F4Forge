@@ -4,7 +4,7 @@ namespace F4Forge.Net.Singletons;
 
 /// <summary>A subsystem facade owned by a mod context.</summary>
 /// <typeparam name="TSelf">The facade type.</typeparam>
-public interface IGameSingleton<TSelf> where TSelf : class, IGameSingleton<TSelf>
+public interface IGameSingleton<out TSelf> where TSelf : class, IGameSingleton<TSelf>
 {
     /// <summary>Creates a facade for the owning mod context.</summary>
     /// <param name="context">The owning mod context.</param>

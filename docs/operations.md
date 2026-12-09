@@ -1,13 +1,19 @@
 # Typed Queries and Commands
 
-The SDK separates reading data from changing state:
+Classify every concrete SDK operation by its effect:
 
-- `IQuery<TResult>` runs through `context.Messages.Query(query)`.
-- `ICommand<TResult>` runs through `context.Messages.Execute(command)`.
+- A **query** reads data without changing state. Put it in the owning subsystem's
+  `Queries/` directory, implement `IQuery<TResult>`, and call it through
+  `context.Messages.Query(query)`.
+- A **command** changes state or causes another side effect, such as writing a log.
+  Put it in the owning subsystem's `Commands/` directory, implement `ICommand<TResult>`,
+  and call it through `context.Messages.Execute(command)`. A command can return a
+  value as well as an acknowledgement.
 - `IFormQuery<TForm>` extends a `FormSnapshot?` query; `context.GetSingleton<GameObjects>().Query(query)` also creates a typed object representation.
 
-`IMessageChannel` remains the shared mechanism for calls and responses. Queries and commands describe
-its calls through typed contracts, while `IEventChannel` delivers notifications.
+Give each concrete operation one contract so the compiler can distinguish calls
+to `Query` and `Execute`. Both paths use `IMessageChannel` for calls and responses;
+`IEventChannel` delivers notifications.
 The console API is in `F4Forge.Net.Console`; console handlers are not
 `ICommand<TResult>` commands and retain the synchronous `AddHandler` contract.
 
@@ -61,7 +67,15 @@ public sealed record SetInventoryLimit(int Limit) : ICommand<bool>
 
 Calls: `context.Messages.Query(new GetInventoryCount(ownerId))` and `context.Messages.Execute(new SetInventoryLimit(100))`. Handlers for these methods must be implemented and registered separately in the appropriate module. SDK contracts describe the call but do not implement the game feature.
 
-Operations on an existing object inherit from `Objects.Operations.FormOperation`, which checks that the object belongs to the mod's channel. Actor value operations use `Actors.Operations.ActorValueOperation`, which also verifies that the actor and actor value definition share a session. The native handler resolves the ID again and checks the session generation, actual type, and world readiness. Do not serialize `Form`, the channel, or the entire operation object: pass only the required IDs, session, and parameters through `Arguments`.
+Keep shared contracts, the executor, and abstract bases in the SDK's root
+[`Operations/`](../sdk/dotnet/F4Forge.Net/Operations/) directory. `FormOperation`
+checks that a form belongs to the mod's channel. `ActorValueOperation` adds a check
+that the actor and actor value definition share a session; both `GetActorValue`
+and `SetActorBaseValue` reuse it while declaring their own query or command contract.
+
+The native handler resolves the ID again and checks the session generation, actual
+type, and world readiness. Pass only the required IDs, session, and parameters through
+`Arguments`; keep the `Form`, channel, and operation object local.
 
 Existing operations are organized by purpose:
 
@@ -70,7 +84,7 @@ Existing operations are organized by purpose:
 | `Player/Queries` | `GetPlayer` | — |
 | `Objects/Queries` | `FormById`, `FormByPlugin`, `FormByEditorId`, `DescribeForm`, `GetReferenceSnapshot` | — |
 | `Actors` | `GetActorValue` | `SetActorBaseValue` |
-| `Diagnostics/Queries` | `GetDiagnosticOperations`, `GetHookStatuses` | — |
+| `Diagnostics/Queries` | `GetDiagnosticOperations`, `GetHookStatuses`, `GetRegisteredMethods` | — |
 | `Logging/Commands` | — | `WriteLog` |
 
 The convenience methods `context.GetSingleton<GameDiagnostics>().GetOperations`, `GetHooks`, and `LogInfo`/`LogWarning`/`LogError` use these same contracts. The low-level `Messages.Call<TResult>(name, arguments)` remains available for dynamic methods and the transport's internal registration, dispatch, and diagnostic protocols.

@@ -1,5 +1,4 @@
 using F4Forge.Net.Messaging;
-using F4Forge.Net.Objects.Operations;
 using F4Forge.Net.Operations;
 
 namespace F4Forge.Net.Objects.Queries;

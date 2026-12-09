@@ -1,8 +1,7 @@
 using F4Forge.Net.Messaging;
 using F4Forge.Net.Objects;
-using F4Forge.Net.Objects.Operations;
 
-namespace F4Forge.Net.Actors.Operations;
+namespace F4Forge.Net.Operations;
 
 /// <summary>Shared ownership and session checks for actor-value reads and writes.</summary>
 /// <param name="Actor">The target actor.</param>

@@ -32,8 +32,15 @@ that rewrite. This repository is an MVP; backward version compatibility is not a
 Never add per-feature interop exports or central method switches. SDK-specific build
 rules belong in the root `xmake.lua`; source discovery must remain automatic.
 
-Give channel methods stable route names. Use `IQuery<TResult>` for reads,
-`ICommand<TResult>` for changes, and `IGameEvent.EventName` for typed notifications.
+## .NET Queries and Commands
+
+Keep read-only `IQuery<TResult>` types in the owning subsystem's `Queries/` directory
+and side-effecting `ICommand<TResult>` types in its `Commands/` directory. Keep shared
+contracts, execution, and abstract bases in `sdk/dotnet/F4Forge.Net/Operations/`.
+Follow the [queries and commands guide](docs/operations.md) when adding SDK operations.
+
+Give channel methods stable route names and define typed notification names
+through `IGameEvent.EventName`.
 Expose subsystem facades through `ModContext.GetSingleton<T>()`.
 
 ## Build and Test

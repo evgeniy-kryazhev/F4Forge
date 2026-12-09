@@ -1,7 +1,7 @@
 using F4Forge.Net.Messaging;
-using F4Forge.Net.Operations;
+using F4Forge.Net.Objects;
 
-namespace F4Forge.Net.Objects.Operations;
+namespace F4Forge.Net.Operations;
 
 /// <summary>A reusable ownership check for operations on a resolved form.</summary>
 /// <param name="Form">The scoped identity; native operations validate its session and current existence.</param>
