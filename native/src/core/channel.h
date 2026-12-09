@@ -6,6 +6,7 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <vector>
 #include "serialization.h"
 #include "events.h"
 
@@ -36,6 +37,7 @@ public:
 
     std::uint64_t Add(std::string name, Handler handler);
     void Remove(std::uint64_t registration);
+    std::vector<std::string> RegisteredMethods() const;
     std::string Call(std::string_view request);
     std::string Publish(std::string_view request);
     // Native adapters share the same recursive lane as serialized SDK callbacks.
@@ -56,7 +58,7 @@ private:
     std::string dataFormat_;
     // Messages and events share a lane, preventing lock inversion on nested calls.
     std::recursive_mutex dispatchMutex_;
-    std::mutex mutex_;
+    mutable std::mutex mutex_;
     std::map<std::string, Entry, std::less<>> handlers_;
     std::uint64_t nextRegistration_ = 1;
     EventChannel events_;

@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using F4Forge.Net.Diagnostics;
 using F4Forge.Net.Interop;
 
 namespace F4Forge.Net.Hosting;
@@ -43,6 +44,7 @@ internal static unsafe class Bootstrap
                 _loader = new ModLoader(channel, channel, channel.Serializer,
                     message => Log(directory, message), message => Log(directory, message));
                 var modDirectory = Path.GetFullPath(Path.Combine(pluginDirectory, "..", "..", "F4ForgeNet"));
+                StartupApiReport.Log(channel, message => Log(directory, message));
                 _loader.LoadDirectory(modDirectory);
             }
             return 0;
