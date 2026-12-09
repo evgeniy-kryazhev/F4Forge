@@ -11,7 +11,7 @@ F4Forge targets Windows x64, C++23, .NET 10, and F4SE. `native/src/core/` contai
 message/event channels, serializer interfaces, and component registry. `native/src/main.cpp` integrates F4SE.
 New native features belong in `native/src/modules/`. `native/lib/commonlibf4/` is an external submodule.
 
-`native/src/loaders/` contains native SDK loaders, which compile into `F4Forge.Core.dll`.
+`native/src/loaders/` contains native SDK loaders, which compile into `F4Forge.dll`.
 `sdk/<language>/` owns each SDK and its mod-loading policy. The managed API and mod loader
 compile into `F4Forge.Net.dll`. Native tests live in `native/src/tests/`; managed tests and fixtures
 in `tests/dotnet/`. Build artifacts belong in ignored `build/`, `bin/`, and `obj/` folders.

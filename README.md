@@ -2,8 +2,8 @@
 
 A minimal modular SDK host for Fallout 4 / F4SE on Windows x64.
 
-- `F4Forge.Core.dll` — native core, message channel, F4SE integration, and native SDK loaders from `native/src/loaders/`.
-- `F4Forge.Net.dll` — C# API, .NET mod loading, and the managed side of the channel.
+- `F4Forge.dll` — the F4SE plugin, including the native core, message channel, and embedded .NET SDK.
+- `F4Forge.Net.dll` — C# API, .NET mod loading, and the managed side of the channel; also built separately for mod developers to reference.
 - `sdk/<language>/` — an independent SDK that defines its own mod-loading rules.
 
 Game features are not available yet. Backward compatibility with older API versions is not supported.
@@ -24,13 +24,12 @@ xmake run F4Forge.Hosting.Tests
 dotnet test tests/dotnet/F4Forge.Net.Tests/F4Forge.Net.Tests.csproj -c Release
 ```
 
-The two DLLs required for installation are in `build/bin/`. PDB, LIB, and EXP files are only needed for development.
-Place `F4Forge.Core.dll` in `Data/F4SE/Plugins/` and `F4Forge.Net.dll` in
-`Data/F4SE/Plugins/F4Forge/`. Only native plugins should be placed directly in
-`Plugins`: the managed SDK DLL interrupts F4SE's plugin scan. When upgrading, remove the old
-`Data/F4SE/Plugins/F4Forge.Net.dll`; in MO2, install the archive by fully replacing the mod.
+Install `build/bin/F4Forge.dll` in `Data/F4SE/Plugins/`, or use the single-DLL ZIP created by
+`scripts/build-archive.ps1`. The plugin loads the embedded .NET SDK directly from memory.
+For a manual upgrade, remove `F4Forge.Core.dll` from `Data/F4SE/Plugins/` and any standalone
+`F4Forge.Net.dll` from that directory or its `F4Forge/` subdirectory. In MO2, fully replace the previous mod.
 Players need F4SE and .NET Runtime 10 x64. No separate `nethost.dll` is required:
-its code is included in Core. The CLR startup configuration is created in a temporary file and then deleted.
+its code is included in the plugin. The CLR startup configuration is created in a temporary file and then deleted.
 
 ## .NET Mods
 
@@ -42,9 +41,7 @@ and contains exactly one public class implementing `IMod` with a parameterless c
 ```text
 Data/
   F4SE/Plugins/
-    F4Forge.Core.dll
-    F4Forge/
-      F4Forge.Net.dll
+    F4Forge.dll
   F4ForgeNet/
     MyMod.dll
     OtherMod/

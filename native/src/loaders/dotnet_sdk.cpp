@@ -10,6 +10,8 @@
 #include <fstream>
 #include <memory>
 #include <stdexcept>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -30,7 +32,11 @@ struct LibraryDeleter {
     }
 };
 using Library = std::unique_ptr<std::remove_pointer_t<HMODULE>, LibraryDeleter>;
-Library hostLibrary;
+
+struct ManagedEntrypoints {
+    StartManaged start;
+    StopManaged stop;
+};
 
 class RuntimeConfiguration final {
 public:
@@ -85,21 +91,40 @@ Function Export(HMODULE library, const char* name)
     return reinterpret_cast<Function>(address);
 }
 
-void Start(f4forge::Channel& channel, const std::filesystem::path& directory)
+void LoadEmbeddedAssembly(load_assembly_bytes_fn loadAssembly)
 {
-    // F4SE scans DLLs directly in Plugins as native plugins. Keep managed SDKs
-    // below that directory so they cannot interrupt its PE export scan.
-    const auto assembly = std::filesystem::absolute(directory / L"F4Forge/F4Forge.Net.dll");
-    if (!std::filesystem::exists(assembly)) {
-        return; // SDKs are optional; only deployed SDK assemblies are started.
+    HMODULE module = nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            reinterpret_cast<LPCWSTR>(&LoadEmbeddedAssembly), &module)) {
+        throw std::runtime_error("Cannot locate the module containing the embedded .NET SDK.");
     }
+    const auto resource = FindResourceW(module, L"F4FORGE_NET_ASSEMBLY", reinterpret_cast<LPCWSTR>(RT_RCDATA));
+    if (resource == nullptr) {
+        throw std::runtime_error("The embedded F4Forge.Net assembly is missing.");
+    }
+    const auto size = SizeofResource(module, resource);
+    const auto data = LoadResource(module, resource);
+    if (size == 0 || data == nullptr) {
+        throw std::runtime_error("Cannot read the embedded F4Forge.Net assembly.");
+    }
+    const auto* bytes = LockResource(data);
+    if (bytes == nullptr) {
+        throw std::runtime_error("Cannot access the embedded F4Forge.Net assembly bytes.");
+    }
+    const auto result = loadAssembly(bytes, size, nullptr, 0, nullptr, nullptr);
+    if (result != 0) {
+        throw std::runtime_error("Cannot load the embedded F4Forge.Net assembly: " + std::to_string(result));
+    }
+}
 
+ManagedEntrypoints LoadManagedEntrypoints()
+{
     std::vector<wchar_t> hostPath(32768);
     auto hostPathSize = hostPath.size();
     if (get_hostfxr_path(hostPath.data(), &hostPathSize, nullptr) != 0) {
         throw std::runtime_error("Install the .NET 10 x64 runtime to load F4Forge.Net.");
     }
-    hostLibrary.reset(LoadLibraryW(hostPath.data()));
+    Library hostLibrary(LoadLibraryW(hostPath.data()));
     if (!hostLibrary) {
         throw std::runtime_error("Cannot load hostfxr.");
     }
@@ -108,32 +133,37 @@ void Start(f4forge::Channel& channel, const std::filesystem::path& directory)
     const auto close = Export<hostfxr_close_fn>(hostLibrary.get(), "hostfxr_close");
     RuntimeConfiguration configuration;
     configuration.Write();
-    hostfxr_handle context = nullptr;
-    const auto initializeResult = initialize(configuration.Path(), nullptr, &context);
-    if (initializeResult < 0 || context == nullptr) {
-        if (context != nullptr) {
-            close(context);
-        }
+    hostfxr_handle rawContext = nullptr;
+    const auto initializeResult = initialize(configuration.Path(), nullptr, &rawContext);
+    const std::unique_ptr<void, hostfxr_close_fn> context(rawContext, close);
+    if (initializeResult < 0 || !context) {
         throw std::runtime_error("Cannot initialize the .NET 10 runtime.");
     }
-    void* loaderAddress = nullptr;
-    const auto delegateResult = getDelegate(context, hdt_load_assembly_and_get_function_pointer, &loaderAddress);
-    close(context);
-    if (delegateResult < 0 || loaderAddress == nullptr) {
-        throw std::runtime_error("Cannot acquire the .NET assembly loader.");
+    void* loadAddress = nullptr;
+    void* lookupAddress = nullptr;
+    if (getDelegate(context.get(), hdt_load_assembly_bytes, &loadAddress) < 0 || loadAddress == nullptr
+        || getDelegate(context.get(), hdt_get_function_pointer, &lookupAddress) < 0 || lookupAddress == nullptr) {
+        throw std::runtime_error("Cannot acquire the .NET assembly loading and bootstrap delegates.");
     }
-    const auto load = reinterpret_cast<load_assembly_and_get_function_pointer_fn>(loaderAddress);
+    LoadEmbeddedAssembly(reinterpret_cast<load_assembly_bytes_fn>(loadAddress));
+    const auto lookup = reinterpret_cast<get_function_pointer_fn>(lookupAddress);
     const auto typeName = L"F4Forge.Net.Hosting.Bootstrap, F4Forge.Net";
     void* startAddress = nullptr;
     void* stopAddress = nullptr;
-    if (load(assembly.c_str(), typeName, L"Start", UNMANAGEDCALLERSONLY_METHOD, nullptr, &startAddress) != 0
-        || load(assembly.c_str(), typeName, L"Stop", UNMANAGEDCALLERSONLY_METHOD, nullptr, &stopAddress) != 0) {
+    if (lookup(typeName, L"Start", UNMANAGEDCALLERSONLY_METHOD, nullptr, nullptr, &startAddress) != 0 || startAddress == nullptr
+        || lookup(typeName, L"Stop", UNMANAGEDCALLERSONLY_METHOD, nullptr, nullptr, &stopAddress) != 0 || stopAddress == nullptr) {
         throw std::runtime_error("Cannot find F4Forge.Net bootstrap methods.");
     }
-    stopManaged = reinterpret_cast<StopManaged>(stopAddress);
+    return {reinterpret_cast<StartManaged>(startAddress), reinterpret_cast<StopManaged>(stopAddress)};
+}
+
+void Start(f4forge::Channel& channel, const std::filesystem::path& directory)
+{
+    // The default load context retains the SDK across stops of the mod loader.
+    static const auto managed = LoadManagedEntrypoints();
+    stopManaged = managed.stop;
     const BootstrapArguments arguments{channel.Binding(), directory.c_str()};
-    const auto start = reinterpret_cast<StartManaged>(startAddress);
-    if (start(&arguments) != 0) {
+    if (managed.start(&arguments) != 0) {
         throw std::runtime_error("F4Forge.Net startup failed; see F4Forge/Net.log.");
     }
 }
@@ -146,7 +176,6 @@ void Stop()
             throw std::runtime_error("F4Forge.Net shutdown failed.");
         }
     }
-    hostLibrary.reset();
 }
 
 const f4forge::ComponentRegistration registration({"sdk.dotnet", &Start, &Stop, f4forge::ComponentPhase::Sdk});

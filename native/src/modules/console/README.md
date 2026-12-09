@@ -63,7 +63,7 @@ routing and waits for active callbacks before releasing the router. The entry
 hook and original trampoline remain for the process lifetime as a pass-through;
 this avoids freeing a trampoline that another thread has already entered. Data
 unreadiness also disables routing. Repeated readiness messages and host restart
-do not install duplicate hooks. Unloading `F4Forge.Core.dll` itself is unsupported.
+do not install duplicate hooks. Unloading `F4Forge.dll` itself is unsupported.
 
 MinHook is linked statically into Core, so no extra runtime DLL is needed. Its
 upstream license notices are stored in `LICENSE.MinHook.txt` and embedded in

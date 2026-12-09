@@ -22,9 +22,12 @@ option("dotnet_host_dir")
     set_description("Optional path to the .NET 10 win-x64 native host pack")
 option_end()
 
+local dotnet_resource = "build/generated/dotnet/f4forge_net.rc"
+
 rule("f4forge.sdk.dotnet")
     on_load(function(target)
         target:add("deps", "F4Forge.Net")
+        target:add("files", path.join(os.projectdir(), dotnet_resource), {always_added = true})
         import("core.base.semver")
         local hostdir = get_config("dotnet_host_dir")
         if not hostdir then
@@ -46,10 +49,20 @@ rule_end()
 
 target("F4Forge.Net")
     set_kind("phony")
+    set_policy("build.fence", true)
     on_build(function()
         os.vrunv("dotnet", {"build", "sdk/dotnet/F4Forge.Net/F4Forge.Net.csproj", "-c", "Release"})
         os.mkdir("build/bin")
         os.cp("sdk/dotnet/F4Forge.Net/bin/Release/net10.0/F4Forge.Net.dll", "build/bin/")
+
+        -- The resource compiler does not track the binary named in an RCDATA entry.
+        local assembly = "build/bin/F4Forge.Net.dll"
+        local script = string.format("// SHA-256: %s\nF4FORGE_NET_ASSEMBLY RCDATA \"%s\"\n",
+            hash.sha256(assembly), assembly)
+        if not os.isfile(dotnet_resource) or io.readfile(dotnet_resource) ~= script then
+            os.mkdir(path.directory(dotnet_resource))
+            io.writefile(dotnet_resource, script)
+        end
     end)
 
 target("F4Forge.Net.Fixture")
@@ -59,13 +72,13 @@ target("F4Forge.Net.Fixture")
         os.vrunv("dotnet", {"build", "tests/dotnet/Fixture/Fixture.csproj", "-c", "Release"})
     end)
 
-target("F4Forge.Core")
+target("F4Forge")
     set_kind("shared")
     set_targetdir("build/bin")
     add_rules("f4forge.native", "f4forge.sdk.dotnet")
     add_packages("minhook")
     add_rules("commonlibf4.plugin", {
-        name = "F4Forge.Core",
+        name = "F4Forge",
         author = "F4Forge contributors",
         description = "Modular SDK host"
     })

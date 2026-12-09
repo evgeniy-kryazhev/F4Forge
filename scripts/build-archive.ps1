@@ -41,29 +41,15 @@ try {
         throw "xmake configuration failed with exit code $LASTEXITCODE."
     }
 
-    # Building Core also builds the SDK through its declared dependency.
-    & xmake build -P $repositoryDirectory -j $Jobs F4Forge.Core
+    # Building the plugin also builds its embedded SDK.
+    & xmake build -P $repositoryDirectory -j $Jobs F4Forge
     if ($LASTEXITCODE -ne 0) {
         throw "Framework build failed with exit code $LASTEXITCODE."
     }
 
-    # Use an explicit payload so test DLLs, symbols and stale binaries stay out.
-    $payload = @(
-        [pscustomobject]@{
-            FileName = 'F4Forge.Core.dll'
-            ArchivePath = 'F4SE/Plugins/F4Forge.Core.dll'
-        }
-        [pscustomobject]@{
-            FileName = 'F4Forge.Net.dll'
-            ArchivePath = 'F4SE/Plugins/F4Forge/F4Forge.Net.dll'
-        }
-    )
-    $binaryDirectory = Join-Path $repositoryDirectory 'build/bin'
-    foreach ($file in $payload) {
-        $sourcePath = Join-Path $binaryDirectory $file.FileName
-        if (-not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) {
-            throw "Build output is missing: $sourcePath"
-        }
+    $pluginPath = Join-Path $repositoryDirectory 'build/bin/F4Forge.dll'
+    if (-not (Test-Path -LiteralPath $pluginPath -PathType Leaf)) {
+        throw "Build output is missing: $pluginPath"
     }
 
     $packageDirectory = Join-Path $repositoryDirectory 'build/packages'
@@ -76,15 +62,12 @@ try {
     try {
         $archive = [IO.Compression.ZipFile]::Open($temporaryPath, [IO.Compression.ZipArchiveMode]::Create)
         try {
-            foreach ($file in $payload) {
-                $sourcePath = Join-Path $binaryDirectory $file.FileName
-                [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
-                    $archive,
-                    $sourcePath,
-                    $file.ArchivePath,
-                    [IO.Compression.CompressionLevel]::Optimal
-                ) | Out-Null
-            }
+            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                $archive,
+                $pluginPath,
+                'F4SE/Plugins/F4Forge.dll',
+                [IO.Compression.CompressionLevel]::Optimal
+            ) | Out-Null
         }
         finally {
             $archive.Dispose()

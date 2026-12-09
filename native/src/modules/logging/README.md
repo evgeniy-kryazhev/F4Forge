@@ -20,7 +20,7 @@ context.LogError("Could not load a resource");
 ```
 
 Entries include the mod directory name, for example `[HelloMod] Mod loaded`.
-The usual log location is `Documents/My Games/Fallout4/F4SE/F4Forge.Core.log`;
+The usual log location is `Documents/My Games/Fallout4/F4SE/F4Forge.log`;
 the actual save folder is supplied by F4SE. Logger filtering still applies.
 Logging is synchronous and follows the lifetime of the mod's message channel.
 
