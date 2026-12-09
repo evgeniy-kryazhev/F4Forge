@@ -48,7 +48,7 @@ The .NET service rejects parse errors before calling mod code.
 for built-in commands. It can replace `Command` or set `Skip` to cancel the entire
 action. Interceptors execute synchronously in registration order; a failed or
 invalid decision preserves earlier changes. The original input is retained in
-`OriginalCommand`. See [async lifecycle](../../../docs/async-lifecycle.md) for
+`OriginalCommand`. See [async lifecycle](../../../../docs/async-lifecycle.md) for
 notification overloads, cancellation, and game-thread scheduling.
 
 ## Engine integration and lifetime
@@ -72,10 +72,10 @@ Core as the `F4FORGE_MINHOOK_LICENSE` RCDATA resource.
 ## Verification
 
 ```powershell
-xmake f -P native/tests/console -m releasedbg -y
-xmake -P native/tests/console -j 2
-xmake run -P native/tests/console F4Forge.Console.Tests
-xmake run -P native/tests/console F4Forge.Console.Hook.Tests
+xmake f -P native/src/tests/console -m releasedbg -y
+xmake -P native/src/tests/console -j 2
+xmake run -P native/src/tests/console F4Forge.Console.Tests
+xmake run -P native/src/tests/console F4Forge.Console.Hook.Tests
 dotnet test tests/dotnet/F4Forge.Net.Tests/F4Forge.Net.Tests.csproj -c Release
 ```
 

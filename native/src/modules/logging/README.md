@@ -1,7 +1,7 @@
 # Logging module
 
 This feature is added entirely through new files. `module.cpp` registers a native
-component; the existing build discovers it under `native/modules/`. Components start
+component; the existing build discovers it under `native/src/modules/`. Components start
 before SDKs and stop after SDKs. No changes to Core routing, interop, `ModContext`, or
 the SDK project file are required.
 
@@ -24,12 +24,12 @@ The usual log location is `Documents/My Games/Fallout4/F4SE/F4Forge.Core.log`;
 the actual save folder is supplied by F4SE. Logger filtering still applies.
 Logging is synchronous and follows the lifetime of the mod's message channel.
 
-For another feature, add its native component under `native/modules/<feature>/`
+For another feature, add its native component under `native/src/modules/<feature>/`
 and a typed SDK extension under `sdk/dotnet/F4Forge.Net/<Feature>/`. Use a unique
 method name. Register in Start and remove the registration in Stop. Run `xmake f`
 after adding native files. Each feature owns its validation and implementation.
 
 Managed regression tests are in `tests/dotnet/F4Forge.Net.Tests/LoggingTests.cs`.
-The standalone `native/tests/logging_tests.cpp` exercises the production handler
+The standalone `native/src/tests/logging_tests.cpp` exercises the production handler
 with an injected sink; compile it with the Core sources and nlohmann include path.
 It does not require a running game or a separate interop export.

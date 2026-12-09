@@ -6,11 +6,11 @@ belong to their game subsystems. All payloads use the channel's `IDataSerializer
 
 | Subsystem | Native event files | SDK namespace and directory |
 | --- | --- | --- |
-| Game lifecycle | `native/modules/game/events/` | `F4Forge.Net.Game.Events` / `Game/Events/` |
-| Saved games | `native/modules/saves/events/` | `F4Forge.Net.Saves.Events` / `Saves/Events/` |
-| Actors | `native/modules/actors/events/` | `F4Forge.Net.Actors.Events` / `Actors/Events/` |
-| Player movement | `native/modules/player/events/` | `F4Forge.Net.Player.Events` / `Player/Events/` |
-| Menus and UI | `native/modules/ui/events/` | `F4Forge.Net.UI.Events` / `UI/Events/` |
+| Game lifecycle | `native/src/modules/game/events/` | `F4Forge.Net.Game.Events` / `Game/Events/` |
+| Saved games | `native/src/modules/saves/events/` | `F4Forge.Net.Saves.Events` / `Saves/Events/` |
+| Actors | `native/src/modules/actors/events/` | `F4Forge.Net.Actors.Events` / `Actors/Events/` |
+| Player movement | `native/src/modules/player/events/` | `F4Forge.Net.Player.Events` / `Player/Events/` |
+| Menus and UI | `native/src/modules/ui/events/` | `F4Forge.Net.UI.Events` / `UI/Events/` |
 
 The SDK paths above are relative to `sdk/dotnet/F4Forge.Net/`. Each notification
 implements `IGameEvent` and declares its stable `EventName`. All subsystems use
@@ -139,9 +139,9 @@ These are candidates, not events exposed by this module yet:
 From the repository root:
 
 ```powershell
-xmake f -P native/tests/game_events -m releasedbg -y
-xmake -P native/tests/game_events -j 2
-xmake run -P native/tests/game_events F4Forge.GameEvents.Tests
+xmake f -P native/src/tests/game_events -m releasedbg -y
+xmake -P native/src/tests/game_events -j 2
+xmake run -P native/src/tests/game_events F4Forge.GameEvents.Tests
 dotnet test tests/dotnet/F4Forge.Net.Tests/F4Forge.Net.Tests.csproj -c Release
 .\build-mo2.ps1
 ```

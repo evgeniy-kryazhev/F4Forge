@@ -154,7 +154,7 @@ Execution order: interceptors → mod command router → original
 game function. The original is called at most once. During host shutdown
 or an infrastructure failure before a decision is obtained, the original input is preserved.
 
-The shared native registry is in `native/modules/interception/`. It uses
+The shared native registry is in `native/src/modules/interception/`. It uses
 `interceptors.register` and `interceptors.remove` and invokes registered
 methods through the shared channel; the game adapter is responsible for validating the decision.
 New typed contracts are added through SDK extension classes on top of

@@ -97,7 +97,7 @@ generated files also trigger generation. The existing xmake SDK dependency build
 Generated output is checked in for review:
 
 - `sdk/dotnet/F4Forge.Net/Singletons/Generated/Singletons.g.cs`: typed proxies and enums.
-- `native/modules/singletons/generated.inc`: channel registrations compiled by the module.
+- `native/src/modules/singletons/generated.inc`: channel registrations compiled by the module.
 - `sdk/dotnet/tools/SingletonGenerator/bindings-report.json`: discovered types, routes,
   and reasons for skipped declarations.
 
@@ -143,7 +143,7 @@ rules and testing its ownership and serialization contract.
 
 ```powershell
 dotnet run --project sdk/dotnet/tools/SingletonGenerator -c Release -- . --self-test
-Push-Location native/tests/singletons
+Push-Location native/src/tests/singletons
 xmake f -P . -m releasedbg -y
 xmake -P . -j 2
 xmake run -P . F4Forge.Singletons.Tests

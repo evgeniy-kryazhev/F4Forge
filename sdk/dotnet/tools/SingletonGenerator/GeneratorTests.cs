@@ -6,7 +6,7 @@ internal static class GeneratorTests
 {
     internal static void Run(string root)
     {
-        var include = Path.Combine(root, "native/tests/singletons/fixtures");
+        var include = Path.Combine(root, "native/src/tests/singletons/fixtures");
         var input = Path.Combine(include, "RE/SingletonFixture.h");
         using var index = CXIndex.Create();
         using var unit = CXTranslationUnit.Parse(index, input,
@@ -38,7 +38,7 @@ internal static class GeneratorTests
 
         var outputRoot = Path.Combine(root, "build/singletons/fixture");
         BindingWriter.Write(model, outputRoot);
-        var output = Path.Combine(outputRoot, "native/modules/singletons/generated.inc");
+        var output = Path.Combine(outputRoot, "native/src/modules/singletons/generated.inc");
         var original = File.ReadAllText(output);
         var timestamp = File.GetLastWriteTimeUtc(output);
         BindingWriter.Write(model, outputRoot);

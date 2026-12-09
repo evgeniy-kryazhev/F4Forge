@@ -130,7 +130,7 @@ buffers are copied during the call; pointers and game objects are not passed thr
 The message size limit is 1 MiB. The channel does not automatically dispatch calls to the game thread.
 
 Native modules start before components in the `ComponentPhase::Sdk` phase.
-To add a feature, add a file in `native/modules/` with `ComponentRegistration` and a separate
+To add a feature, add a file in `native/src/modules/` with `ComponentRegistration` and a separate
 C# extension class in the SDK. The central router and interop table remain unchanged.
 To add an SDK, add `sdk/<language>/xmake.lua` with the `f4forge.sdk.<language>` rule and
 `native/*.cpp` files with component registration. Run `xmake f` again after adding files.

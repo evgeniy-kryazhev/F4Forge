@@ -85,8 +85,8 @@ A wrapper is an ordinary mod library that calls this same API. For example, a `S
 ## Verification
 
 ```powershell
-xmake -P native/tests/papyrus -j 2
-xmake run -P native/tests/papyrus F4Forge.Papyrus.Tests
+xmake -P native/src/tests/papyrus -j 2
+xmake run -P native/src/tests/papyrus F4Forge.Papyrus.Tests
 dotnet test tests/dotnet/F4Forge.Net.Tests/F4Forge.Net.Tests.csproj -c Release
 ```
 

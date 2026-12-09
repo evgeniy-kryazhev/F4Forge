@@ -83,7 +83,7 @@ duplicate repair, Unicode labels, and final cleanup without loading the game. Fr
 Developer Command Prompt at the repository root:
 
 ```bat
-cl /nologo /std:c++latest /EHsc /W4 /WX /utf-8 /Fe:build\tests\F4Forge.PauseMenu.Tests.exe /Fo:build\tests\pause_menu_tests.obj native\tests\pause_menu_tests.cpp
+cl /nologo /std:c++latest /EHsc /W4 /WX /utf-8 /Fe:build\tests\F4Forge.PauseMenu.Tests.exe /Fo:build\tests\pause_menu_tests.obj native\src\tests\pause_menu_tests.cpp
 build\tests\F4Forge.PauseMenu.Tests.exe
 ```
 The adapter relies on the standard Fallout 4 menu list path and must be verified against custom menu replacements.

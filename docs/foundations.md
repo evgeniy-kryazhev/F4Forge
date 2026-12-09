@@ -17,7 +17,7 @@ The host retains the newest 256 operations across all mods. Queries filter by th
 
 ## Hook validation
 
-`native/modules/diagnostics/` provides readable-memory, executable-target and vtable-slot checks, a byte-pattern matcher and `CheckAndInstall`. Hook states are `checking`, `active`, `inactive` and `failed`; failures are logged.
+`native/src/modules/diagnostics/` provides readable-memory, executable-target and vtable-slot checks, a byte-pattern matcher and `CheckAndInstall`. Hook states are `checking`, `active`, `inactive` and `failed`; failures are logged.
 
 Console installation checks its Address Library target before MinHook relocates instructions. Location installation checks the original vtable target and verifies the slot after writing. Existing original-call forwarding is preserved. No guessed byte signature or private address database is introduced. These checks establish memory and installation preconditions; they do not prove game ABI semantics or compatibility with every other plugin.
 
@@ -91,8 +91,8 @@ New behavior belongs in an extension class calling `form.Messages` and a self-re
 Run the existing root tests and managed suite, plus:
 
 ```powershell
-xmake -P native/tests/foundation -j 2
-xmake run -P native/tests/foundation F4Forge.Foundation.Tests
+xmake -P native/src/tests/foundation -j 2
+xmake run -P native/src/tests/foundation F4Forge.Foundation.Tests
 dotnet test tests/dotnet/F4Forge.Net.Tests/F4Forge.Net.Tests.csproj -c Release
 ```
 

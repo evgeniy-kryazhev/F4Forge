@@ -8,7 +8,7 @@
                           Lines="@(SingletonGeneratorInputs->'%(FullPath)');$(F4FORGE_SPDLOG_INCLUDE)"
                           Overwrite="true" WriteOnlyWhenDifferent="true" />
         <Delete Files="$(IntermediateOutputPath)singletons.stamp"
-                Condition="!Exists('$(MSBuildProjectDirectory)/Singletons/Generated/Singletons.g.cs') or !Exists('$(SingletonRepositoryRoot)/native/modules/singletons/generated.inc') or !Exists('$(MSBuildThisFileDirectory)tools/SingletonGenerator/bindings-report.json')" />
+                Condition="!Exists('$(MSBuildProjectDirectory)/Singletons/Generated/Singletons.g.cs') or !Exists('$(SingletonRepositoryRoot)/native/src/modules/singletons/generated.inc') or !Exists('$(MSBuildThisFileDirectory)tools/SingletonGenerator/bindings-report.json')" />
     </Target>
     <Target Name="GenerateSingletonBindings"
             BeforeTargets="BeforeCompile"

@@ -29,7 +29,7 @@ internal static class BindingWriter
         }
         native.AppendLine("}\n\n}");
         WriteIfChanged(Path.Combine(root, "sdk/dotnet/F4Forge.Net/Singletons/Generated/Singletons.g.cs"), managed.ToString());
-        WriteIfChanged(Path.Combine(root, "native/modules/singletons/generated.inc"), native.ToString());
+        WriteIfChanged(Path.Combine(root, "native/src/modules/singletons/generated.inc"), native.ToString());
         var report = JsonSerializer.Serialize(new
         {
             Singletons = model.Singletons.Select(singleton => new

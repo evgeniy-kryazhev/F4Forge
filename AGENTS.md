@@ -7,13 +7,13 @@ comments, log and error messages, commit messages, and pull request descriptions
 
 ## Structure and Architecture
 
-F4Forge targets Windows x64, C++23, .NET 10, and F4SE. `native/core/` contains the shared
-message/event channels, serializer interfaces, and component registry; `native/src/` integrates F4SE. New native features
-belong in `native/modules/`. `native/lib/commonlibf4/` is an external submodule.
+F4Forge targets Windows x64, C++23, .NET 10, and F4SE. `native/src/core/` contains the shared
+message/event channels, serializer interfaces, and component registry. `native/src/main.cpp` integrates F4SE.
+New native features belong in `native/src/modules/`. `native/lib/commonlibf4/` is an external submodule.
 
 `sdk/<language>/` owns each SDK, including its native adapter and mod-loading policy.
 All native adapters compile into `F4Forge.Core.dll`. The managed API and loader compile
-into `F4Forge.Net.dll`. Native tests live in `native/tests/`; managed tests and fixtures
+into `F4Forge.Net.dll`. Native tests live in `native/src/tests/`; managed tests and fixtures
 in `tests/dotnet/`. Build artifacts belong in ignored `build/`, `bin/`, and `obj/` folders.
 
 ## Extension Rule — User Approval Required

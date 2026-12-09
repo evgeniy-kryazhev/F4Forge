@@ -31,9 +31,9 @@ The typed-query example additionally requires `F4Forge.Net.Operations` and
 Run the isolated native tests from the repository root:
 
 ```powershell
-xmake f -P native/tests/ui -m releasedbg -y
-xmake -P native/tests/ui -j 2
-xmake run -P native/tests/ui F4Forge.UI.Tests
+xmake f -P native/src/tests/ui -m releasedbg -y
+xmake -P native/src/tests/ui -j 2
+xmake run -P native/src/tests/ui F4Forge.UI.Tests
 ```
 
 In-game verification: query during gameplay, after opening the pause menu with

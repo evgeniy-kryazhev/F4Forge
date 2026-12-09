@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace F4Forge.Net.Interop;
 
-// Keep this layout identical to native/core/channel.h. No domain methods belong here.
+// Keep this layout identical to native/src/core/channel.h. No domain methods belong here.
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct ChannelBinding
 {
