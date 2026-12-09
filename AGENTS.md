@@ -26,7 +26,7 @@ inconvenience as necessity. An explicit user request to rewrite particular code 
 that rewrite. This repository is an MVP; backward version compatibility is not a goal.
 
 Never add per-feature interop exports or central method switches. SDK-specific build
-rules belong in that SDK's `xmake.lua`; source discovery must remain automatic.
+rules belong in the root `xmake.lua`; source discovery must remain automatic.
 
 ## Build and Test
 

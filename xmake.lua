@@ -17,17 +17,53 @@ rule("f4forge.native")
     end)
 rule_end()
 
--- Each SDK supplies its own build description; the core list stays unchanged.
-includes("sdk/*/xmake.lua")
+option("dotnet_host_dir")
+    set_showmenu(true)
+    set_description("Optional path to the .NET 10 win-x64 native host pack")
+option_end()
+
+rule("f4forge.sdk.dotnet")
+    on_load(function(target)
+        target:add("deps", "F4Forge.Net")
+        import("core.base.semver")
+        local hostdir = get_config("dotnet_host_dir")
+        if not hostdir then
+            local dotnetroot = os.getenv("DOTNET_ROOT") or path.join(os.getenv("ProgramFiles"), "dotnet")
+            local versions = os.dirs(path.join(dotnetroot, "packs/Microsoft.NETCore.App.Host.win-x64/10.*"))
+            table.sort(versions, function(left, right)
+                return semver.compare(path.filename(left), path.filename(right)) > 0
+            end)
+            assert(#versions > 0, "Install the .NET 10 x64 SDK or set --dotnet_host_dir")
+            hostdir = path.join(versions[1], "runtimes/win-x64/native")
+        end
+        assert(os.isfile(path.join(hostdir, "nethost.h")), "Invalid .NET host directory")
+        target:add("includedirs", hostdir)
+        target:add("linkdirs", hostdir)
+        target:add("links", "libnethost")
+        target:add("syslinks", "advapi32")
+    end)
+rule_end()
+
+target("F4Forge.Net")
+    set_kind("phony")
+    on_build(function()
+        os.vrunv("dotnet", {"build", "sdk/dotnet/F4Forge.Net/F4Forge.Net.csproj", "-c", "Release"})
+        os.mkdir("build/bin")
+        os.cp("sdk/dotnet/F4Forge.Net/bin/Release/net10.0/F4Forge.Net.dll", "build/bin/")
+    end)
+
+target("F4Forge.Net.Fixture")
+    set_kind("phony")
+    add_deps("F4Forge.Net")
+    on_build(function()
+        os.vrunv("dotnet", {"build", "tests/dotnet/Fixture/Fixture.csproj", "-c", "Release"})
+    end)
 
 target("F4Forge.Core")
     set_kind("shared")
     set_targetdir("build/bin")
-    add_rules("f4forge.native")
+    add_rules("f4forge.native", "f4forge.sdk.dotnet")
     add_packages("minhook")
-    for _, directory in ipairs(os.dirs("sdk/*")) do
-        add_rules("f4forge.sdk." .. path.filename(directory))
-    end
     add_rules("commonlibf4.plugin", {
         name = "F4Forge.Core",
         author = "F4Forge contributors",
@@ -75,9 +111,6 @@ target("F4Forge.Hosting.Tests")
     set_kind("binary")
     set_targetdir("build/tests")
     set_rundir(".")
-    add_rules("f4forge.native")
-    for _, directory in ipairs(os.dirs("sdk/*")) do
-        add_rules("f4forge.sdk." .. path.filename(directory))
-    end
+    add_rules("f4forge.native", "f4forge.sdk.dotnet")
     add_deps("F4Forge.Net", "F4Forge.Net.Fixture")
     add_files("native/src/core/**.cpp", "native/src/loaders/**.cpp", "native/src/tests/hosting_tests.cpp")
