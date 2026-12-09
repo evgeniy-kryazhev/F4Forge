@@ -7,5 +7,6 @@
     </PropertyGroup>
     <ItemGroup>
         <PackageReference Include="ClangSharp" Version="21.1.8.4" />
+        <ProjectReference Include="../../F4Forge.Net/F4Forge.Net.csproj" />
     </ItemGroup>
 </Project>

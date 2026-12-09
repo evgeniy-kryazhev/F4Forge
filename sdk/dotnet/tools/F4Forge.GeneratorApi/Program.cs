@@ -12,14 +12,18 @@ internal static class Program
             if (arguments.Length == 2 && arguments[1] == "--self-test")
             {
                 GeneratorTests.Run(root);
+                EventGeneratorTests.Run(root);
                 return 0;
             }
             var options = ParserEnvironment.Create(root);
             var includeDirectory = Path.Combine(root, "native/lib/commonlibf4/include/RE");
-            var methods = ReadMethods(options.Source, options.Arguments, includeDirectory);
+            var (methods, nativeEvents) = ReadApi(options.Source, options.Arguments, includeDirectory);
+            var sdkEvents = SdkEventInventory.Read();
             var outputPath = Path.Combine(root, "docs/api.md");
-            MarkdownWriter.Write(methods, outputPath, "../native/lib/commonlibf4/include/RE/");
-            Console.WriteLine($"Documented {methods.Count} methods and functions in {outputPath}.");
+            MarkdownWriter.Write(methods, outputPath, "../native/lib/commonlibf4/include/RE/",
+                new ApiEvents(nativeEvents, sdkEvents));
+            Console.WriteLine($"Documented {methods.Count} methods and functions, {nativeEvents.Count} native event candidates, "
+                + $"and {sdkEvents.Count} SDK events in {outputPath}.");
             return 0;
         }
         catch (Exception exception)
@@ -30,6 +34,12 @@ internal static class Program
     }
 
     internal static IReadOnlyList<ApiMethod> ReadMethods(string source, string[] arguments, string includeDirectory)
+    {
+        return ReadApi(source, arguments, includeDirectory).Methods;
+    }
+
+    internal static (IReadOnlyList<ApiMethod> Methods, IReadOnlyList<NativeApiEvent> NativeEvents)
+        ReadApi(string source, string[] arguments, string includeDirectory)
     {
         using var index = CXIndex.Create();
         using var translationUnit = CXTranslationUnit.Parse(index, source, arguments, [],
@@ -53,6 +63,6 @@ internal static class Program
         {
             throw new InvalidOperationException("No API declarations were discovered in the target headers.");
         }
-        return methods;
+        return (methods, NativeEventInventory.Read(translationUnit.Cursor, includeDirectory));
     }
 }
