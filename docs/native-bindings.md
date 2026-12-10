@@ -91,8 +91,9 @@ the Markdown generator. The reviewed [manifest](../api/bindings.json) is
 the only input selecting which native declarations to expose. Exact header,
 scope, name and signature must match the live AST inventory. The generator
 checks duplicate routes, supported types and the explicit game-world-form
-policy. It emits paired C++ handlers and C# query/command records under
-the owning feature's generated directories. Source discovery is unchanged.
+policy. It emits C++ handlers under the owning feature's generated directories.
+The managed SDK uses a separate incremental Roslyn source generator over
+the same manifest. Source discovery for native modules is unchanged.
 
 ```powershell
 dotnet run --project sdk/dotnet/src/F4Forge.BindingGenerator -c Release -- .
@@ -101,9 +102,10 @@ dotnet run --project sdk/dotnet/src/F4Forge.BindingGenerator -c Release -- . --s
 ```
 
 Generation requires the same configured Windows C++ dependencies as the
-existing API inventory. Generated sources are checked into source control;
-normal builds need not run Clang. The check command rejects stale or missing
-outputs, and both modes reject orphaned generated files. The generator does
+existing API inventory. Only generated C++ sources are checked into source control for now;
+normal builds need not run Clang. Generated C# sources are never checked
+in or written to the SDK source tree. The check command rejects stale or missing native outputs, and both
+modes reject orphaned generated files, including obsolete managed outputs. The generator does
 not overwrite handwritten files. Generated output is deterministic. The
 coverage report at `build/api/binding-coverage.json` labels reviewed generated
 declarations and unclassified ones; it is not a complete inventory of
@@ -144,5 +146,38 @@ context.Subscribe<TerminalHackedEvent>(_ =>
 ```
 
 A separate Native bindings CI workflow builds and runs the standalone
-tests, runs generator self-tests, and verifies generated source against
-the live AST. The regular host CI builds the generated game adapters.
+tests, runs generator and Roslyn driver self-tests, compiles the managed
+SDK, and verifies generated native source against the live AST. The
+regular host CI builds the generated game adapters and runs SDK tests.
+
+## Managed compilation
+
+[F4Forge.Net.SourceGenerator](../sdk/dotnet/src/F4Forge.Net.SourceGenerator)
+is a .NET Standard 2.0 Roslyn incremental generator. A scoped
+`Directory.Build.targets` imports it as an analyzer project reference
+(`ReferenceOutputAssembly=false`) and supplies `api/bindings.json` as an
+`AdditionalFiles` input. No change to the existing SDK project file is
+required. The generator emits queries, commands and event contracts into
+the compilation, preserving the existing public namespaces and routes.
+It does not load Clang, read game headers or run inside Fallout 4.
+
+```powershell
+dotnet build sdk/dotnet/src/F4Forge.Net -c Release
+dotnet run --project tests/dotnet/F4Forge.Net.SourceGenerator.Tests -c Release
+```
+
+The generator reports F4FB001 for invalid or missing manifests and emits
+no partial API for invalid input. The normal output is the SDK assembly,
+not a directory of managed source files. For debugging, Roslyn can emit
+generated files to its intermediate output directory:
+
+```powershell
+dotnet build sdk/dotnet/src/F4Forge.Net -c Release -p:EmitCompilerGeneratedFiles=true
+```
+
+The generated contracts remain part of F4Forge.Net.dll and reuse its
+existing operation and event contracts. The generator is a build-time
+dependency only. The native CLI retains the live AST validation and
+coverage reporting; it no longer emits any C# source files. Moving
+generated C++ to the ignored build directory requires a separate native
+build-rule integration in the root xmake.lua.
