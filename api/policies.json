@@ -1,36 +1,13 @@
 {
-  "receivers": {
-    "RE::Actor": {
-      "module": "Actors",
-      "routePrefix": "actors",
-      "sdkPrefix": "Actor",
-      "policy": "game-world-form",
-      "queries": [
-        "GetLevel",
-        "IsInCombat",
-        "IsSneaking"
-      ],
-      "commands": [
-        "SetSneaking"
-      ]
-    },
-    "RE::TESObjectREFR": {
-      "module": "Objects",
-      "routePrefix": "forms",
-      "sdkPrefix": "",
-      "policy": "game-world-form",
-      "queries": [
-        "GetGoldAmount"
-      ],
-      "commands": []
-    }
-  },
-  "events": {
-    "RE::TerminalHacked::Event": {
-      "module": "Terminal",
-      "sdk": "TerminalHackedEvent",
-      "route": "game.terminal.hacked",
-      "implementation": "generated-signal"
-    }
-  }
+  "discoverForms": true,
+  "discoverSingletons": true,
+  "discoverStaticMethods": true,
+  "discoverFreeFunctions": true,
+  "discoverEvents": true,
+  "additionalFormReceivers": [
+    "RE::MagicItem",
+    "RE::TESObject",
+    "RE::TESBoundObject",
+    "RE::TESActorBase"
+  ]
 }
