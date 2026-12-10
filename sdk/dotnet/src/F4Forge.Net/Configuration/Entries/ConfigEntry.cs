@@ -4,7 +4,7 @@ namespace F4Forge.Configuration;
 /// <typeparam name="T">The setting's value type.</typeparam>
 public sealed class ConfigEntry<T> : ConfigEntryBase
 {
-    internal ConfigEntry(ConfigFile owner, ConfigDefinition definition, T defaultValue, ConfigDescription description,
+    internal ConfigEntry(ConfigStore owner, ConfigDefinition definition, T defaultValue, ConfigDescription description,
         string? constraint) : base(owner, definition, typeof(T), defaultValue, description, constraint)
     {
     }

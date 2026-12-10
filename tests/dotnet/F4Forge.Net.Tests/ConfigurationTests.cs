@@ -12,6 +12,28 @@ public sealed class ConfigurationTests : IDisposable
     private string ConfigPath => Path.Combine(_directory, "Plugin.cfg");
 
     [Fact]
+    public void StoreBindsSavesAndReloadsWithoutAFileBackend()
+    {
+        using var store = new TestConfigStore(_errors.Enqueue);
+        var amount = store.Bind("Test", "Amount", (byte)5,
+            new ConfigDescription("", new AcceptableValueRange<byte>(1, 10)));
+        store.Start();
+        Assert.Equal(5, store.Data[0]);
+
+        amount.Value = 7;
+        Assert.Equal(7, store.Data[0]);
+        store.Data = [9];
+        Assert.True(store.Reload());
+        Assert.Equal(9, amount.Value);
+
+        store.Data = [15];
+        Assert.False(store.Reload());
+        Assert.False(store.Save());
+        Assert.Equal(9, amount.Value);
+        Assert.Equal(15, store.Data[0]);
+    }
+
+    [Fact]
     public async Task FirstStartCreatesTheFileWithDeterministicMetadataAndDefaults()
     {
         using var config = Open();
@@ -392,7 +414,7 @@ public sealed class ConfigurationTests : IDisposable
         Assert.Empty(Directory.GetFiles(_directory, "*.tmp"));
     }
 
-    private static void BindValues(ConfigFile config, bool write)
+    private static void BindValues(ConfigStore config, bool write)
     {
         Check("Boolean", true);
         Check("Byte", byte.MaxValue);
@@ -432,7 +454,7 @@ public sealed class ConfigurationTests : IDisposable
         }
     }
 
-    private ConfigFile Open() => new(ConfigPath, _errors.Enqueue);
+    private FileConfigStore Open() => new(ConfigPath, _errors.Enqueue);
 
     private void Write(string content, bool bom = false)
     {
@@ -461,6 +483,26 @@ public sealed class ConfigurationTests : IDisposable
     {
         public override bool IsValid(object? value) => value is int number && number % 2 == 0;
         public override string GetDescription() => "Even integers only.";
+    }
+
+    // A one-byte backend keeps this test independent of the CFG codec and filesystem.
+    private sealed class TestConfigStore(Action<string> report) : ConfigStore("test memory", report)
+    {
+        internal byte[] Data { get; set; } = [];
+
+        internal override byte[]? ReadSnapshot() => Data.Length == 0 ? null : Data;
+
+        internal override IReadOnlyDictionary<ConfigDefinition, StoredValue> DecodeSnapshot(byte[] bytes) =>
+            new Dictionary<ConfigDefinition, StoredValue>
+            {
+                [new ConfigDefinition("Test", "Amount")] = new(bytes[0].ToString(CultureInfo.InvariantCulture), "Byte 0")
+            };
+
+        internal override byte[] EncodeSnapshot(IReadOnlyDictionary<ConfigDefinition, StoredValue> raw,
+            IEnumerable<ConfigEntryBase> entries) => [(byte)entries.Single().CurrentValue!];
+
+        internal override bool WriteSnapshot(byte[] bytes, byte[]? expected, Func<Action, bool> commit) =>
+            commit(() => Data = bytes);
     }
 
     private enum Mode : sbyte { Standard, Fast = -1 }

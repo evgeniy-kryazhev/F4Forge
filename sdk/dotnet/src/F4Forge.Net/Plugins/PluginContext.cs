@@ -10,10 +10,10 @@ namespace F4Forge.Net.Plugins;
 /// <summary>Directory, configuration, shared channels, serializer, and lifetime belonging to one plugin.</summary>
 public sealed class PluginContext
 {
-    private readonly ConfigFile? _config;
+    private readonly ConfigStore? _config;
 
     internal PluginContext(string directory, IMessageChannel messages, IEventChannel events, IDataSerializer serializer,
-        string? pluginId = null, PluginLifetime? lifetime = null, ConfigFile? config = null)
+        string? pluginId = null, PluginLifetime? lifetime = null, ConfigStore? config = null)
     {
         Directory = directory;
         PluginId = Path.GetFullPath(pluginId ?? directory);
@@ -36,8 +36,8 @@ public sealed class PluginContext
     /// <summary>Absolute path to the plugin directory.</summary>
     public string Directory { get; }
 
-    /// <summary>The plugin's persistent configuration. The host stops its watcher during plugin shutdown.</summary>
-    public ConfigFile Config => _config ?? throw new InvalidOperationException("The plugin context has no hosted configuration.");
+    /// <summary>The plugin's persistent configuration, owned by the plugin lifetime.</summary>
+    public ConfigStore Config => _config ?? throw new InvalidOperationException("The plugin context has no hosted configuration.");
 
     /// <summary>Shared channel with registrations owned by this plugin.</summary>
     public IMessageChannel Messages { get; }

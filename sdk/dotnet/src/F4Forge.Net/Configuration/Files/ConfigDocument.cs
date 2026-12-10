@@ -6,9 +6,7 @@ internal static class ConfigDocument
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
 
-    internal readonly record struct Value(string Text, int Line);
-
-    internal static Dictionary<ConfigDefinition, Value> Parse(byte[] bytes)
+    internal static Dictionary<ConfigDefinition, ConfigStore.StoredValue> Parse(byte[] bytes)
     {
         // Accept an optional UTF-8 BOM, while rejecting invalid UTF-8 and other encodings.
         ReadOnlySpan<byte> input = bytes;
@@ -17,7 +15,7 @@ internal static class ConfigDocument
             input = input[3..];
         }
         using var reader = new StringReader(Utf8.GetString(input));
-        Dictionary<ConfigDefinition, Value> values = [];
+        Dictionary<ConfigDefinition, ConfigStore.StoredValue> values = [];
         string? section = null;
         var lineNumber = 0;
         while (reader.ReadLine() is { } line)
@@ -51,7 +49,7 @@ internal static class ConfigDocument
                 {
                     throw new FormatException("Control characters in a value must be escaped inside quotes.");
                 }
-                if (!values.TryAdd(definition, new Value(value, lineNumber)))
+                if (!values.TryAdd(definition, new ConfigStore.StoredValue(value, $"Line {lineNumber}")))
                 {
                     throw new FormatException($"Duplicate setting {definition}.");
                 }
@@ -64,7 +62,8 @@ internal static class ConfigDocument
         return values;
     }
 
-    internal static byte[] Write(Dictionary<ConfigDefinition, Value> raw, IEnumerable<ConfigEntryBase> entries)
+    internal static byte[] Write(IReadOnlyDictionary<ConfigDefinition, ConfigStore.StoredValue> raw,
+        IEnumerable<ConfigEntryBase> entries)
     {
         var known = entries.ToDictionary(entry => entry.Definition);
         var definitions = raw.Keys.Union(known.Keys)

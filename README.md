@@ -64,7 +64,7 @@ See the [host and development guide](docs/host.md) for plugin discovery, upgrade
 
 ## Configuration
 
-Every managed plugin gets a `context.Config`. Bind typed settings in `StartAsync`:
+Every managed plugin gets a `ConfigStore` through `context.Config`. Bind typed settings in `StartAsync`:
 
 ```csharp
 using F4Forge.Configuration;

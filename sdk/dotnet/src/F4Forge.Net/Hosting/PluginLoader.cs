@@ -278,7 +278,7 @@ internal sealed class PluginLoader(IMessageChannel messages, IEventChannel event
 
     private async Task StartInstanceAsync(LoadedPlugin plugin, Type entry)
     {
-        var config = new ConfigFile(plugin.ConfigPath, Report, plugin.Lifetime);
+        var config = new FileConfigStore(plugin.ConfigPath, Report, plugin.Lifetime);
         plugin.Lifetime.Own(config);
         plugin.Instance = (IPlugin)Activator.CreateInstance(entry)!;
         var context = new PluginContext(Path.GetDirectoryName(plugin.Path)!, plugin.Messages, plugin.Events!,

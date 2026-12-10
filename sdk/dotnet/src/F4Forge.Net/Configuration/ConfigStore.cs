@@ -3,9 +3,11 @@ using F4Forge.Net.Plugins;
 
 namespace F4Forge.Configuration;
 
-/// <summary>Holds the typed settings and persistent CFG file belonging to one plugin.</summary>
-public sealed class ConfigFile : IDisposable
+/// <summary>Holds the typed settings belonging to one plugin and coordinates their persistence.</summary>
+public abstract class ConfigStore : IDisposable
 {
+    internal readonly record struct StoredValue(string Text, string Location);
+
     private const int RevisionAttempts = 8;
     private static readonly ConfigDescription EmptyDescription = new("");
     private readonly object _gate = new();
@@ -13,42 +15,45 @@ public sealed class ConfigFile : IDisposable
     private readonly Action<string> _report;
     private readonly PluginLifetime? _lifetime;
     private readonly Dictionary<ConfigDefinition, ConfigEntryBase> _entries = [];
-    private Dictionary<ConfigDefinition, ConfigDocument.Value> _raw = [];
-    private byte[]? _diskBytes;
+    private IReadOnlyDictionary<ConfigDefinition, StoredValue> _raw = new Dictionary<ConfigDefinition, StoredValue>();
+    private byte[]? _snapshot;
     private long _revision;
     private bool _canSave = true;
     private bool _saveOnConfigSet = true;
     private bool _saveAtStart;
     private bool _started;
     private bool _disposed;
-    private ConfigFileWatcher? _watcher;
+    private IDisposable? _changeMonitor;
     private EventHandler<SettingChangedEventArgs>? _settingChanged;
     private EventHandler<EventArgs>? _configReloaded;
 
-    internal ConfigFile(string path, Action<string> report, PluginLifetime? lifetime = null)
+    internal ConfigStore(string storageName, Action<string> report, PluginLifetime? lifetime = null)
     {
-        ConfigFilePath = Path.GetFullPath(path);
+        StorageName = storageName;
         _report = report;
         _lifetime = lifetime;
+    }
+
+    internal string StorageName { get; }
+
+    internal void Initialize()
+    {
         try
         {
-            if (ConfigStorage.Read(ConfigFilePath) is { } bytes)
+            if (ReadSnapshot() is { } bytes)
             {
-                _raw = ConfigDocument.Parse(bytes);
-                _diskBytes = bytes;
+                _raw = DecodeSnapshot(bytes);
+                _snapshot = bytes;
             }
         }
-        catch (Exception exception) when (IsFileFailure(exception))
+        catch (Exception exception) when (IsStorageFailure(exception))
         {
             _canSave = false;
             Report($"Initial load failed: {exception.Message}");
         }
     }
 
-    /// <summary>Gets the absolute path of the plugin's persistent configuration file.</summary>
-    public string ConfigFilePath { get; }
-
-    /// <summary>Gets or sets whether changing a setting in code also saves the file. The default is true.</summary>
+    /// <summary>Gets or sets whether changing a setting in code also saves the configuration. The default is true.</summary>
     /// <remarks>Automatic saves during plugin startup are combined when startup completes.</remarks>
     public bool SaveOnConfigSet
     {
@@ -78,7 +83,7 @@ public sealed class ConfigFile : IDisposable
         remove => RemoveHandler(ref _settingChanged, value);
     }
 
-    /// <summary>Occurs after a changed file snapshot or changed settings have been successfully applied by a reload.</summary>
+    /// <summary>Occurs after a changed snapshot or changed settings have been successfully applied by a reload.</summary>
     /// <remarks>Automatic reloads raise this event on a worker; use the game-thread dispatcher for game operations.</remarks>
     public event EventHandler<EventArgs> ConfigReloaded
     {
@@ -91,7 +96,7 @@ public sealed class ConfigFile : IDisposable
     /// <param name="section">The case-sensitive section name.</param>
     /// <param name="key">The case-sensitive setting name.</param>
     /// <param name="defaultValue">The value used when the setting is absent.</param>
-    /// <param name="description">Optional text for the generated CFG comments.</param>
+    /// <param name="description">Optional human-readable text for the setting.</param>
     /// <returns>The new entry, or the existing entry of the same type.</returns>
     public ConfigEntry<T> Bind<T>(string section, string key, T defaultValue, string description = "") =>
         Bind(new ConfigDefinition(section, key), defaultValue, new ConfigDescription(description));
@@ -113,7 +118,7 @@ public sealed class ConfigFile : IDisposable
     /// <param name="description">The optional metadata for the setting.</param>
     /// <returns>The new entry, or the existing entry of the same type.</returns>
     /// <exception cref="InvalidOperationException">The definition is already bound to another type.</exception>
-    /// <exception cref="NotSupportedException">The type cannot be stored in a CFG file.</exception>
+    /// <exception cref="NotSupportedException">The type is not supported by the configuration API.</exception>
     /// <exception cref="ArgumentException">The validator has the wrong type or rejects the default value.</exception>
     public ConfigEntry<T> Bind<T>(ConfigDefinition definition, T defaultValue, ConfigDescription? description = null)
     {
@@ -144,7 +149,7 @@ public sealed class ConfigFile : IDisposable
         }
         while (true)
         {
-            Dictionary<ConfigDefinition, ConfigDocument.Value> raw;
+            IReadOnlyDictionary<ConfigDefinition, StoredValue> raw;
             lock (_gate)
             {
                 ThrowIfDisposed();
@@ -190,9 +195,9 @@ public sealed class ConfigFile : IDisposable
         }
     }
 
-    /// <summary>Atomically saves the current settings and any unbound values from the file.</summary>
-    /// <returns>True if saved or already up to date; false if a file error or external edit prevents saving.</returns>
-    /// <remarks>A file that has failed validation is left untouched until it can be reloaded successfully.</remarks>
+    /// <summary>Atomically saves the current settings and any previously loaded unbound values.</summary>
+    /// <returns>True if saved or already up to date; false if a storage error or external edit prevents saving.</returns>
+    /// <remarks>A snapshot that has failed validation is left untouched until it can be reloaded successfully.</remarks>
     public bool Save()
     {
         using var operation = _lifetime?.Enter();
@@ -203,9 +208,9 @@ public sealed class ConfigFile : IDisposable
         return SaveSafely();
     }
 
-    /// <summary>Reads and validates the whole CFG before replacing the values of any bound settings.</summary>
+    /// <summary>Reads and validates the whole snapshot before replacing the values of any bound settings.</summary>
     /// <returns>True if the snapshot was accepted; false if the previous state was retained after an error.</returns>
-    /// <remarks>Missing settings use their defaults. A missing file leaves the current settings in place.</remarks>
+    /// <remarks>Missing settings use their defaults. A missing snapshot leaves the current settings in place.</remarks>
     public bool Reload()
     {
         using var operation = _lifetime?.Enter();
@@ -215,9 +220,9 @@ public sealed class ConfigFile : IDisposable
         }
         try
         {
-            return ReloadCore(null, default);
+            return ReloadSnapshot(null, default);
         }
-        catch (Exception exception) when (IsFileFailure(exception))
+        catch (Exception exception) when (IsStorageFailure(exception))
         {
             Report($"Reload failed: {exception.Message}");
             return false;
@@ -227,7 +232,7 @@ public sealed class ConfigFile : IDisposable
     /// <summary>Stops automatic reload and releases settings and event subscriptions. Already started handlers may finish.</summary>
     public void Dispose()
     {
-        ConfigFileWatcher? watcher;
+        IDisposable? monitor;
         lock (_gate)
         {
             if (_disposed)
@@ -235,8 +240,8 @@ public sealed class ConfigFile : IDisposable
                 return;
             }
             _disposed = true;
-            watcher = _watcher;
-            _watcher = null;
+            monitor = _changeMonitor;
+            _changeMonitor = null;
             foreach (var entry in _entries.Values)
             {
                 entry.ChangedHandlers = null;
@@ -245,10 +250,8 @@ public sealed class ConfigFile : IDisposable
             _settingChanged = null;
             _configReloaded = null;
         }
-        watcher?.Dispose();
+        monitor?.Dispose();
     }
-
-    internal Task WatcherCompletion { get; private set; } = Task.CompletedTask;
 
     internal void Start()
     {
@@ -261,35 +264,46 @@ public sealed class ConfigFile : IDisposable
                 return;
             }
             _started = true;
-            save = _canSave && (_diskBytes is null || _saveAtStart || _entries.Keys.Any(key => !_raw.ContainsKey(key)));
+            save = _canSave && (_snapshot is null || _saveAtStart || _entries.Keys.Any(key => !_raw.ContainsKey(key)));
         }
         if (save)
         {
             SaveSafely();
         }
-        ConfigFileWatcher? watcher = null;
+        IDisposable? monitor = null;
         try
         {
-            watcher = new ConfigFileWatcher(ConfigFilePath, WatchReloadAsync, _lifetime);
+            monitor = StartChangeMonitor(_lifetime);
             lock (_gate)
             {
                 if (!_disposed)
                 {
-                    _watcher = watcher;
-                    WatcherCompletion = watcher.Completion;
-                    watcher = null;
+                    _changeMonitor = monitor;
+                    monitor = null;
                 }
             }
         }
-        catch (Exception exception) when (IsFileFailure(exception))
+        catch (Exception exception) when (IsStorageFailure(exception))
         {
             Report($"Could not start automatic reload: {exception.Message}");
         }
         finally
         {
-            watcher?.Dispose();
+            monitor?.Dispose();
         }
     }
+
+    internal abstract byte[]? ReadSnapshot();
+
+    internal abstract IReadOnlyDictionary<ConfigDefinition, StoredValue> DecodeSnapshot(byte[] bytes);
+
+    internal abstract byte[] EncodeSnapshot(IReadOnlyDictionary<ConfigDefinition, StoredValue> raw,
+        IEnumerable<ConfigEntryBase> entries);
+
+    // The backend stages the write, then invokes commit to verify and publish it.
+    internal abstract bool WriteSnapshot(byte[] bytes, byte[]? expected, Func<Action, bool> commit);
+
+    internal virtual IDisposable? StartChangeMonitor(PluginLifetime? lifetime) => null;
 
     internal void AddHandler<T>(ref EventHandler<T>? handlers, EventHandler<T>? handler)
     {
@@ -379,7 +393,7 @@ public sealed class ConfigFile : IDisposable
             }
             Report("Save skipped because settings kept changing.");
         }
-        catch (Exception exception) when (IsFileFailure(exception))
+        catch (Exception exception) when (IsStorageFailure(exception))
         {
             Report($"Save failed: {exception.Message}");
         }
@@ -392,30 +406,31 @@ public sealed class ConfigFile : IDisposable
 
     private bool TrySave()
     {
+        const string changed = "The configuration source changed; reload it before saving.";
         byte[] bytes;
-        byte[]? knownDisk;
+        byte[]? expected;
         long revision;
         lock (_gate)
         {
             ThrowIfDisposed();
             if (!_canSave)
             {
-                throw new FormatException("The file must be corrected and reloaded before it can be saved.");
+                throw new FormatException("The configuration source must be corrected and reloaded before it can be saved.");
             }
-            knownDisk = _diskBytes;
+            expected = _snapshot;
             revision = _revision;
-            bytes = ConfigDocument.Write(_raw, _entries.Values);
+            bytes = EncodeSnapshot(_raw, _entries.Values);
         }
-        VerifyDisk(knownDisk, "The file changed on disk; reload it before saving.");
-        if (ConfigStorage.Same(bytes, knownDisk))
+        VerifySnapshot(expected, changed);
+        if (SnapshotsEqual(bytes, expected))
         {
             return true;
         }
-        var directory = ConfigStorage.EnsureDirectory(ConfigFilePath);
-        string? staged = ConfigStorage.Stage(directory, bytes);
-        try
+        return WriteSnapshot(bytes, expected, Commit);
+
+        bool Commit(Action publish)
         {
-            VerifyDisk(knownDisk, "The file changed on disk; reload it before saving.");
+            VerifySnapshot(expected, changed);
             lock (_gate)
             {
                 ThrowIfDisposed();
@@ -423,60 +438,28 @@ public sealed class ConfigFile : IDisposable
                 {
                     return false;
                 }
-                ConfigStorage.Publish(staged, ConfigFilePath, replace: knownDisk is not null);
-                staged = null;
-                _diskBytes = bytes;
+                publish();
+                _snapshot = bytes;
                 _revision++;
                 return true;
             }
         }
-        finally
-        {
-            if (staged is not null)
-            {
-                File.Delete(staged);
-            }
-        }
     }
 
-    private void VerifyDisk(byte[]? knownDisk, string message)
+    private void VerifySnapshot(byte[]? expected, string message)
     {
-        if (!ConfigStorage.Same(knownDisk, ConfigStorage.Read(ConfigFilePath)))
+        if (!SnapshotsEqual(expected, ReadSnapshot()))
         {
             throw new IOException(message);
         }
     }
 
-    private async Task WatchReloadAsync(CancellationToken token)
-    {
-        for (var attempt = 0; ; attempt++)
-        {
-            try
-            {
-                token.ThrowIfCancellationRequested();
-                var observed = ConfigStorage.Read(ConfigFilePath) ?? throw new FileNotFoundException("The configuration file is missing.");
-                await Task.Delay(TimeSpan.FromMilliseconds(125), token).ConfigureAwait(false);
-                ReloadCore(observed, token);
-                return;
-            }
-            catch (Exception exception) when (IsFileFailure(exception))
-            {
-                if (attempt == 4)
-                {
-                    Report($"Automatic reload failed: {exception.Message}");
-                    return;
-                }
-                await Task.Delay(TimeSpan.FromMilliseconds(200), token).ConfigureAwait(false);
-            }
-        }
-    }
-
-    private bool ReloadCore(byte[]? observed, CancellationToken token)
+    internal bool ReloadSnapshot(byte[]? observed, CancellationToken token)
     {
         for (var attempt = 0; attempt < RevisionAttempts; attempt++)
         {
             long revision;
-            byte[]? knownDisk;
+            byte[]? previous;
             ConfigEntryBase[] entries;
             lock (_gate)
             {
@@ -485,22 +468,22 @@ public sealed class ConfigFile : IDisposable
                     return false;
                 }
                 revision = _revision;
-                knownDisk = _diskBytes;
+                previous = _snapshot;
                 entries = _entries.Values.ToArray();
             }
-            var bytes = ConfigStorage.Read(ConfigFilePath) ?? throw new FileNotFoundException("The configuration file is missing.");
+            var bytes = ReadSnapshot() ?? throw new IOException("The configuration source is missing.");
             if (observed is not null)
             {
-                if (!ConfigStorage.Same(observed, bytes))
+                if (!SnapshotsEqual(observed, bytes))
                 {
-                    throw new IOException("The file is still changing.");
+                    throw new IOException("The configuration source is still changing.");
                 }
-                if (ConfigStorage.Same(knownDisk, bytes))
+                if (SnapshotsEqual(previous, bytes))
                 {
                     return true; // Own saves and duplicate watcher events.
                 }
             }
-            var raw = ConfigDocument.Parse(bytes);
+            var raw = DecodeSnapshot(bytes);
             var values = new object?[entries.Length];
             for (var index = 0; index < entries.Length; index++)
             {
@@ -509,7 +492,7 @@ public sealed class ConfigFile : IDisposable
                 values[index] = raw.TryGetValue(entry.Definition, out var value)
                     ? ReadEntry(entry, value) : entry.DefaultValue;
             }
-            VerifyDisk(bytes, "The file changed while it was being validated.");
+            VerifySnapshot(bytes, "The configuration source changed while it was being validated.");
             token.ThrowIfCancellationRequested();
             List<ConfigEntryBase> changed = [];
             lock (_gate)
@@ -531,7 +514,7 @@ public sealed class ConfigFile : IDisposable
                         changed.Add(entry);
                     }
                 }
-                _diskBytes = bytes;
+                _snapshot = bytes;
                 _raw = raw;
                 _canSave = true;
                 _revision++;
@@ -540,7 +523,7 @@ public sealed class ConfigFile : IDisposable
             {
                 PublishChange(entry);
             }
-            if (changed.Count != 0 || !ConfigStorage.Same(knownDisk, bytes))
+            if (changed.Count != 0 || !SnapshotsEqual(previous, bytes))
             {
                 Publish(this, EventArgs.Empty, ref _configReloaded);
             }
@@ -549,7 +532,7 @@ public sealed class ConfigFile : IDisposable
         throw new IOException("Reload skipped because settings kept changing.");
     }
 
-    private static object? ReadEntry(ConfigEntryBase entry, ConfigDocument.Value saved)
+    private static object? ReadEntry(ConfigEntryBase entry, StoredValue saved)
     {
         object? value;
         try
@@ -558,11 +541,11 @@ public sealed class ConfigFile : IDisposable
         }
         catch (Exception exception) when (exception is FormatException or ArgumentException or OverflowException)
         {
-            throw new FormatException($"Line {saved.Line}, {entry.Definition}: expected {entry.SettingType.Name}. {exception.Message}", exception);
+            throw new FormatException($"{saved.Location}, {entry.Definition}: expected {entry.SettingType.Name}. {exception.Message}", exception);
         }
         if (entry.Validate(value) is { } error)
         {
-            throw new FormatException($"Line {saved.Line}, {entry.Definition}: {error}");
+            throw new FormatException($"{saved.Location}, {entry.Definition}: {error}");
         }
         return value;
     }
@@ -605,11 +588,11 @@ public sealed class ConfigFile : IDisposable
         }
     }
 
-    private void Report(string message)
+    internal void Report(string message)
     {
         try
         {
-            _report($"Configuration '{ConfigFilePath}': {message}");
+            _report($"Configuration '{StorageName}': {message}");
         }
         catch
         {
@@ -619,6 +602,9 @@ public sealed class ConfigFile : IDisposable
 
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
 
-    private static bool IsFileFailure(Exception exception) => exception is IOException or UnauthorizedAccessException
+    private static bool SnapshotsEqual(byte[]? first, byte[]? second) =>
+        first is null ? second is null : second is not null && first.AsSpan().SequenceEqual(second);
+
+    internal static bool IsStorageFailure(Exception exception) => exception is IOException or UnauthorizedAccessException
         or FormatException or DecoderFallbackException or EncoderFallbackException;
 }

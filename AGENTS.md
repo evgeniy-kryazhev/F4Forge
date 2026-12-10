@@ -124,7 +124,12 @@ lane per host; never invoke handlers while holding a registry lock.
 
 ## Contributions and Tools
 
-Use focused imperative commits; existing history also uses `feat:`, `fix:`, and `build:`.
+Never create a Git commit without separate, explicit user approval to commit the current
+changes. A commit mentioned in a task prompt, plan, checklist, or PR request does not
+count as approval. Ask for approval and leave the changes uncommitted until it is granted.
+
+When approved, use focused imperative commits; existing history also uses `feat:`, `fix:`,
+and `build:`.
 PRs explain behavior, linked issues, tests, and unverified game integration.
 Use project skills `cpp-pro` and `dotnet-pinvoke`; consult configured Microsoft Learn
 and Context7 MCPs for current C++/.NET documentation. Keep credentials out of the repository.

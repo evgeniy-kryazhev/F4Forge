@@ -72,9 +72,6 @@ internal static class ConfigStorage
         }
     }
 
-    internal static bool Same(byte[]? first, byte[]? second) =>
-        first is null ? second is null : second is not null && first.AsSpan().SequenceEqual(second);
-
     private static void CheckLinks(string path)
     {
         RejectLink(Path.GetDirectoryName(path)!);

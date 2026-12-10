@@ -67,7 +67,7 @@ public sealed partial class FixturePlugin : IPlugin
         var fileChanges = 0;
         mode.SettingChanged += (_, _) => Interlocked.Increment(ref entryChanges);
         config.SettingChanged += (_, _) => Interlocked.Increment(ref fileChanges);
-        context.Messages.Register<object?, string>("fixture.config-path", _ => config.ConfigFilePath);
+        context.Messages.Register<object?, string>("fixture.config-path", _ => ((FileConfigStore)config).ConfigFilePath);
         context.Messages.Register<object?, string>("fixture.config-mode", _ => mode.Value.ToString());
         context.Messages.Register<object?, string>("fixture.config-changes", _ =>
             $"{Volatile.Read(ref entryChanges)}/{Volatile.Read(ref fileChanges)}");

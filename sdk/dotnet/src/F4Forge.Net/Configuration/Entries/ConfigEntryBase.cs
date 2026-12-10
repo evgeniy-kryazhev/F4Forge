@@ -3,10 +3,10 @@ namespace F4Forge.Configuration;
 /// <summary>Exposes metadata shared by all configuration entries.</summary>
 public abstract class ConfigEntryBase
 {
-    private readonly ConfigFile _owner;
+    private readonly ConfigStore _owner;
     internal EventHandler<SettingChangedEventArgs>? ChangedHandlers;
 
-    internal ConfigEntryBase(ConfigFile owner, ConfigDefinition definition, Type settingType, object? defaultValue,
+    internal ConfigEntryBase(ConfigStore owner, ConfigDefinition definition, Type settingType, object? defaultValue,
         ConfigDescription description, string? constraint)
     {
         _owner = owner;
