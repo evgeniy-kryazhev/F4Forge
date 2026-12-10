@@ -21,7 +21,9 @@ public sealed class BindingSourceGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var manifests = context.AdditionalTextsProvider
-            .Where(file => string.Equals(Path.GetFileName(file.Path), "bindings.json", StringComparison.OrdinalIgnoreCase))
+            .Where(file => file.Path.Equals("bindings.json", StringComparison.OrdinalIgnoreCase) ||
+                file.Path.EndsWith("/bindings.json", StringComparison.OrdinalIgnoreCase) ||
+                file.Path.EndsWith("\\bindings.json", StringComparison.OrdinalIgnoreCase))
             .Select((file, cancellationToken) => file.GetText(cancellationToken)?.ToString())
             .Collect();
 
@@ -76,10 +78,12 @@ internal static class SdkContractEmitter
 
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var routes = new HashSet<string>(StringComparer.Ordinal);
+        var sdkTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in manifest.Operations)
         {
             if (entry is null || !Identifier(entry.Module) || !Identifier(entry.Sdk) ||
                 !Identifier(entry.Name) || !Route(entry.Route) || !routes.Add(entry.Route) ||
+                !sdkTypes.Add(entry.Module + "." + entry.Sdk) ||
                 entry.Kind is not ("query" or "command") || entry.Policy != "game-world-form" ||
                 entry.Parameters is null)
             {
@@ -155,7 +159,7 @@ internal static class SdkContractEmitter
         {
             if (entry is null || entry.Implementation != "generated-signal" ||
                 !Identifier(entry.Module) || !Identifier(entry.Sdk) || !QualifiedNativeName(entry.Name) ||
-                !Route(entry.Route) || !routes.Add(entry.Route))
+                !Route(entry.Route) || !routes.Add(entry.Route) || !sdkTypes.Add(entry.Module + "." + entry.Sdk))
             {
                 throw new InvalidOperationException("Invalid or duplicate generated event.");
             }
