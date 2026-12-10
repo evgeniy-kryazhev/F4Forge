@@ -1,4 +1,6 @@
 using System.Runtime.InteropServices;
+using System.Collections.Concurrent;
+using F4Forge.Net.Messaging;
 using F4Forge.Net.Hosting;
 using F4Forge.Net.Interop;
 
@@ -81,6 +83,152 @@ public sealed partial class PluginDiscoveryTests : IDisposable
         Assert.True(Directory.Exists(_root));
         Assert.Equal(0, loader.Count);
         Assert.Empty(errors);
+    }
+
+    [Fact]
+    public async Task HotReloadReplacesPluginAndKeepsOriginalDllsWritable()
+    {
+        var directory = DeployFixture("Reload");
+        File.WriteAllText(Path.Combine(directory, "hot-reload-test"), "");
+        var native = Path.Combine(directory, "F4Forge.TestTransport.dll");
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "F4Forge.TestTransport.dll"), native);
+        var errors = new ConcurrentQueue<string>();
+        await using var loader = new PluginLoader(_channel, _channel, _channel.Serializer, errors.Enqueue, hotReload: true);
+        loader.LoadDirectory(_root);
+        var first = _channel.Call<string>("fixture.generation", null);
+        Assert.Equal(directory, _channel.Call<string>("fixture.directory", null));
+        Assert.Equal("typed", _channel.Call<Dictionary<string, string>>("fixture.typed", new { Text = "typed" })["text"]);
+        _channel.Call<int>("fixture.native-error-count", null);
+
+        // A loaded native dependency must not pin the original deployment file.
+        await WaitUntilAsync(() => CanOpenExclusively(native));
+        var assembly = Path.Combine(directory, "Fixture.dll");
+        await WaitUntilAsync(() => CanOpenExclusively(assembly));
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixture.dll"), assembly, overwrite: true);
+        File.WriteAllText(Path.Combine(directory, "Fixture.pdb"), "deployment one");
+        await WaitUntilAsync(() => DifferentGeneration(first));
+        var second = _channel.Call<string>("fixture.generation", null);
+        Assert.NotEqual(first, second);
+        Assert.Contains(first, File.ReadAllLines(Path.Combine(directory, "hot-reload-disposed")));
+        Assert.Equal("typed again", _channel.Call<Dictionary<string, string>>("fixture.typed", new { Text = "typed again" })["text"]);
+
+        File.WriteAllText(Path.Combine(directory, "Fixture.pdb"), "deployment two");
+        await WaitUntilAsync(() => DifferentGeneration(second));
+        Assert.Contains(second, File.ReadAllLines(Path.Combine(directory, "hot-reload-disposed")));
+        Assert.Equal(1, loader.Count);
+        Assert.Empty(errors);
+    }
+
+    [Fact]
+    public async Task InvalidReplacementDoesNotStopRunningPlugin()
+    {
+        var directory = DeployFixture("Invalid");
+        File.WriteAllText(Path.Combine(directory, "hot-reload-test"), "");
+        var errors = new ConcurrentQueue<string>();
+        await using var loader = new PluginLoader(_channel, _channel, _channel.Serializer, errors.Enqueue, hotReload: true);
+        loader.LoadDirectory(_root);
+        var first = _channel.Call<string>("fixture.generation", null);
+        var assembly = Path.Combine(directory, "Fixture.dll");
+        File.WriteAllBytes(assembly, [1, 2, 3]);
+        await WaitUntilAsync(() => errors.Any(error => error.Contains("Invalid replacement", StringComparison.Ordinal)));
+        Assert.Equal(first, _channel.Call<string>("fixture.generation", null));
+        Assert.False(File.Exists(Path.Combine(directory, "hot-reload-disposed")));
+
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixture.dll"), assembly, overwrite: true);
+        await WaitUntilAsync(() => DifferentGeneration(first));
+    }
+
+    [Fact]
+    public async Task HotReloadWaitsForCleanupAndDoesNotOverlapGenerations()
+    {
+        var directory = DeployFixture("Slow");
+        File.WriteAllText(Path.Combine(directory, "async-start"), "");
+        File.WriteAllText(Path.Combine(directory, "ignore-cancellation"), "");
+        var errors = new ConcurrentQueue<string>();
+        var loader = new PluginLoader(_channel, _channel, _channel.Serializer, errors.Enqueue, hotReload: true);
+        try
+        {
+            loader.LoadDirectory(_root);
+            Assert.Equal(directory, _channel.Call<string>("fixture.starting", null));
+            File.WriteAllText(Path.Combine(directory, "Fixture.pdb"), "first");
+            await WaitUntilAsync(() => errors.Any(error => error.Contains("hot reload skipped", StringComparison.Ordinal)));
+            Assert.Equal(0, loader.Count);
+            Assert.Throws<MessageException>(() => _channel.Call<string>("fixture.starting", null));
+            Assert.False(File.Exists(Path.Combine(directory, "disposed")));
+
+            File.WriteAllText(Path.Combine(directory, "release-start"), "");
+            await WaitUntilAsync(() => File.Exists(Path.Combine(directory, "disposed")));
+            File.Delete(Path.Combine(directory, "async-start"));
+            File.WriteAllText(Path.Combine(directory, "Fixture.pdb"), "second");
+            await WaitUntilAsync(() => loader.Count == 1);
+            Assert.Equal(directory, _channel.Call<string>("fixture.directory", null));
+        }
+        finally
+        {
+            File.WriteAllText(Path.Combine(directory, "release-start"), "");
+            await loader.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public void ShadowCopyPreservesDeploymentLayoutAndDoesNotCopyGameAssets()
+    {
+        var directory = DeployFixture("Snapshot");
+        var nested = Path.Combine(directory, "runtimes", "win-x64", "native");
+        Directory.CreateDirectory(nested);
+        File.WriteAllText(Path.Combine(nested, "Native.dll"), "native");
+        File.WriteAllText(Path.Combine(directory, "settings.json"), "game data");
+        var shadow = PluginFiles.CreateShadow(directory);
+        try
+        {
+            Assert.NotEqual(directory, shadow);
+            Assert.Equal("native", File.ReadAllText(Path.Combine(shadow, "runtimes", "win-x64", "native", "Native.dll")));
+            Assert.False(File.Exists(Path.Combine(shadow, "settings.json")));
+            var source = Path.Combine(directory, "Fixture.dll");
+            var copied = Path.Combine(shadow, "Fixture.dll");
+            Assert.Equal(File.ReadAllBytes(source), File.ReadAllBytes(copied));
+            File.WriteAllBytes(source, [1, 2, 3]);
+            Assert.NotEqual(File.ReadAllBytes(source).Length, File.ReadAllBytes(copied).Length);
+        }
+        finally
+        {
+            PluginFiles.DeleteShadow(shadow, _ => { });
+        }
+        Assert.False(Directory.Exists(shadow));
+    }
+
+    private bool DifferentGeneration(string previous)
+    {
+        try
+        {
+            return _channel.Call<string>("fixture.generation", null) != previous;
+        }
+        catch (MessageException)
+        {
+            return false;
+        }
+    }
+
+    private static bool CanOpenExclusively(string path)
+    {
+        try
+        {
+            using var stream = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        while (!condition())
+        {
+            await Task.Delay(50, timeout.Token);
+        }
     }
 
     private string DeployFixture(string relativeDirectory)

@@ -41,8 +41,9 @@ internal static unsafe class Bootstrap
                 System.IO.Directory.CreateDirectory(directory);
                 var channel = new NativeChannel(arguments->Channel);
                 _channel = channel;
+                var hotReload = Environment.GetEnvironmentVariable("F4FORGE_HOT_RELOAD") == "1";
                 _loader = new PluginLoader(channel, channel, channel.Serializer,
-                    message => Log(directory, message), message => Log(directory, message));
+                    message => Log(directory, message), message => Log(directory, message), hotReload);
                 var managedPluginDirectory = Path.GetFullPath(Path.Combine(f4sePluginDirectory, "..", "..", "F4ForgeNet"));
                 StartupApiReport.Log(channel, message => Log(directory, message));
                 _loader.LoadDirectory(managedPluginDirectory);

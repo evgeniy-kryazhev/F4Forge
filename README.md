@@ -31,7 +31,7 @@ F4Forge is an open-source framework built on F4SE that lets developers create Fa
 
 ## Features
 
-- Managed plugin loading and lifecycle
+- Managed plugin loading, lifecycle and opt-in [hot reload](docs/hot-reload.md)
 - Typed game objects, queries, commands and events
 - Dynamic Papyrus bridge and native callback registration
 - Console interception, input, Scaleform and optional PrismaUI_F4 integration
