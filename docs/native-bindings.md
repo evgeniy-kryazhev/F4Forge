@@ -87,42 +87,63 @@ thread, then confirm rejection of an old form after loading a save.
 
 The independent [F4Forge.BindingGenerator](../sdk/dotnet/src/F4Forge.BindingGenerator)
 project reuses the existing Clang inventory source files without modifying
-the Markdown generator. The reviewed [manifest](../api/bindings.json) is
-the only input selecting which native declarations to expose. Exact header,
-scope, name and signature must match the live AST inventory. The generator
-checks duplicate routes, supported types and the explicit game-world-form
-policy. It emits C++ handlers into eight deterministic translation units under
-`build/generated/native/`. The managed SDK uses a separate incremental
-Roslyn source generator over the same manifest. Neither generated C++
-nor generated C# sources are committed. The handwritten native module
-source discovery is unchanged.
+the Markdown generator. The planner derives the binding manifest from
+the live AST and three maintained rule files:
+
+| File | Ownership |
+| --- | --- |
+| [types.json](../api/types.json) | Supported native-to-managed scalar mappings |
+| [policies.json](../api/policies.json) | Receiver policies, naming conventions, explicitly approved queries, commands and signals |
+| [overrides.json](../api/overrides.json) | Overload selectors, parameter names, route/name overrides, source selection and exclusions |
+| [bindings.json](../api/bindings.json) | Generated, committed data snapshot; do not edit by hand |
+
+The snapshot is committed so standalone SDK builds and normal host builds
+do not need Clang. The planner itself does not reference F4Forge.Net, so
+it can recover a deleted or invalid snapshot without compiling the SDK.
+Neither generated C++ nor generated C# source files are committed.
+
+To approve a new scalar method, add its name to the owning receiver's
+`queries` or `commands` policy. The planner reads the declaration header,
+scope, exact signature, return type, parameter types and const qualifier
+from the Clang inventory. SDK names and routes are derived from the
+receiver's naming rules. Parameter names default to Arg1, Arg2, etc.;
+use an override to provide semantic names. An overloaded name requires
+an exact signature selector; a missing or unsupported approved declaration
+fails generation. New types require real codec and emitter support before
+they can be enabled in types.json. A name prefix or const qualifier does
+not establish query semantics or engine safety.
 
 ```powershell
-dotnet run --project sdk/dotnet/src/F4Forge.BindingGenerator -c Release -- .
+dotnet run --project sdk/dotnet/src/F4Forge.BindingGenerator -c Release -- . --refresh-manifest
 dotnet run --project sdk/dotnet/src/F4Forge.BindingGenerator -c Release -- . --check
 dotnet run --project sdk/dotnet/src/F4Forge.BindingGenerator -c Release -- . --self-test
 ```
 
-A normal `xmake` build runs the `F4Forge.NativeBindings` fenced dependency
-before compiling the host. It invokes the CLI with `--emit`, which uses the
-reviewed manifest without loading Clang or requiring a separate generation
-command. The fixed shard filenames are registered even on a clean checkout;
-each binding has a unique namespace. Stable hashing distributes bindings
-over the shards and unchanged contents are not rewritten. Removing a
-manifest entry replaces the affected shard rather than leaving old sources.
+The refresh command (also the default mode) validates all approved
+declarations and writes the snapshot, the native shards, the complete
+machine-readable inventory at `build/api/api.json`, and the classification
+report at `build/api/binding-coverage.json`. Review and commit the snapshot
+diff together with rule changes. The two reports are ignored by Git.
+Every discovered method and event is classified as generated, unreviewed,
+unsupported or excluded (generated events are labeled generated-signal).
+Unreviewed means signature/source compatibility only, not permission
+to expose the declaration or proof of runtime safety. Reports do not
+measure handwritten implementations or game-verified coverage.
 
-The full generator command validates the manifest against the live AST
-and writes the ignored coverage report at `build/api/binding-coverage.json`.
-It requires the same Windows C++ dependencies as the existing API inventory.
-The `--check` command performs the same AST validation and compares the
-expected shards with existing build outputs. The C++ compiler independently
-checks the exact target types in a normal build. All generated files are
-ignored by Git; the generator refuses to overwrite handwritten sources
-or allow legacy generated files in the source tree.
+A normal `xmake` build invokes the fenced `F4Forge.NativeBindings`
+dependency with `--emit`, which consumes the snapshot and emits eight
+deterministic translation units under `build/generated/native/`.
+Each binding has a unique namespace, stable hashing distributes bindings
+over shards, and unchanged contents are not rewritten. Removing an
+approved entry and refreshing the snapshot removes its generated code.
 
-The coverage report labels reviewed generated declarations and unclassified
-ones; it is not a complete inventory of handwritten implementations or
-in-game verification.
+The `--check` mode independently replans from the live AST and rules,
+rejects a stale or missing snapshot, and checks the existing native
+shards. Full AST validation requires the same configured Windows C++
+dependencies as the documentation inventory. The C++ compiler checks
+the target types during normal builds; CI validates the snapshot.
+The generator does not overwrite handwritten sources or allow legacy
+generated source files in the source tree.
 
 The initial manifest demonstrates scalar form methods with zero or more
 primitive parameters, const and virtual member functions, a query and a
@@ -191,6 +212,6 @@ dotnet build sdk/dotnet/src/F4Forge.Net -c Release -p:EmitCompilerGeneratedFiles
 The generated contracts remain part of F4Forge.Net.dll and reuse its
 existing operation and event contracts. The generator is a build-time
 dependency only. The native CLI retains the live AST validation and
-coverage reporting; it no longer emits any C# source files. The native
+coverage reporting and now regenerates the shared data snapshot; it no longer emits any C# source files. The native
 build rule in root xmake.lua generates C++ only in the ignored build
 directory before compiling the host.
