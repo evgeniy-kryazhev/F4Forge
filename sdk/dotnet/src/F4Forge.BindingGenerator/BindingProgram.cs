@@ -152,7 +152,7 @@ internal static class BindingProgram
             var managedParams = string.Concat(operation.Parameters.Select(parameter => $", {Type(parameter.Type)} {parameter.Name}"));
             var managedArgs = string.Concat(operation.Parameters.Select(parameter => $", {parameter.Name}"));
             var cpp = $$"""
-                {{Marker}}
+                {{{Marker}}}
                 #include "../../bindings/form_receiver.h"
                 #include "components.h"
                 #include <memory>
@@ -162,13 +162,13 @@ internal static class BindingProgram
 
                 std::unique_ptr<RegistrationScope> registrations;
 
-                const ComponentRegistration component({"binding.{{operation.Route}}",
+                const ComponentRegistration component({"binding.{{{operation.Route}}}",
                     [](Channel& channel, const std::filesystem::path&) {
                         auto scope = std::make_unique<RegistrationScope>(channel);
-                        Method<static_cast<{{operation.Result}} ({{operation.Scope}}::*)({{argumentTypes}}){{qualifier}}>(&{{operation.Scope}}::{{operation.Name}}){{extra}}>(
-                            *scope, "{{operation.Route}}", [&channel](const DataValue& value) {
-                                return ResolveForm<{{operation.Scope}}>(channel, value);
-                            }, { {{argumentNames}} });
+                        Method<static_cast<{{{operation.Result}}} ({{{operation.Scope}}}::*)({{{argumentTypes}}}){{{qualifier}}}>(&{{{operation.Scope}}}::{{{operation.Name}}}){{{extra}}}>(
+                            *scope, "{{{operation.Route}}}", [&channel](const DataValue& value) {
+                                return ResolveForm<{{{operation.Scope}}}>(channel, value);
+                            }, { {{{argumentNames}}} });
                         registrations = std::move(scope);
                     },
                     [] { registrations.reset(); }});
@@ -178,20 +178,20 @@ internal static class BindingProgram
                 """.Replace("}, {  });", "}, {});", StringComparison.Ordinal)
                     .Replace("}, { " + argumentNames + " });", "}, {" + argumentNames + "});", StringComparison.Ordinal);
             var csharp = $$"""
-                {{Marker}}
+                {{{Marker}}}
                 using F4Forge.Net.Objects;
                 using F4Forge.Net.Operations;
 
-                namespace F4Forge.Net.{{operation.Module}}.{{folder}};
+                namespace F4Forge.Net.{{{operation.Module}}}.{{{folder}}};
 
-                /// <summary>Invokes the reviewed {{operation.Scope}}::{{operation.Name}} operation on the game thread.</summary>
-                public sealed record {{operation.Sdk}}({{receiver}} Target{{managedParams}}) : FormOperation(Target), {{contract}}<{{result}}>
+                /// <summary>Invokes the reviewed {{{operation.Scope}}}::{{{operation.Name}}} operation on the game thread.</summary>
+                public sealed record {{{operation.Sdk}}}({{{receiver}}} Target{{{managedParams}}}) : FormOperation(Target), {{{contract}}}<{{{result}}}>
                 {
                     /// <inheritdoc />
-                    public override string MethodName => "{{operation.Route}}";
+                    public override string MethodName => "{{{operation.Route}}}";
 
                     /// <inheritdoc />
-                    public override object Arguments => new { Target.FormId, Target.Session{{managedArgs}} };
+                    public override object Arguments => new { Target.FormId, Target.Session{{{managedArgs}}} };
                 }
                 """;
             output.Add($"native/src/modules/{operation.Module.ToLowerInvariant()}/generated/{operation.Sdk}.cpp", Normalize(cpp));
