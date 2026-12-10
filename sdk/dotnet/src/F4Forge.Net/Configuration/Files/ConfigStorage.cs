@@ -2,6 +2,8 @@ namespace F4Forge.Configuration;
 
 internal static class ConfigStorage
 {
+    private const int UnableToRemoveReplaced = unchecked((int)0x80070497);
+
     internal static byte[]? Read(string path)
     {
         CheckLinks(path);
@@ -52,24 +54,28 @@ internal static class ConfigStorage
         }
     }
 
-    internal static void Publish(string staged, string path, bool replace)
+    internal static void Publish(string staged, string path, byte[]? expected)
     {
         CheckLinks(path);
-        if (replace)
+        if (expected is not null)
         {
             try
             {
                 File.Replace(staged, path, destinationBackupFileName: null);
+                return;
             }
-            catch (PlatformNotSupportedException)
+            catch (Exception exception) when (exception is PlatformNotSupportedException or
+                IOException { HResult: UnableToRemoveReplaced })
             {
-                File.Move(staged, path, overwrite: true);
+                // MO2 redirects same-directory renames, but ReplaceFile can fail
+                // inside its virtual filesystem. This error leaves both names intact.
+                if (Read(path) is not { } current || !current.AsSpan().SequenceEqual(expected))
+                {
+                    throw new IOException("The configuration source changed; reload it before saving.", exception);
+                }
             }
         }
-        else
-        {
-            File.Move(staged, path);
-        }
+        File.Move(staged, path, overwrite: expected is not null);
     }
 
     private static void CheckLinks(string path)

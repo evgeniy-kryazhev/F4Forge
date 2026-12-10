@@ -31,7 +31,7 @@ public sealed class FileConfigStore : ConfigStore
         var published = false;
         try
         {
-            published = commit(() => ConfigStorage.Publish(staged, ConfigFilePath, replace: expected is not null));
+            published = commit(() => ConfigStorage.Publish(staged, ConfigFilePath, expected));
             return published;
         }
         finally

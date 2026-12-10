@@ -1,6 +1,14 @@
 # Hot reload for managed plugins
 
-Hot reload is an opt-in development feature. Enable it before launching Fallout 4 through F4SE:
+Managed plugin hot reload is off by default. In Dear Modding UI, open
+**F4Forge → Development → Hot Reload** and enable **Managed plugin hot reload**.
+Restart Fallout 4 for the change to take effect.
+
+Without Dear Modding UI, set `PluginHotReload = true` under `[Development]`
+in `Data/F4SE/Plugins/F4Forge/Framework.cfg` before launching the game.
+This setting is independent of automatic reload for plugin CFG files.
+
+For a one-session override, force hot reload on before launching Fallout 4 through F4SE:
 
 ```powershell
 $env:F4FORGE_HOT_RELOAD = "1"
@@ -8,7 +16,7 @@ $env:F4FORGE_HOT_RELOAD = "1"
 ```
 
 Launch the game from the same environment (or set the variable for your mod manager).
-The default loading policy is unchanged when this variable is not set to `1`.
+`F4FORGE_HOT_RELOAD=1` takes precedence over the saved setting.
 
 ## Development workflow
 
