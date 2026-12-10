@@ -2,6 +2,7 @@
 
 #include "form_identity.h"
 #include "method.h"
+#include "engine_codecs.h"
 #include <RE/Fallout.h>
 
 namespace f4forge::bindings {
