@@ -32,9 +32,18 @@ Dispose detaches callbacks synchronously and schedules unfocus/destruction witho
 Destruction runs directly on the F4SE task queue, even after the event runtime stops;
 it retains only the process-lifetime renderer API and the view handle.
 
-The Prisma callback ABI has no userdata. This adapter reserves non-reused callback slots to prevent stale callbacks
-from addressing new owners. The process supports up to 256 view creations; repeated show/hide does not consume slots.
-Core must remain loaded while Prisma callbacks can execute.
+The Prisma JS listener ABI supplies only the message text. PrismaUI_F4 can queue callbacks
+on F4SE before destroying a view and gives F4Forge no way to drain those callbacks.
+F4Forge therefore retires the callback identity assigned to each nonzero view handle,
+even after destruction or failed initialization. Creation that returns no handle does
+not consume a slot. The limit is 256 such assignments per process; keep a view and use
+show/hide when reopening the same UI. Core must remain loaded while Prisma callbacks can execute.
+If the renderer returns a handle that is still active or awaiting destruction,
+F4Forge revokes the affected callbacks and leaves the ambiguous handle to the renderer.
+
+A future renderer API could remove this limit by passing a unique registration token
+to both the JS listener and the DOM-ready callback, or by explicitly guaranteeing that
+unregistration drains callbacks already queued on both the renderer and F4SE.
 
 The copied upstream header explicitly permits use in mods. It comes from
 `NomadsReach/framework-F4-Conversion` commit `d71e84f9b872cd30aebe848b1ef266173157db9c`.
@@ -92,6 +101,15 @@ The adapter relies on the standard Fallout 4 menu list path and must be verified
 `GameScaleform` provides copied primitive/array reads, writes, and function calls on open movies.
 The non-generic `InvokeAsync` overload discards arbitrary return values, which is useful for external plugin callbacks.
 No Scaleform objects or pointers cross the SDK boundary.
+
+Reads and writes support a nesting depth of 32 (root depth zero) and up to 65,536
+elements per array. Each operation also has a cumulative budget of 65,537 visited
+values, 512 KiB of copied string bytes, and 1 MiB of estimated output (12 bytes per
+value plus raw string bytes). Invocation shares that budget across all arguments and
+any converted result. Argument conversion can fail before the function is called;
+result conversion can fail after the function has executed. Repeated references are
+charged on every visit; cycles terminate at a conversion limit. Limit errors use the
+standard Channel error protocol, and the transport still applies its encoded size limit.
 
 ## Supporting game data
 

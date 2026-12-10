@@ -3,7 +3,7 @@ using F4Forge.Net.Plugins;
 
 namespace F4Forge.Net.Events;
 
-internal sealed class AsyncNotification<T> : IDisposable
+internal sealed class AsyncNotification<T> : IDisposable, IConcurrentDisposal
 {
     private readonly PluginLifetime _delivery = new();
     private readonly PluginLifetime _owner;
@@ -87,9 +87,28 @@ internal sealed class AsyncNotification<T> : IDisposable
 
     public void Dispose()
     {
+        var subscription = Volatile.Read(ref _subscription);
+        try
+        {
+            StopDelivery();
+            subscription?.Dispose();
+        }
+        finally
+        {
+            Volatile.Write(ref _subscription, null);
+            _shutdown.Dispose();
+        }
+    }
+
+    void IConcurrentDisposal.JoinDisposal()
+    {
+        StopDelivery();
+        (Volatile.Read(ref _subscription) as IConcurrentDisposal)?.JoinDisposal();
+    }
+
+    private void StopDelivery()
+    {
         Interlocked.Exchange(ref _handler, null);
         _delivery.Close();
-        Interlocked.Exchange(ref _subscription, null)?.Dispose();
-        _shutdown.Dispose();
     }
 }

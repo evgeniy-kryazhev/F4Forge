@@ -5,6 +5,7 @@ using F4Forge.Net.Events;
 using F4Forge.Net.Messaging;
 using F4Forge.Net.Serialization;
 using F4Forge.Net.Diagnostics;
+using F4Forge.Net.Plugins;
 
 namespace F4Forge.Net.Interop;
 
@@ -316,9 +317,11 @@ internal sealed unsafe class NativeChannel : IMessageChannel, IEventChannel
     }
 
     private sealed class Registration(NativeChannel owner, nint context, delegate* unmanaged[Cdecl]<nint, ulong, void> remove,
-        ulong identifier, GCHandle handler) : IDisposable
+        ulong identifier, GCHandle handler) : IDisposable, IConcurrentDisposal
     {
         private int _freed;
+
+        void IConcurrentDisposal.JoinDisposal() => Dispose();
 
         public void Dispose()
         {

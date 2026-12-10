@@ -22,6 +22,11 @@ outside the game thread, and unloads the `AssemblyLoadContext`. Context services
 unavailable inside `DisposeAsync`; use it to finish your own
 tasks and release your own resources.
 
+Disposing an SDK-owned registration removes it from the plugin's lifetime.
+Shutdown detaches the remaining registrations in reverse registration order.
+Lifetime completion includes cleanup already in progress on another thread,
+including its native callback detachment and tracked asynchronous work.
+
 If a plugin ignores cancellation, a warning appears after five seconds.
 The instance and assembly are retained until completion; there is no forced
 unload. Late diagnostic entries go to the managed log.

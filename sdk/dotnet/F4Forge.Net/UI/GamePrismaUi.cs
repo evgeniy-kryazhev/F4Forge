@@ -35,12 +35,19 @@ public sealed class GamePrismaUi
         try
         {
             await view.CreateAsync(path, cancellationToken).ConfigureAwait(false);
-            _context.Lifetime.Own(view);
+            view.AttachOwnership();
             return view;
         }
-        catch
+        catch (Exception creationFailure)
         {
-            view.Dispose();
+            try
+            {
+                view.Dispose();
+            }
+            catch (Exception cleanupFailure)
+            {
+                throw new AggregateException("Prisma UI creation and rollback failed.", creationFailure, cleanupFailure);
+            }
             throw;
         }
     }
