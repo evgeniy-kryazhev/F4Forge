@@ -54,9 +54,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $after = @(Get-ChildItem 'build/generated/native/bindings_*.cpp' | Sort-Object Name | ForEach-Object { "$($_.Name):$($_.LastWriteTimeUtc.Ticks):$((Get-FileHash $_.FullName).Hash)" })
           if (Compare-Object $before $after) { throw 'Unchanged generated source was rewritten.' }
-          $tracked = @(git ls-files native/src/modules sdk/dotnet/src/F4Forge.Net | Where-Object { $_ -match '/generated/.*\.(cpp|cs)
-        run: dotnet run --project sdk/dotnet/src/F4Forge.BindingGenerator -c Release -- . --check
- })
+          $tracked = @(git ls-files native/src/modules sdk/dotnet/src/F4Forge.Net | Where-Object { $_ -match '/generated/.*\.(cpp|cs)$' })
           if ($tracked.Count -ne 0) { throw 'Generated bindings must not be committed.' }
       - name: Verify reviewed AST declarations and generated source
         run: dotnet run --project sdk/dotnet/src/F4Forge.BindingGenerator -c Release -- . --check
