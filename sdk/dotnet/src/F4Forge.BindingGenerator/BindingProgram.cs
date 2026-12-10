@@ -78,6 +78,7 @@ internal static class BindingProgram
                 var existing = ReadJson<BindingManifest>(manifestPath);
                 if (JsonSerializer.Serialize(existing, JsonOptions) != JsonSerializer.Serialize(manifest, JsonOptions))
                 {
+                    ReportManifestDrift(existing, manifest);
                     throw new InvalidOperationException("Generated bindings.json is stale. Run --refresh-manifest and review the diff.");
                 }
                 Apply(root, output, check: true);
@@ -109,6 +110,32 @@ internal static class BindingProgram
             Console.Error.WriteLine(exception.Message);
             return 1;
         }
+    }
+
+    private static void ReportManifestDrift(BindingManifest existing, BindingManifest expected)
+    {
+        var previous = existing.Operations.ToDictionary(operation => operation.Route, StringComparer.Ordinal);
+        var current = expected.Operations.ToDictionary(operation => operation.Route, StringComparer.Ordinal);
+        foreach (var (route, operation) in current)
+        {
+            if (!previous.TryGetValue(route, out var old) ||
+                JsonSerializer.Serialize(old, JsonOptions) != JsonSerializer.Serialize(operation, JsonOptions))
+                Console.Error.WriteLine("MANIFEST_ADD " + JsonSerializer.Serialize(operation));
+        }
+        foreach (var route in previous.Keys.Except(current.Keys, StringComparer.Ordinal))
+            Console.Error.WriteLine("MANIFEST_REMOVE " + route);
+        var oldEvents = existing.Events.ToDictionary(entry => entry.Route, StringComparer.Ordinal);
+        var newEvents = expected.Events.ToDictionary(entry => entry.Route, StringComparer.Ordinal);
+        foreach (var (route, entry) in newEvents)
+        {
+            if (!oldEvents.TryGetValue(route, out var old) ||
+                JsonSerializer.Serialize(old, JsonOptions) != JsonSerializer.Serialize(entry, JsonOptions))
+                Console.Error.WriteLine("MANIFEST_EVENT_ADD " + JsonSerializer.Serialize(entry));
+        }
+        foreach (var route in oldEvents.Keys.Except(newEvents.Keys, StringComparer.Ordinal))
+            Console.Error.WriteLine("MANIFEST_EVENT_REMOVE " + route);
+        if (!(existing.FormTypes ?? []).SequenceEqual(expected.FormTypes ?? []))
+            Console.Error.WriteLine("MANIFEST_FORM_TYPES " + JsonSerializer.Serialize(expected.FormTypes));
     }
 
     private static T ReadJson<T>(string path) where T : class =>
