@@ -1,0 +1,39 @@
+name: Native bindings
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bindings:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/setup-dotnet@v5
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}\dotnet
+        with:
+          dotnet-version: '10.0.x'
+          architecture: x64
+      - uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: '3.1.3'
+      - name: Configure native dependencies
+        run: xmake f -m releasedbg -a x64 --toolchain=msvc -y
+      - name: Configure standalone binding tests
+        run: xmake f -P native/src/tests/bindings -m releasedbg -a x64 --toolchain=msvc -y
+      - name: Build standalone binding tests
+        run: xmake -P native/src/tests/bindings -j 2
+      - name: Run binding tests
+        run: xmake run -P native/src/tests/bindings F4Forge.Bindings.Tests
+      - name: Run binding generator self-tests
+        run: dotnet run --project sdk/dotnet/src/F4Forge.BindingGenerator -c Release -- . --self-test
+      - name: Verify reviewed AST declarations and generated source
+        run: dotnet run --project sdk/dotnet/src/F4Forge.BindingGenerator -c Release -- . --check
