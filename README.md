@@ -1,26 +1,26 @@
-<div align="center">
-  <picture>
+<p align="center">
+<picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/f4forge-logo.svg">
     <source media="(prefers-color-scheme: light)" srcset="assets/f4forge-logo-light.svg">
     <img src="assets/f4forge-logo-light.svg" alt="F4Forge" width="300">
   </picture>
+</p>
 
-  <h3>C# modding framework for Fallout 4</h3>
+<h3 align="center">C# modding framework for Fallout 4</h3>
 
-  <p>
+<p align="center">
     <a href="https://dotnet.microsoft.com/"><img src="https://img.shields.io/badge/.NET-10-512BD4?style=flat-square&logo=dotnet" alt=".NET 10"></a>
     <img src="https://img.shields.io/badge/platform-Windows%20x64-444444?style=flat-square" alt="Windows x64">
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-FF9800?style=flat-square" alt="MIT License"></a>
     <img src="https://img.shields.io/badge/status-experimental-FF9800?style=flat-square" alt="Experimental">
   </p>
 
-  <p>
+<p align="center">
     <a href="https://www.nexusmods.com/fallout4/mods/110330"><b>Nexus Mods</b></a> ·
     <a href="https://github.com/evgeniy-kryazhev/F4Forge/releases"><b>Releases</b></a> ·
     <a href="#documentation"><b>Documentation</b></a> ·
     <a href="https://github.com/evgeniy-kryazhev/F4Forge/issues"><b>Issues</b></a>
   </p>
-</div>
 
 ---
 
