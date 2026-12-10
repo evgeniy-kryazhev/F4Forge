@@ -1,4 +1,5 @@
 using System.Reflection;
+using F4Forge.Configuration;
 using F4Forge.Net.Diagnostics;
 using F4Forge.Net.Events;
 using F4Forge.Net.Messaging;
@@ -49,7 +50,7 @@ internal sealed class PluginLoader(IMessageChannel messages, IEventChannel event
         {
             json.EnableHotReload();
         }
-        var watcher = hotReload ? new PluginHotReload(directory, ReloadAsync, Report) : null;
+        var watcher = hotReload ? new PluginHotReload(directory, (path, token) => ReloadAsync(directory, path, token), Report) : null;
         lock (_gate)
         {
             if (_stopping || _watcher is not null)
@@ -69,7 +70,7 @@ internal sealed class PluginLoader(IMessageChannel messages, IEventChannel event
                 using var prepared = Prepare(path);
                 if (prepared is not null)
                 {
-                    StartPrepared(prepared);
+                    StartPrepared(prepared, directory);
                 }
             }
             catch (Exception exception)
@@ -139,9 +140,10 @@ internal sealed class PluginLoader(IMessageChannel messages, IEventChannel event
         }
     }
 
-    private void StartPrepared(PreparedPlugin prepared)
+    private void StartPrepared(PreparedPlugin prepared, string root)
     {
         var path = prepared.Path;
+        var configPath = PluginConfigPath.ForAssembly(root, path);
         var cleanup = new CleanupStatus();
         var lifetime = new PluginLifetime(error =>
         {
@@ -150,7 +152,7 @@ internal sealed class PluginLoader(IMessageChannel messages, IEventChannel event
         });
         using var discovery = lifetime.Enter();
         var scope = new ScopedChannel(messages, lifetime);
-        var plugin = new LoadedPlugin(path, prepared.Context, lifetime, scope, prepared.Shadow, cleanup);
+        var plugin = new LoadedPlugin(path, configPath, prepared.Context, lifetime, scope, prepared.Shadow, cleanup);
         plugin.Events = new ScopedEvents(events, lifetime, entry => Record(plugin, entry), Report);
         lock (_gate)
         {
@@ -166,7 +168,7 @@ internal sealed class PluginLoader(IMessageChannel messages, IEventChannel event
         _ = StartAsync(plugin, prepared.Entry);
     }
 
-    private async Task ReloadAsync(string path, CancellationToken cancellationToken)
+    private async Task ReloadAsync(string root, string path, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var exists = File.Exists(path);
@@ -217,7 +219,7 @@ internal sealed class PluginLoader(IMessageChannel messages, IEventChannel event
         cancellationToken.ThrowIfCancellationRequested();
         if (prepared is not null)
         {
-            StartPrepared(prepared);
+            StartPrepared(prepared, root);
         }
     }
 
@@ -276,10 +278,13 @@ internal sealed class PluginLoader(IMessageChannel messages, IEventChannel event
 
     private async Task StartInstanceAsync(LoadedPlugin plugin, Type entry)
     {
+        var config = new ConfigFile(plugin.ConfigPath, Report, plugin.Lifetime);
+        plugin.Lifetime.Own(config);
         plugin.Instance = (IPlugin)Activator.CreateInstance(entry)!;
         var context = new PluginContext(Path.GetDirectoryName(plugin.Path)!, plugin.Messages, plugin.Events!,
-            serializer, plugin.Path, plugin.Lifetime);
+            serializer, plugin.Path, plugin.Lifetime, config);
         await plugin.Instance.StartAsync(context, plugin.Lifetime.Token).ConfigureAwait(false);
+        config.Start();
     }
 
     private void Record(LoadedPlugin plugin, DiagnosticRecord entry)
@@ -474,7 +479,8 @@ internal sealed class PluginLoader(IMessageChannel messages, IEventChannel event
         internal volatile bool Failed;
     }
 
-    private sealed class LoadedPlugin(string path, PluginLoadContext context, PluginLifetime lifetime, ScopedChannel messages, string? shadow, CleanupStatus cleanup)
+    private sealed class LoadedPlugin(string path, string configPath, PluginLoadContext context, PluginLifetime lifetime,
+        ScopedChannel messages, string? shadow, CleanupStatus cleanup)
     {
         internal readonly object Gate = new();
         internal readonly TaskCompletionSource Finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -483,6 +489,7 @@ internal sealed class PluginLoader(IMessageChannel messages, IEventChannel event
         internal string? Shadow { get; } = shadow;
         internal bool CleanupFailed { get => cleanup.Failed; set => cleanup.Failed = value; }
         internal string Path { get; } = path;
+        internal string ConfigPath { get; } = configPath;
         internal PluginLoadContext? Context { get; set; } = context;
         internal PluginLifetime Lifetime { get; } = lifetime;
         internal ScopedChannel Messages { get; } = messages;

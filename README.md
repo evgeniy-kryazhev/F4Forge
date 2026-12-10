@@ -62,6 +62,29 @@ public sealed class MyPlugin : IPlugin
 
 See the [host and development guide](docs/host.md) for plugin discovery, upgrades, builds and tests.
 
+## Configuration
+
+Every managed plugin gets a `context.Config`. Bind typed settings in `StartAsync`:
+
+```csharp
+using F4Forge.Configuration;
+
+var config = context.Config;
+var enabled = config.Bind("General", "Enabled", true, "Enable the plugin");
+var damage = config.Bind("Gameplay", "DamageMultiplier", 1.5f,
+    new ConfigDescription("Player damage multiplier", new AcceptableValueRange<float>(0.1f, 10f)));
+
+damage.Value = 2f; // Saves by default. Set SaveOnConfigSet to false to use config.Save() explicitly.
+```
+
+Editable UTF-8 files live in `Data/F4ForgeNet/Config/`. The filename reflects the original DLL's path
+relative to `Data/F4ForgeNet/`, so it is stable across DLL reloads and shadow copies. Keep the DLL
+in the same location to retain its settings.
+
+CFG edits reload automatically, even when DLL hot reload is off. Invalid edits leave the last valid
+settings in effect; details go to `Net.log`. `SettingChanged` runs on the caller's thread or the
+reload worker. Use `GameThread.RunAsync` for game operations from a handler.
+
 ## Documentation
 
 | Guide | Topics |
