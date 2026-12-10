@@ -23,6 +23,8 @@ option("dotnet_host_dir")
 option_end()
 
 local dotnet_resource = "build/generated/dotnet/f4forge_net.rc"
+local native_bindings_dir = "build/generated/native"
+local native_binding_shards = 8 -- Keep in sync with BindingProgram.ShardCount.
 
 rule("f4forge.sdk.dotnet")
     on_load(function(target)
@@ -65,6 +67,16 @@ target("F4Forge.Net")
         end
     end)
 
+target("F4Forge.NativeBindings")
+    set_kind("phony")
+    set_default(false)
+    set_policy("build.fence", true)
+    add_deps("F4Forge.Net")
+    on_build(function()
+        os.vrunv("dotnet", {"run", "--project", "sdk/dotnet/src/F4Forge.BindingGenerator/F4Forge.BindingGenerator.csproj",
+            "-c", "Release", "--", os.projectdir(), "--emit"})
+    end)
+
 target("F4Forge.Net.Fixture")
     set_kind("phony")
     add_deps("F4Forge.Net")
@@ -76,6 +88,12 @@ target("F4Forge")
     set_kind("shared")
     set_targetdir("build/bin")
     add_rules("f4forge.native", "f4forge.sdk.dotnet")
+    add_deps("F4Forge.NativeBindings")
+    add_includedirs("native/src/modules")
+    -- Explicit paths work even before the generator has run on a clean checkout.
+    for index = 0, native_binding_shards - 1 do
+        add_files(path.join(native_bindings_dir, string.format("bindings_%02d.cpp", index)), {always_added = true})
+    end
     add_packages("minhook")
     add_rules("commonlibf4.plugin", {
         name = "F4Forge",
