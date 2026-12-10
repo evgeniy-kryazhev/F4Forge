@@ -1,5 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using F4Forge.Configuration;
+using F4Forge.Configuration.DearModdingUi;
 using F4Forge.Net.Diagnostics;
 using F4Forge.Net.Interop;
 
@@ -8,7 +10,7 @@ namespace F4Forge.Net.Hosting;
 internal static unsafe class Bootstrap
 {
     private static PluginLoader? _loader;
-    private static FrameworkSettings? _settings;
+    private static FrameworkConfiguration? _configuration;
     private static readonly object Gate = new();
     private static Task _cleanup = Task.CompletedTask;
     private static NativeChannel? _channel;
@@ -43,9 +45,12 @@ internal static unsafe class Bootstrap
                 var channel = new NativeChannel(arguments->Channel);
                 _channel = channel;
                 void Report(string message) => Log(directory, message);
-                _settings = new FrameworkSettings(directory, channel, Report,
+                _configuration = new FrameworkConfiguration(directory, Report,
                     Environment.GetEnvironmentVariable("F4FORGE_HOT_RELOAD") == "1");
-                _loader = new PluginLoader(channel, channel, channel.Serializer, Report, Report, _settings.PluginHotReloadEnabled);
+                var configurationMenu = new ConfigurationMenu(channel, Report);
+                configurationMenu.AttachFramework(_configuration);
+                _loader = new PluginLoader(channel, channel, channel.Serializer, Report, Report,
+                    _configuration.PluginHotReloadEnabled, configurationMenu);
                 var managedPluginDirectory = Path.GetFullPath(Path.Combine(f4sePluginDirectory, "..", "..", "F4ForgeNet"));
                 StartupApiReport.Log(channel, Report);
                 _loader.LoadDirectory(managedPluginDirectory);
@@ -86,7 +91,7 @@ internal static unsafe class Bootstrap
         lock (Gate)
         {
             var loader = _loader;
-            var settings = _settings;
+            var configuration = _configuration;
             var channel = _channel;
             if (channel is null)
             {
@@ -94,7 +99,7 @@ internal static unsafe class Bootstrap
             }
             try
             {
-                settings?.Dispose();
+                configuration?.Dispose();
             }
             finally
             {
@@ -105,10 +110,10 @@ internal static unsafe class Bootstrap
                 finally
                 {
                     channel.DetachTransport();
-                    _cleanup = Task.WhenAll(loader?.Completion ?? Task.CompletedTask, settings?.Completion ?? Task.CompletedTask);
+                    _cleanup = Task.WhenAll(loader?.Completion ?? Task.CompletedTask, configuration?.Completion ?? Task.CompletedTask);
                     _channel = null;
                     _loader = null;
-                    _settings = null;
+                    _configuration = null;
                 }
             }
         }

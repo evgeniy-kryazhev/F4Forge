@@ -26,6 +26,7 @@ public abstract class ConfigStore : IDisposable
     private IDisposable? _changeMonitor;
     private EventHandler<SettingChangedEventArgs>? _settingChanged;
     private EventHandler<EventArgs>? _configReloaded;
+    private EventHandler<EventArgs>? _settingBound;
 
     internal ConfigStore(string storageName, Action<string> report, PluginLifetime? lifetime = null)
     {
@@ -89,6 +90,21 @@ public abstract class ConfigStore : IDisposable
     {
         add => AddHandler(ref _configReloaded, value);
         remove => RemoveHandler(ref _configReloaded, value);
+    }
+
+    internal event EventHandler<EventArgs> SettingBound
+    {
+        add => AddHandler(ref _settingBound, value);
+        remove => RemoveHandler(ref _settingBound, value);
+    }
+
+    internal ConfigEntryBase[] GetEntries()
+    {
+        lock (_gate)
+        {
+            ThrowIfDisposed();
+            return _entries.Values.ToArray();
+        }
     }
 
     /// <summary>Binds a setting with optional human-readable text.</summary>
@@ -191,6 +207,7 @@ public abstract class ConfigStore : IDisposable
             {
                 Report($"Using the default for {definition}. {loadError}");
             }
+            Publish(this, EventArgs.Empty, ref _settingBound);
             return entry;
         }
     }
@@ -249,6 +266,7 @@ public abstract class ConfigStore : IDisposable
             _entries.Clear();
             _settingChanged = null;
             _configReloaded = null;
+            _settingBound = null;
         }
         monitor?.Dispose();
     }
@@ -367,6 +385,32 @@ public abstract class ConfigStore : IDisposable
         PublishChange(entry);
     }
 
+    // Menu edits are explicit saves, even when the plugin disables automatic saves.
+    // On failure the plugin keeps its previous value and receives no change event.
+    internal bool TrySaveValue(ConfigEntryBase entry, object? previous, object? value)
+    {
+        using var operation = _lifetime?.Enter();
+        if (!ConfigValue.Equal(previous, GetValue(entry)))
+        {
+            return false;
+        }
+        if (ConfigValue.Equal(previous, value))
+        {
+            return true;
+        }
+        if (entry.Validate(value) is { } error)
+        {
+            Report($"{entry.Definition}: {error}");
+            return false;
+        }
+        if (!SaveSafely(new PendingEdit(entry, previous, value)))
+        {
+            return false;
+        }
+        PublishChange(entry);
+        return true;
+    }
+
     private ConfigEntry<T>? Find<T>(ConfigDefinition definition)
     {
         if (!_entries.TryGetValue(definition, out var entry))
@@ -377,7 +421,7 @@ public abstract class ConfigStore : IDisposable
             $"Setting {definition} is already bound as {entry.SettingType}; it cannot be bound as {typeof(T)}.");
     }
 
-    private bool SaveSafely()
+    private bool SaveSafely(PendingEdit? edit = null)
     {
         try
         {
@@ -385,7 +429,7 @@ public abstract class ConfigStore : IDisposable
             {
                 for (var attempt = 0; attempt < RevisionAttempts; attempt++)
                 {
-                    if (TrySave())
+                    if (TrySave(edit))
                     {
                         return true;
                     }
@@ -404,7 +448,7 @@ public abstract class ConfigStore : IDisposable
         return false;
     }
 
-    private bool TrySave()
+    private bool TrySave(PendingEdit? edit)
     {
         const string changed = "The configuration source changed; reload it before saving.";
         byte[] bytes;
@@ -419,12 +463,12 @@ public abstract class ConfigStore : IDisposable
             }
             expected = _snapshot;
             revision = _revision;
-            bytes = EncodeSnapshot(_raw, _entries.Values);
+            bytes = EncodeForSave(edit);
         }
         VerifySnapshot(expected, changed);
         if (SnapshotsEqual(bytes, expected))
         {
-            return true;
+            return edit is null || Commit(static () => { });
         }
         return WriteSnapshot(bytes, expected, Commit);
 
@@ -438,11 +482,43 @@ public abstract class ConfigStore : IDisposable
                 {
                     return false;
                 }
+                if (edit is not null)
+                {
+                    _lifetime?.Token.ThrowIfCancellationRequested();
+                }
                 publish();
+                if (edit is not null)
+                {
+                    edit.Entry.CurrentValue = edit.Value;
+                }
                 _snapshot = bytes;
                 _revision++;
                 return true;
             }
+        }
+    }
+
+    private byte[] EncodeForSave(PendingEdit? edit)
+    {
+        if (edit is null)
+        {
+            return EncodeSnapshot(_raw, _entries.Values);
+        }
+
+        var entry = edit.Entry;
+        if (!ConfigValue.Equal(entry.CurrentValue, edit.Previous))
+        {
+            throw new IOException($"Setting {entry.Definition} changed before the menu edit could be saved.");
+        }
+        // Only the encoder sees the pending value; the live value is committed after publication.
+        entry.CurrentValue = edit.Value;
+        try
+        {
+            return EncodeSnapshot(_raw, _entries.Values);
+        }
+        finally
+        {
+            entry.CurrentValue = edit.Previous;
         }
     }
 
@@ -607,4 +683,6 @@ public abstract class ConfigStore : IDisposable
 
     internal static bool IsStorageFailure(Exception exception) => exception is IOException or UnauthorizedAccessException
         or FormatException or DecoderFallbackException or EncoderFallbackException;
+
+    private sealed record PendingEdit(ConfigEntryBase Entry, object? Previous, object? Value);
 }

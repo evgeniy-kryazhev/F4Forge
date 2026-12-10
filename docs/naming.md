@@ -22,6 +22,21 @@ what the type does. In particular, the scheduling implementation must have a nam
 distinct from the public `GameThread` subsystem facade. The existing
 `GameThreadScheduler` is that separate implementation, not a subsystem facade.
 
+## Configuration
+
+Use `Configuration` for the subsystem and for types representing the framework
+configuration or its UI, such as `FrameworkConfiguration`, `ConfigurationMenu`,
+and `ConfigurationPage`. Use `Config` for established configuration primitives
+and their implementations, such as `ConfigStore` and `ConfigEntry`. A setting is
+an individual value, as in `SettingChanged`. External route names and menu
+labels follow their own contracts.
+
+Place managed configuration code under `sdk/dotnet/src/F4Forge.Net/Configuration/`.
+Keep UI adapters in renderer-specific subdirectories such as
+`Configuration/DearModdingUi/`. `Hosting/` connects configuration to startup and
+plugin lifetimes; the configuration subsystem owns persistence, field mapping,
+and applying changes.
+
 ## Casing and Files
 
 Every type implementing `IGameEvent` ends with `Event`, for example `SaveLoadedEvent`,

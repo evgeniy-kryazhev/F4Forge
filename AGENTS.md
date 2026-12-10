@@ -20,6 +20,11 @@ F4Forge targets Windows x64, C++23, .NET 10, and F4SE.
   `build/bin/F4Forge.Net.dll` is also available for plugin projects to reference.
 - Managed extensions implement `IPlugin` and receive `PluginContext` from
   `F4Forge.Net.Plugins`.
+- Keep managed configuration code under `sdk/dotnet/src/F4Forge.Net/Configuration/`.
+  Name the subsystem `Configuration` and place its UI adapters in renderer-specific
+  subdirectories, such as `Configuration/DearModdingUi/`. `Hosting/` wires
+  configuration into startup and plugin lifetimes. Follow the
+  [SDK naming standard](docs/naming.md#configuration).
 - Native tests live in `native/src/tests/`; managed tests and fixtures live in
   `tests/dotnet/`. Build artifacts belong in ignored `build/`, `bin/`, and `obj/` directories.
 

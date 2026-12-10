@@ -1,5 +1,6 @@
 using System.Reflection;
 using F4Forge.Configuration;
+using F4Forge.Configuration.DearModdingUi;
 using F4Forge.Net.Diagnostics;
 using F4Forge.Net.Events;
 using F4Forge.Net.Messaging;
@@ -9,7 +10,8 @@ using F4Forge.Net.Serialization;
 namespace F4Forge.Net.Hosting;
 
 internal sealed class PluginLoader(IMessageChannel messages, IEventChannel events, IDataSerializer serializer,
-    Action<string> reportError, Action<string>? managedLog = null, bool hotReload = false) : IDisposable, IAsyncDisposable
+    Action<string> reportError, Action<string>? managedLog = null, bool hotReload = false,
+    ConfigurationMenu? configurationMenu = null) : IDisposable, IAsyncDisposable
 {
     private readonly object _gate = new();
     private readonly List<LoadedPlugin> _plugins = [];
@@ -152,7 +154,8 @@ internal sealed class PluginLoader(IMessageChannel messages, IEventChannel event
         });
         using var discovery = lifetime.Enter();
         var scope = new ScopedChannel(messages, lifetime);
-        var plugin = new LoadedPlugin(path, configPath, prepared.Context, lifetime, scope, prepared.Shadow, cleanup);
+        var plugin = new LoadedPlugin(path, Path.GetRelativePath(root, path), configPath,
+            prepared.Context, lifetime, scope, prepared.Shadow, cleanup);
         plugin.Events = new ScopedEvents(events, lifetime, entry => Record(plugin, entry), Report);
         lock (_gate)
         {
@@ -280,6 +283,7 @@ internal sealed class PluginLoader(IMessageChannel messages, IEventChannel event
     {
         var config = new FileConfigStore(plugin.ConfigPath, Report, plugin.Lifetime);
         plugin.Lifetime.Own(config);
+        configurationMenu?.Attach(plugin.RelativePath, config, plugin.Lifetime);
         plugin.Instance = (IPlugin)Activator.CreateInstance(entry)!;
         var context = new PluginContext(Path.GetDirectoryName(plugin.Path)!, plugin.Messages, plugin.Events!,
             serializer, plugin.Path, plugin.Lifetime, config);
@@ -479,7 +483,7 @@ internal sealed class PluginLoader(IMessageChannel messages, IEventChannel event
         internal volatile bool Failed;
     }
 
-    private sealed class LoadedPlugin(string path, string configPath, PluginLoadContext context, PluginLifetime lifetime,
+    private sealed class LoadedPlugin(string path, string relativePath, string configPath, PluginLoadContext context, PluginLifetime lifetime,
         ScopedChannel messages, string? shadow, CleanupStatus cleanup)
     {
         internal readonly object Gate = new();
@@ -489,6 +493,7 @@ internal sealed class PluginLoader(IMessageChannel messages, IEventChannel event
         internal string? Shadow { get; } = shadow;
         internal bool CleanupFailed { get => cleanup.Failed; set => cleanup.Failed = value; }
         internal string Path { get; } = path;
+        internal string RelativePath { get; } = relativePath;
         internal string ConfigPath { get; } = configPath;
         internal PluginLoadContext? Context { get; set; } = context;
         internal PluginLifetime Lifetime { get; } = lifetime;
