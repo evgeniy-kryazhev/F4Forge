@@ -20,7 +20,7 @@ internal sealed record BindingPlan(BindingManifest Manifest, MethodClassificatio
 internal static class BindingPlanner
 {
     private static readonly Regex Signature = new(
-        @"\A(?:(?<kind>virtual|static) )?(?<result>.+?) \((?<args>[^()]*)\)(?<const> const)?(?<noexcept> noexcept)?\z",
+        @"\A(?:(?<kind>virtual|static) )?(?<result>.+?) ?\((?<args>[^()]*)\)(?<const> const)?(?<noexcept> noexcept)?\z",
         RegexOptions.CultureInvariant);
     private static readonly Regex NativeName = new(@"\A[A-Za-z_][A-Za-z0-9_]*\z", RegexOptions.CultureInvariant);
     private static readonly Regex QualifiedName = new(@"\ARE(?:::[A-Za-z_][A-Za-z0-9_]*)*\z",
