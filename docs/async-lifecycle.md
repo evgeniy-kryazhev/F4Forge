@@ -30,7 +30,7 @@ including its native callback detachment and tracked asynchronous work.
 If a plugin ignores cancellation, a warning appears after five seconds.
 The instance and assembly are retained until completion; there is no forced
 unload. Late diagnostic entries go to the managed log.
-Restarting the SDK before cleanup completes is rejected.
+Restarting the SDK before cleanup completes is rejected. For opt-in per-plugin reloading, see [Hot reload](hot-reload.md).
 
 ## Notifications
 

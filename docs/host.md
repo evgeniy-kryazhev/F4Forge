@@ -75,7 +75,7 @@ Data requests use `Messages.Query(IQuery<TResult>)`, and state changes use
 Dynamic calls to functions and properties in other Papyrus scripts are available through
 `new GamePapyrus(context)`; PrismaUI and F4SE UI examples are in [papyrus.md](papyrus.md) and [ui-extensions.md](ui-extensions.md).
 Plugins are isolated through `AssemblyLoadContext`; individual plugin errors are logged to
-`F4Forge/Net.log`. Automatic plugin reloading is not implemented yet.
+`F4Forge/Net.log`. For opt-in development-time reloading and shadow copying, see [Hot reload](hot-reload.md).
 
 ## Architecture
 

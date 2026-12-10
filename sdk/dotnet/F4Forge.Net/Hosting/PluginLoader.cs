@@ -8,12 +8,14 @@ using F4Forge.Net.Serialization;
 namespace F4Forge.Net.Hosting;
 
 internal sealed class PluginLoader(IMessageChannel messages, IEventChannel events, IDataSerializer serializer,
-    Action<string> reportError, Action<string>? managedLog = null) : IDisposable, IAsyncDisposable
+    Action<string> reportError, Action<string>? managedLog = null, bool hotReload = false) : IDisposable, IAsyncDisposable
 {
     private readonly object _gate = new();
     private readonly List<LoadedPlugin> _plugins = [];
     private Task _completion = Task.CompletedTask;
     private bool _stopping;
+    private readonly Dictionary<string, RetiredPlugin> _retired = new(StringComparer.OrdinalIgnoreCase);
+    private PluginHotReload? _watcher;
 
     internal enum PluginState { Starting, Running, Stopping, Failed, Stopped }
 
@@ -42,76 +44,197 @@ internal sealed class PluginLoader(IMessageChannel messages, IEventChannel event
     public void LoadDirectory(string directory)
     {
         System.IO.Directory.CreateDirectory(directory);
-        var paths = System.IO.Directory.EnumerateFiles(directory, "*.dll", SearchOption.AllDirectories)
-            .Order(StringComparer.OrdinalIgnoreCase);
-        foreach (var path in paths)
+        directory = Path.GetFullPath(directory);
+        if (hotReload && serializer is JsonDataSerializer json)
+        {
+            json.EnableHotReload();
+        }
+        var watcher = hotReload ? new PluginHotReload(directory, ReloadAsync, Report) : null;
+        lock (_gate)
+        {
+            if (_stopping || _watcher is not null)
+            {
+                watcher?.Dispose();
+                throw new InvalidOperationException("The plugin loader is stopping or already watching a directory.");
+            }
+            _watcher = watcher;
+        }
+        var paths = hotReload
+            ? PluginFiles.Scan(directory).Where(PluginFiles.IsAssembly)
+            : Directory.EnumerateFiles(directory, "*.dll", SearchOption.AllDirectories);
+        foreach (var path in paths.Order(StringComparer.OrdinalIgnoreCase))
         {
             try
             {
-                AssemblyName name;
-                try
+                using var prepared = Prepare(path);
+                if (prepared is not null)
                 {
-                    name = AssemblyName.GetAssemblyName(path);
+                    StartPrepared(prepared);
                 }
-                catch (BadImageFormatException)
-                {
-                    continue;
-                }
-                if (name.Name == typeof(IPlugin).Assembly.GetName().Name)
-                {
-                    continue;
-                }
-                LoadPlugin(Path.GetFullPath(path));
             }
             catch (Exception exception)
             {
                 Report($"{path}: {exception}");
             }
         }
+        watcher?.Start();
     }
 
-    private void LoadPlugin(string path)
+    // Validate a replacement before revoking the old generation.
+    private PreparedPlugin? Prepare(string path)
     {
-        var context = new PluginLoadContext(path);
-        var lifetime = new PluginLifetime(error => Report($"Plugin '{path}': {error}"));
-        using var discovery = lifetime.Enter();
-        var scope = new ScopedChannel(messages, lifetime);
-        var plugin = new LoadedPlugin(path, context, lifetime, scope);
-        plugin.Events = new ScopedEvents(events, lifetime, entry => Record(plugin, entry), Report);
-        lock (_gate)
+        // Probe with sharing enabled in development mode. Never keep a source
+        // assembly mapped in the game process.
+        if (hotReload && !PluginFiles.IsManagedCandidate(path, typeof(IPlugin).Assembly.GetName().Name!))
         {
-            if (_stopping)
-            {
-                context.Unload();
-                throw new ObjectDisposedException(nameof(PluginLoader));
-            }
-            _plugins.Add(plugin);
+            return null;
         }
+        if (!hotReload)
+        {
+            try
+            {
+                if (AssemblyName.GetAssemblyName(path).Name == typeof(IPlugin).Assembly.GetName().Name)
+                {
+                    return null;
+                }
+            }
+            catch (BadImageFormatException)
+            {
+                return null;
+            }
+        }
+
+        string? shadow = null;
+        PluginLoadContext? context = null;
         try
         {
-            using var stream = File.OpenRead(path);
+            var loadPath = path;
+            if (hotReload)
+            {
+                shadow = PluginFiles.CreateShadow(Path.GetDirectoryName(path)!);
+                loadPath = Path.Combine(shadow, Path.GetFileName(path));
+            }
+            context = new PluginLoadContext(loadPath, shadow is not null);
+            using var stream = File.OpenRead(loadPath);
             var assembly = context.LoadFromStream(stream);
             var entries = assembly.GetExportedTypes()
                 .Where(type => type.IsClass && !type.IsAbstract && typeof(IPlugin).IsAssignableFrom(type)).ToArray();
             if (entries.Length == 0)
             {
-                Stop(plugin);
+                return null;
+            }
+            if (entries.Length != 1 || entries[0].GetConstructor(Type.EmptyTypes) is null)
+            {
+                throw new InvalidDataException("A plugin assembly must contain exactly one public IPlugin implementation with a public parameterless constructor.");
+            }
+            var prepared = new PreparedPlugin(path, context, entries[0], shadow);
+            context = null;
+            shadow = null;
+            return prepared;
+        }
+        finally
+        {
+            context?.Unload();
+            PluginFiles.DeleteShadow(shadow, Report);
+        }
+    }
+
+    private void StartPrepared(PreparedPlugin prepared)
+    {
+        var path = prepared.Path;
+        var cleanup = new CleanupStatus();
+        var lifetime = new PluginLifetime(error =>
+        {
+            cleanup.Failed = true;
+            Report($"Plugin '{path}': {error}");
+        });
+        using var discovery = lifetime.Enter();
+        var scope = new ScopedChannel(messages, lifetime);
+        var plugin = new LoadedPlugin(path, prepared.Context, lifetime, scope, prepared.Shadow, cleanup);
+        plugin.Events = new ScopedEvents(events, lifetime, entry => Record(plugin, entry), Report);
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_stopping, this);
+            if (_plugins.Any(item => StringComparer.OrdinalIgnoreCase.Equals(item.Path, path)) ||
+                _retired.ContainsKey(path))
+            {
+                throw new InvalidOperationException("The previous plugin generation has not been released.");
+            }
+            _plugins.Add(plugin);
+            prepared.Transfer();
+        }
+        _ = StartAsync(plugin, prepared.Entry);
+    }
+
+    private async Task ReloadAsync(string path, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var exists = File.Exists(path);
+        using var prepared = exists ? Prepare(path) : null;
+        if (exists && prepared is null)
+        {
+            // A malformed or non-plugin replacement must not stop a running plugin.
+            bool running;
+            lock (_gate)
+            {
+                running = _plugins.Any(plugin => StringComparer.OrdinalIgnoreCase.Equals(plugin.Path, path));
+            }
+            if (running)
+            {
+                Report($"Invalid replacement for '{path}'; keeping the current plugin.");
+            }
+            return;
+        }
+        var stopped = StopForReload(path);
+        try
+        {
+            await stopped.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            Report($"Plugin '{path}' is still stopping; hot reload skipped. Deploy again after cleanup finishes.");
+            return;
+        }
+
+        RetiredPlugin? retired;
+        lock (_gate)
+        {
+            _retired.TryGetValue(path, out retired);
+        }
+        if (retired is not null)
+        {
+            if (!await retired.ReleaseAsync(Report, cancellationToken).ConfigureAwait(false))
+            {
+                Report($"Plugin '{path}' could not be safely unloaded; hot reload skipped.");
                 return;
             }
-            if (entries.Length != 1)
+            lock (_gate)
             {
-                throw new InvalidDataException("A plugin assembly must contain exactly one public IPlugin implementation.");
+                _retired.Remove(path);
             }
-            // Each startup runs immediately up to its first incomplete await.
-            // Its task is reserved before constructors or plugin code can reenter stop.
-            _ = StartAsync(plugin, entries[0]);
         }
-        catch
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (prepared is not null)
         {
-            plugin.State = PluginState.Failed;
-            Stop(plugin);
-            throw;
+            StartPrepared(prepared);
         }
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private Task StopForReload(string path)
+    {
+        LoadedPlugin? plugin;
+        lock (_gate)
+        {
+            plugin = _plugins.FirstOrDefault(item => StringComparer.OrdinalIgnoreCase.Equals(item.Path, path));
+        }
+        if (plugin is null)
+        {
+            return Task.CompletedTask;
+        }
+        Stop(plugin);
+        return plugin.Finished.Task;
     }
 
     private async Task StartAsync(LoadedPlugin plugin, Type entry)
@@ -210,10 +333,12 @@ internal sealed class PluginLoader(IMessageChannel messages, IEventChannel event
         }
         catch (Exception exception)
         {
+            plugin.CleanupFailed = true;
             Report($"{plugin.Path}: cancellation cleanup failed: {exception}");
         }
         Detach(plugin, "events", () => plugin.Events?.Dispose());
         Detach(plugin, "messages", plugin.Messages.Dispose);
+        plugin.Detached.TrySetResult();
         _ = FinishAsync(plugin);
     }
 
@@ -229,6 +354,7 @@ internal sealed class PluginLoader(IMessageChannel messages, IEventChannel event
         }
         catch (Exception exception)
         {
+            plugin.CleanupFailed = true;
             Report($"{plugin.Path}: cleanup failed ({stage}): {exception}");
         }
     }
@@ -248,6 +374,7 @@ internal sealed class PluginLoader(IMessageChannel messages, IEventChannel event
         }
         catch (Exception exception)
         {
+            plugin.CleanupFailed = true;
             Report($"{plugin.Path}: asynchronous cleanup failed: {exception}");
         }
         finally
@@ -255,6 +382,10 @@ internal sealed class PluginLoader(IMessageChannel messages, IEventChannel event
             lock (_gate)
             {
                 plugin.State = PluginState.Stopped;
+                if (hotReload)
+                {
+                    _retired[plugin.Path] = new RetiredPlugin(plugin.ContextReference, plugin.Shadow, plugin.CleanupFailed);
+                }
                 _plugins.Remove(plugin);
             }
             plugin.Finished.TrySetResult();
@@ -289,6 +420,7 @@ internal sealed class PluginLoader(IMessageChannel messages, IEventChannel event
     public void Dispose()
     {
         LoadedPlugin[] plugins;
+        PluginHotReload? watcher;
         lock (_gate)
         {
             if (_stopping)
@@ -297,11 +429,37 @@ internal sealed class PluginLoader(IMessageChannel messages, IEventChannel event
             }
             _stopping = true;
             plugins = _plugins.ToArray();
-            _completion = Task.WhenAll(plugins.Select(plugin => plugin.Finished.Task));
+            watcher = _watcher;
+            _completion = hotReload
+                ? Task.Run(() => CompleteShutdownAsync(plugins.Select(plugin => plugin.Finished.Task).ToArray(), watcher))
+                : Task.WhenAll(plugins.Select(plugin => plugin.Finished.Task));
         }
+        watcher?.Dispose();
         foreach (var plugin in plugins.Reverse())
         {
             Stop(plugin);
+            // Host stop is outside native callbacks. Join synchronous detachment,
+            // not asynchronous plugin cleanup, before the transport is revoked.
+            plugin.Detached.Task.GetAwaiter().GetResult();
+        }
+    }
+
+    private async Task CompleteShutdownAsync(Task[] plugins, PluginHotReload? watcher)
+    {
+        await Task.WhenAll(plugins).ConfigureAwait(false);
+        if (watcher is not null)
+        {
+            await watcher.Completion.ConfigureAwait(false);
+        }
+        RetiredPlugin[] retired;
+        lock (_gate)
+        {
+            retired = _retired.Values.ToArray();
+            _retired.Clear();
+        }
+        foreach (var generation in retired)
+        {
+            await generation.ReleaseAsync(Report, CancellationToken.None).ConfigureAwait(false);
         }
     }
 
@@ -311,10 +469,19 @@ internal sealed class PluginLoader(IMessageChannel messages, IEventChannel event
         await Completion.ConfigureAwait(false);
     }
 
-    private sealed class LoadedPlugin(string path, PluginLoadContext context, PluginLifetime lifetime, ScopedChannel messages)
+    private sealed class CleanupStatus
+    {
+        internal volatile bool Failed;
+    }
+
+    private sealed class LoadedPlugin(string path, PluginLoadContext context, PluginLifetime lifetime, ScopedChannel messages, string? shadow, CleanupStatus cleanup)
     {
         internal readonly object Gate = new();
         internal readonly TaskCompletionSource Finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly TaskCompletionSource Detached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal WeakReference ContextReference { get; } = new(context, trackResurrection: true);
+        internal string? Shadow { get; } = shadow;
+        internal bool CleanupFailed { get => cleanup.Failed; set => cleanup.Failed = value; }
         internal string Path { get; } = path;
         internal PluginLoadContext? Context { get; set; } = context;
         internal PluginLifetime Lifetime { get; } = lifetime;
