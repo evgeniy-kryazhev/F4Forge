@@ -2,6 +2,8 @@ using System.Text.Json;
 using F4Forge.Net.Actors.Commands;
 using F4Forge.Net.Actors.Queries;
 using F4Forge.Net.Messaging;
+using F4Forge.Net.Native.Commands;
+using F4Forge.Net.Native.Events;
 using F4Forge.Net.Objects;
 using F4Forge.Net.Objects.Queries;
 using F4Forge.Net.Operations;
@@ -46,6 +48,34 @@ public sealed class GeneratedBindingTests
         Assert.Throws<ArgumentException>(() => first.Query(query with { Form = foreign }));
     }
 
+    [Fact]
+    public void AutomaticNativeContractsCopyFormArgumentsAndResults()
+    {
+        var channel = new FixtureChannel();
+        var snapshot = new FormSnapshot(42, 7, "ACHR", "", "", true, true, false);
+        var actor = new Form(channel, snapshot).As<Actor>();
+        var other = new Form(channel, snapshot with { FormId = 43 }).As<Actor>();
+        Assert.True(channel.Execute(new ActorGetHostileToActorC8ED107AE70B4083(actor, other)));
+        var wire = channel.LastArguments;
+        Assert.Equal(42U, wire.GetProperty("formId").GetUInt32());
+        Assert.Equal(43U, wire.GetProperty("arg1").GetProperty("formId").GetUInt32());
+        Assert.Equal(7UL, wire.GetProperty("arg1").GetProperty("session").GetUInt64());
+        Assert.Equal(3, wire.EnumerateObject().Count());
+
+        var foreign = new Form(new FixtureChannel(), snapshot).As<Actor>();
+        Assert.Throws<ArgumentException>(() =>
+            channel.Execute(new ActorGetHostileToActorC8ED107AE70B4083(actor, foreign)));
+        var stale = new Form(channel, snapshot with { Session = 6 }).As<Actor>();
+        Assert.Throws<ArgumentException>(() =>
+            channel.Execute(new ActorGetHostileToActorC8ED107AE70B4083(actor, stale)));
+
+        Assert.Equal(12U, channel.Execute(new TESObjectREFRGetParentCell610C2B5CB38463A3(actor))!.FormId);
+        Assert.True(channel.Execute(new MainQGameDataLoaded44609BF27B93D160()));
+        Assert.Equal(JsonValueKind.Null, channel.LastArguments.ValueKind);
+        Assert.Equal(TESHitEvent60931DE0C777DA6B.EventName + ".enable",
+            TESHitEvent60931DE0C777DA6B.ActivationMethod);
+    }
+
     private sealed class FixtureChannel : IMessageChannel
     {
         public string? LastRoute { get; private set; }
@@ -62,6 +92,9 @@ public sealed class GeneratedBindingTests
                 "actors.is_sneaking" => false,
                 "forms.get_gold_amount" => 100L,
                 "actors.set_sneaking" => false,
+                "native.actor.get_hostile_to_actor.sc8ed107ae70b4083" => true,
+                "native.tes_object_refr.get_parent_cell.s610c2b5cb38463a3" => new FormSnapshot(12, 7, "CELL", "", "", false, false, false),
+                "native.main.q_game_data_loaded.s44609bf27b93d160" => true,
                 _ => throw new InvalidOperationException(method)
             };
             return (TResult)result;
