@@ -1,0 +1,88 @@
+{
+    "operations": [
+        {
+            "header": "A/Actor.h",
+            "scope": "RE::Actor",
+            "name": "GetLevel",
+            "signature": "std::int16_t ()",
+            "module": "Actors",
+            "sdk": "GetActorLevel",
+            "route": "actors.get_level",
+            "kind": "query",
+            "result": "std::int16_t",
+            "parameters": [],
+            "isConst": false,
+            "policy": "game-world-form"
+        },
+        {
+            "header": "A/Actor.h",
+            "scope": "RE::Actor",
+            "name": "IsInCombat",
+            "signature": "virtual bool () const",
+            "module": "Actors",
+            "sdk": "IsActorInCombat",
+            "route": "actors.is_in_combat",
+            "kind": "query",
+            "result": "bool",
+            "parameters": [],
+            "isConst": true,
+            "policy": "game-world-form"
+        },
+        {
+            "header": "A/Actor.h",
+            "scope": "RE::Actor",
+            "name": "IsSneaking",
+            "signature": "bool ()",
+            "module": "Actors",
+            "sdk": "IsActorSneaking",
+            "route": "actors.is_sneaking",
+            "kind": "query",
+            "result": "bool",
+            "parameters": [],
+            "isConst": false,
+            "policy": "game-world-form"
+        },
+        {
+            "header": "A/Actor.h",
+            "scope": "RE::Actor",
+            "name": "SetSneaking",
+            "signature": "virtual bool (bool)",
+            "module": "Actors",
+            "sdk": "SetActorSneaking",
+            "route": "actors.set_sneaking",
+            "kind": "command",
+            "result": "bool",
+            "parameters": [
+                {
+                    "name": "Sneaking",
+                    "type": "bool"
+                }
+            ],
+            "isConst": false,
+            "policy": "game-world-form"
+        },
+        {
+            "header": "T/TESObjectREFR.h",
+            "scope": "RE::TESObjectREFR",
+            "name": "GetGoldAmount",
+            "signature": "std::int64_t ()",
+            "module": "Objects",
+            "sdk": "GetGoldAmount",
+            "route": "forms.get_gold_amount",
+            "kind": "query",
+            "result": "std::int64_t",
+            "parameters": [],
+            "isConst": false,
+            "policy": "game-world-form"
+        }
+    ],
+    "events": [
+        {
+            "name": "RE::TerminalHacked::Event",
+            "header": "T/TerminalHacked.h",
+            "source": "RE::TerminalHacked::GetEventSource",
+            "route": "game.terminal.hacked",
+            "implementation": "manual"
+        }
+    ]
+}
