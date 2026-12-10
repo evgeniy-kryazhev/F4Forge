@@ -1,0 +1,11 @@
+{
+  "bool": "bool",
+  "std::int16_t": "short",
+  "std::uint16_t": "ushort",
+  "std::int32_t": "int",
+  "std::uint32_t": "uint",
+  "std::int64_t": "long",
+  "std::uint64_t": "ulong",
+  "float": "float",
+  "double": "double"
+}
