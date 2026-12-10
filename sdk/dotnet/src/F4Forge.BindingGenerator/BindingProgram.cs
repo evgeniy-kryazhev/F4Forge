@@ -124,8 +124,8 @@ internal static class BindingProgram
             {
                 throw new InvalidOperationException($"Invalid or duplicate binding: {operation.Route}");
             }
-            var receiver = Receiver(operation.Scope);
-            var result = Type(operation.Result);
+            _ = Receiver(operation.Scope);
+            _ = Type(operation.Result);
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Target", "Form", "FormId", "Session", "MethodName", "Arguments", "Validate" };
             foreach (var parameter in operation.Parameters)
             {
@@ -146,13 +146,9 @@ internal static class BindingProgram
             {
                 throw new InvalidOperationException($"Native declaration missing or ambiguous: {operation.Scope}::{operation.Name} {operation.Signature}");
             }
-            var folder = operation.Kind == "query" ? "Queries" : "Commands";
-            var contract = operation.Kind == "query" ? "IQuery" : "ICommand";
             var extra = argumentTypes.Length == 0 ? "" : ", " + argumentTypes;
             var argumentNames = string.Join(", ", operation.Parameters.Select(parameter => $"\"{Camel(parameter.Name)}\""));
             var qualifier = operation.IsConst ? " const" : "";
-            var managedParams = string.Concat(operation.Parameters.Select(parameter => $", {Type(parameter.Type)} {parameter.Name}"));
-            var managedArgs = string.Concat(operation.Parameters.Select(parameter => $", {parameter.Name}"));
             var cpp = $$$"""
                 {{{Marker}}}
                 #include "../../bindings/form_receiver.h"
@@ -179,25 +175,7 @@ internal static class BindingProgram
                 }
                 """.Replace("}, {  });", "}, {});", StringComparison.Ordinal)
                     .Replace("}, { " + argumentNames + " });", "}, {" + argumentNames + "});", StringComparison.Ordinal);
-            var csharp = $$$"""
-                {{{Marker}}}
-                using F4Forge.Net.Objects;
-                using F4Forge.Net.Operations;
-
-                namespace F4Forge.Net.{{{operation.Module}}}.{{{folder}}};
-
-                /// <summary>Invokes the reviewed {{{operation.Scope}}}::{{{operation.Name}}} operation on the game thread.</summary>
-                public sealed record {{{operation.Sdk}}}({{{receiver}}} Target{{{managedParams}}}) : FormOperation(Target), {{{contract}}}<{{{result}}}>
-                {
-                    /// <inheritdoc />
-                    public override string MethodName => "{{{operation.Route}}}";
-
-                    /// <inheritdoc />
-                    public override object Arguments => new { Target.FormId, Target.Session{{{managedArgs}}} };
-                }
-                """;
             output.Add($"native/src/modules/{operation.Module.ToLowerInvariant()}/generated/{operation.Sdk}.cpp", Normalize(cpp));
-            output.Add($"sdk/dotnet/src/F4Forge.Net/{operation.Module}/{folder}/Generated/{operation.Sdk}.cs", Normalize(csharp));
         }
 
         var payloads = new HashSet<(string, string)>();
@@ -252,21 +230,7 @@ internal static class BindingProgram
                 }
                 }
                 """;
-            var csharp = $$$"""
-                {{{Marker}}}
-                using F4Forge.Net.Events;
-
-                namespace F4Forge.Net.{{{entry.Module}}}.Events;
-
-                /// <summary>Signals {{{entry.Name}}}; no native payload is exposed.</summary>
-                public sealed record {{{entry.Sdk}}} : IGameEvent
-                {
-                    /// <inheritdoc />
-                    public static string EventName => "{{{entry.Route}}}";
-                }
-                """;
             output.Add($"native/src/modules/{entry.Module.ToLowerInvariant()}/generated/{entry.Sdk}.cpp", Normalize(cpp));
-            output.Add($"sdk/dotnet/src/F4Forge.Net/{entry.Module}/Events/Generated/{entry.Sdk}.cs", Normalize(csharp));
         }
         return output;
     }
@@ -298,8 +262,8 @@ internal static class BindingProgram
             File.WriteAllText(path, content, new UTF8Encoding(false));
         }
 
-        // Never silently delete source files. Removed manifest entries must be removed
-        // explicitly from source control before generation/check can succeed.
+        // Native sources remain checked in until the native build rule is changed.
+        // Also reject any obsolete C# files left from the old disk emitter.
         foreach (var directory in new[] { "native/src/modules", "sdk/dotnet/src/F4Forge.Net" })
         {
             foreach (var path in Directory.EnumerateFiles(Path.Combine(root, directory), "*", SearchOption.AllDirectories))
@@ -328,8 +292,7 @@ internal static class BindingProgram
         ApiMethod[] methods = [new(entry.Header, entry.Scope, entry.Name, entry.Signature)];
         var manifest = new BindingManifest([entry], []);
         var output = Generate(manifest, methods, []);
-        if (output.Count != 2 || !output.Values.Any(value => value.Contains("ICommand<bool>", StringComparison.Ordinal)) ||
-            !output.Values.Any(value => value.Contains("RE::Actor::*)(bool)", StringComparison.Ordinal)))
+        if (output.Count != 1 || !output.Values.Any(value => value.Contains("RE::Actor::*)(bool)", StringComparison.Ordinal)))
         {
             throw new InvalidOperationException("Incorrect generated binding.");
         }
@@ -342,7 +305,7 @@ internal static class BindingProgram
         NativeApiEvent[] events = [new(signal.Name, signal.Header, [new(signal.Source, signal.Header)])];
         ApiMethod[] eventMethods = [new(signal.Header, "RE::TerminalHacked", "GetEventSource",
             "static BSTEventSource<TerminalHacked::Event> *()")];
-        if (Generate(new BindingManifest([], [signal]), eventMethods, events).Count != 2)
+        if (Generate(new BindingManifest([], [signal]), eventMethods, events).Count != 1)
         {
             throw new InvalidOperationException("Signal generation failed.");
         }
