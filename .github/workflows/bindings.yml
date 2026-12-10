@@ -33,6 +33,10 @@ jobs:
         run: xmake -P native/src/tests/bindings -j 2
       - name: Run binding tests
         run: xmake run -P native/src/tests/bindings F4Forge.Bindings.Tests
+      - name: Run Roslyn generator driver tests
+        run: dotnet run --project tests/dotnet/F4Forge.Net.SourceGenerator.Tests -c Release
+      - name: Build SDK with incremental generator
+        run: dotnet build sdk/dotnet/src/F4Forge.Net -c Release
       - name: Run binding generator self-tests
         run: dotnet run --project sdk/dotnet/src/F4Forge.BindingGenerator -c Release -- . --self-test
       - name: Verify reviewed AST declarations and generated source
