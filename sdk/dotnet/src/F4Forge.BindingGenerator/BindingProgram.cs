@@ -9,7 +9,8 @@ internal sealed record BindingParameter(string Name, string Type);
 internal sealed record BindingOperation(string Header, string Scope, string Name, string Signature,
     string Module, string Sdk, string Route, string Kind, string Result, BindingParameter[] Parameters,
     bool IsConst, string Policy);
-internal sealed record BindingEvent(string Name, string Header, string Source, string Route, string Implementation);
+internal sealed record BindingEvent(string Name, string Header, string Source, string Route, string Implementation,
+    string Module, string Sdk);
 internal sealed record BindingManifest(BindingOperation[] Operations, BindingEvent[] Events);
 
 internal static class BindingProgram
@@ -69,7 +70,7 @@ internal static class BindingProgram
                     {
                         nativeEvent.Name, nativeEvent.Header,
                         status = manifest.Events.Any(entry => entry.Name == nativeEvent.Name && entry.Header == nativeEvent.Header)
-                            ? "manual" : "unclassified"
+                            ? "generated-signal" : "unclassified"
                     })
                 }, JsonOptions) + "\n", new UTF8Encoding(false));
             }
@@ -103,6 +104,7 @@ internal static class BindingProgram
         RegexOptions.CultureInvariant);
     private static bool Route(string value) => Regex.IsMatch(value, @"\A[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+\z",
         RegexOptions.CultureInvariant) && value.Length <= 240;
+    private static bool QualifiedNativeName(string value) => Regex.IsMatch(value, @"\ARE(?:::[A-Za-z_][A-Za-z0-9_]*)+\z", RegexOptions.CultureInvariant);
     private static string Camel(string value) => char.ToLowerInvariant(value[0]) + value[1..];
 
     private static Dictionary<string, string> Generate(BindingManifest manifest,
@@ -201,13 +203,70 @@ internal static class BindingProgram
         var payloads = new HashSet<(string, string)>();
         foreach (var entry in manifest.Events)
         {
-            if (entry.Implementation != "manual" || !Route(entry.Route) || !routes.Add(entry.Route) ||
+            if (entry.Implementation != "generated-signal" || !Identifier(entry.Module) || !Identifier(entry.Sdk) ||
+                !QualifiedNativeName(entry.Name) || !QualifiedNativeName(entry.Source) ||
+                !Route(entry.Route) || !routes.Add(entry.Route) || !sdkTypes.Add((entry.Module, entry.Sdk)) ||
                 !payloads.Add((entry.Name, entry.Header)) ||
                 !events.Any(candidate => candidate.Name == entry.Name && candidate.Header == entry.Header &&
                     candidate.Sources.Any(source => source.Declaration == entry.Source)))
             {
                 throw new InvalidOperationException($"Unverified or duplicate native event mapping: {entry.Name}");
             }
+            // The generated policy is deliberately limited to a reviewed static,
+            // data-ready source and signal-only payload. Rich mappings stay manual.
+            var separator = entry.Source.LastIndexOf("::", StringComparison.Ordinal);
+            var sourceScope = entry.Source[..separator];
+            var sourceMethod = entry.Source[(separator + 2)..];
+            if (!methods.Any(method => method.Scope == sourceScope && method.Name == sourceMethod &&
+                method.Signature.StartsWith("static BSTEventSource<", StringComparison.Ordinal) &&
+                method.Signature.EndsWith(" *()", StringComparison.Ordinal)))
+            {
+                throw new InvalidOperationException($"Event source is not a supported static accessor: {entry.Source}");
+            }
+            var cpp = $$"""
+                {{{Marker}}}
+                #include "../../bindings/engine_event.h"
+
+                namespace f4forge::bindings {
+                namespace {
+
+                using Event = {{{entry.Name}}};
+                EventAdapter<Event> sink("{{{entry.Route}}}",
+                    [](const Event&) -> std::optional<DataValue> { return DataValue::object(); });
+                std::mutex lifecycle;
+
+                const game_events::AdapterRegistration adapter({"binding.{{{entry.Route}}}",
+                    [](game_events::Runtime& runtime, const game_events::Message&) {
+                        std::lock_guard lock(lifecycle);
+                        if (runtime.DataReady()) {
+                            sink.Attach([] { return {{{entry.Source}}}(); });
+                        } else {
+                            sink.Detach();
+                        }
+                    },
+                    [] {
+                        std::lock_guard lock(lifecycle);
+                        sink.Detach();
+                    }});
+
+                }
+                }
+                """;
+            var csharp = $$"""
+                {{{Marker}}}
+                using F4Forge.Net.Events;
+
+                namespace F4Forge.Net.{{{entry.Module}}}.Events;
+
+                /// <summary>Signals {{{entry.Name}}}; no native payload is exposed.</summary>
+                public sealed record {{{entry.Sdk}}} : IGameEvent
+                {
+                    /// <inheritdoc />
+                    public static string EventName => "{{{entry.Route}}}";
+                }
+                """;
+            output.Add($"native/src/modules/{entry.Module.ToLowerInvariant()}/generated/{entry.Sdk}.cpp", Normalize(cpp));
+            output.Add($"sdk/dotnet/src/F4Forge.Net/{entry.Module}/Events/Generated/{entry.Sdk}.cs", Normalize(csharp));
         }
         return output;
     }
@@ -278,6 +337,17 @@ internal static class BindingProgram
         Reject(() => Generate(new BindingManifest([entry, entry], []), methods, []));
         Reject(() => Generate(new BindingManifest([entry with { Result = "void*" }], []), methods, []));
         Reject(() => Generate(new BindingManifest([entry with { IsConst = true }], []), methods, []));
+        var signal = new BindingEvent("RE::TerminalHacked::Event", "T/TerminalHacked.h",
+            "RE::TerminalHacked::GetEventSource", "game.terminal.hacked", "generated-signal", "Terminal", "TerminalHackedEvent");
+        NativeApiEvent[] events = [new(signal.Name, signal.Header, [new(signal.Source, signal.Header)])];
+        ApiMethod[] eventMethods = [new(signal.Header, "RE::TerminalHacked", "GetEventSource",
+            "static BSTEventSource<TerminalHacked::Event> *()")];
+        if (Generate(new BindingManifest([], [signal]), eventMethods, events).Count != 2)
+        {
+            throw new InvalidOperationException("Signal generation failed.");
+        }
+        Reject(() => Generate(new BindingManifest([], [signal]), [], events));
+        Reject(() => Generate(new BindingManifest([], [signal]), eventMethods, []));
         Console.WriteLine("Binding generator tests passed.");
     }
 
