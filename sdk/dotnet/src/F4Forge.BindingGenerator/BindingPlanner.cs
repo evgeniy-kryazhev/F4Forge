@@ -61,7 +61,7 @@ internal static class BindingPlanner
             if (!TrySignature(method, forms, types, out var result, out var args, out var isConst,
                     out _, out var isStatic))
             {
-                classifications.Add(new(method, "unsupported", "No owned wire mapping for the signature or unsupported C++ callable."));
+                classifications.Add(new(method, "unsupported", ExplainSignature(method, forms, types)));
                 continue;
             }
 
@@ -151,6 +151,28 @@ internal static class BindingPlanner
                 .ThenBy(entry => entry.Header, StringComparer.Ordinal).ToArray(),
             signals.OrderBy(entry => entry.Name, StringComparer.Ordinal).ToArray(), forms),
             classifications.ToArray(), eventClassifications.ToArray());
+    }
+
+    private static string ExplainSignature(ApiMethod method, IReadOnlyCollection<string> forms,
+        IReadOnlyDictionary<string, string> types)
+    {
+        var match = Signature.Match(method.Signature);
+        if (!match.Success || method.Signature.StartsWith("template:", StringComparison.Ordinal) ||
+            !QualifiedName.IsMatch(method.Scope) || !NativeName.IsMatch(method.Name))
+            return "Callable requires template, operator, qualifier or namespace-specific support.";
+        var result = match.Groups["result"].Value;
+        var args = match.Groups["args"].Value;
+        var missing = new List<string>();
+        if (BindingTypes.Map(result, forms, result: true, types) is null)
+            missing.Add("result: " + result);
+        if (args.Length != 0)
+        {
+            foreach (var argument in args.Split(", ", StringSplitOptions.None))
+                if (BindingTypes.Map(argument, forms, result: false, types) is null)
+                    missing.Add("argument: " + argument);
+        }
+        return missing.Count == 0 ? "Unsupported callable declaration." :
+            "Missing wire/lifetime mapping for " + string.Join("; ", missing);
     }
 
     internal static bool TrySignature(ApiMethod method, IReadOnlyCollection<string> forms,
