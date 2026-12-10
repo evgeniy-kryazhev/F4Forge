@@ -37,6 +37,8 @@ jobs:
         run: dotnet run --project tests/dotnet/F4Forge.Net.SourceGenerator.Tests -c Release
       - name: Build SDK with incremental generator
         run: dotnet build sdk/dotnet/src/F4Forge.Net -c Release
+      - name: Run existing API inventory self-tests
+        run: dotnet run --project sdk/dotnet/src/F4Forge.GeneratorApi -c Release -- . --self-test
       - name: Run binding generator self-tests
         run: dotnet run --project sdk/dotnet/src/F4Forge.BindingGenerator -c Release -- . --self-test
       - name: Verify clean build-time native generation
@@ -58,3 +60,26 @@ jobs:
           if ($tracked.Count -ne 0) { throw 'Generated bindings must not be committed.' }
       - name: Verify reviewed AST declarations and generated source
         run: dotnet run --project sdk/dotnet/src/F4Forge.BindingGenerator -c Release -- . --check
+      - name: Verify manifest can be regenerated without the SDK snapshot
+        shell: pwsh
+        run: |
+          $snapshot = 'api/bindings.json'
+          $backup = Join-Path $env:RUNNER_TEMP 'f4forge-bindings-backup.json'
+          Copy-Item $snapshot $backup
+          try {
+              Remove-Item $snapshot
+              dotnet run --project sdk/dotnet/src/F4Forge.BindingGenerator -c Release -- . --refresh-manifest
+              if ($LASTEXITCODE -ne 0) { throw 'Manifest regeneration failed.' }
+              if (-not (Test-Path $snapshot)) { throw 'Manifest was not regenerated.' }
+              $before = Get-Content $backup -Raw | ConvertFrom-Json | ConvertTo-Json -Depth 100 -Compress
+              $after = Get-Content $snapshot -Raw | ConvertFrom-Json | ConvertTo-Json -Depth 100 -Compress
+              if ($before -cne $after) { throw 'Generated snapshot differs from reviewed snapshot.' }
+              $coverage = Get-Content 'build/api/binding-coverage.json' -Raw | ConvertFrom-Json
+              $inventory = Get-Content 'build/api/api.json' -Raw | ConvertFrom-Json
+              if ($coverage.methods.Count -ne $inventory.methods.Count -or $coverage.events.Count -ne $inventory.events.Count) {
+                  throw 'Coverage did not classify the entire AST inventory.'
+              }
+          } finally {
+              Copy-Item $backup $snapshot -Force
+              Remove-Item $backup
+          }
