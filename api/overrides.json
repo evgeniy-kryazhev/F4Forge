@@ -1,12 +1,57 @@
 {
   "methods": {
+    "RE::Actor::GetLevel": {
+      "sdk": "GetActorLevel",
+      "route": "actors.get_level",
+      "module": "Actors",
+      "kind": "query"
+    },
+    "RE::Actor::IsInCombat": {
+      "sdk": "IsActorInCombat",
+      "route": "actors.is_in_combat",
+      "module": "Actors",
+      "kind": "query"
+    },
+    "RE::Actor::IsSneaking": {
+      "sdk": "IsActorSneaking",
+      "route": "actors.is_sneaking",
+      "module": "Actors",
+      "kind": "query"
+    },
     "RE::Actor::SetSneaking": {
+      "sdk": "SetActorSneaking",
+      "route": "actors.set_sneaking",
       "parameterNames": [
         "Sneaking"
-      ]
+      ],
+      "module": "Actors",
+      "kind": "command"
+    },
+    "RE::TESObjectREFR::GetGoldAmount": {
+      "sdk": "GetGoldAmount",
+      "route": "forms.get_gold_amount",
+      "module": "Objects",
+      "kind": "query"
     }
   },
-  "eventSources": {},
-  "excludedMethods": {},
-  "excludedEvents": {}
+  "events": {
+    "RE::TerminalHacked::Event": {
+      "sdk": "TerminalHackedEvent",
+      "route": "game.terminal.hacked",
+      "module": "Terminal",
+      "autoAttach": true
+    }
+  },
+  "excludedMethods": {
+    "RE::TESForm::SetFormID": "Changes the identity used by scoped form wrappers; requires a dedicated identity migration adapter."
+  },
+  "excludedEvents": {},
+  "excludedScopes": {
+    "RE::MemoryManager": "Raw process memory ownership is not a wire-level game object operation.",
+    "RE::hkContainerHeapAllocator": "Allocator lifetime and ownership require a dedicated native adapter.",
+    "RE::BSGraphics::RenderTargetManager": "Render-thread operations require a dedicated render-thread policy.",
+    "RE::BSGraphics::State": "Render-thread operations require a dedicated render-thread policy.",
+    "RE::BSXAudio2Audio": "Audio-thread operations require a dedicated audio-thread policy.",
+    "RE::BSXAudio2Graph": "Audio-thread operations require a dedicated audio-thread policy."
+  }
 }
