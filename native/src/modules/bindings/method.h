@@ -86,8 +86,8 @@ void Method(RegistrationScope& scope, std::string route, Resolve resolve,
     static_assert(std::is_member_function_pointer_v<decltype(Target)>);
     detail::ValidateNames(names);
     scope.Add(std::move(route), [resolve = std::move(resolve), names = std::move(names)](const DataValue& value) {
-        auto arguments = detail::DecodeArguments<Args...>(value, names, std::index_sequence_for<Args...>{});
         auto receiver = std::invoke(resolve, value);
+        auto arguments = detail::DecodeArguments<Args...>(value, names, std::index_sequence_for<Args...>{});
         return detail::InvokeEncoded([&]() -> decltype(auto) {
             return std::apply([&](auto&&... decoded) -> decltype(auto) {
                 return std::invoke(Target, *receiver, std::forward<decltype(decoded)>(decoded)...);
