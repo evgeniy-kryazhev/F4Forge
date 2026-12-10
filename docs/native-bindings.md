@@ -20,7 +20,8 @@ bindings::Method<static_cast<std::int16_t (RE::Actor::*)()>(&RE::Actor::GetLevel
     }, {});
 ```
 
-The generator wraps this registration in a self-registering component.
+Generated adapters use the context-aware EngineMethod/EngineFunction helpers
+and wrap their registrations in self-registering components.
 The SDK exposes it as
 `context.Messages.Query(new GetActorLevel(actor))` in
 `F4Forge.Net.Actors.Queries`, on the game thread.
@@ -63,9 +64,9 @@ world. It does not make arbitrary engine functions safe.
 
 ## Scope and verification
 
-The subsystem is opt-in. It does not automatically bind all CommonLibF4
-methods, infer thread/ownership policies, replace existing event adapters,
-or change the SDK ABI. Complex operations and events continue using their
+The subsystem is opt-in for callers. It automatically plans every supported
+CommonLibF4 declaration, but does not infer arbitrary engine ownership,
+replace existing event adapters, or change the SDK ABI. Complex operations and events continue using their
 current module patterns.
 
 Build the normal host and run the standalone engine-independent tests:
@@ -83,35 +84,59 @@ registration cleanup. It does not load CommonLibF4 or Fallout 4.
 Verify the actor-level query in-game after data readiness, on the main
 thread, then confirm rejection of an old form after loading a save.
 
-## Reviewed generation
+## Automatic discovery
 
 The independent [F4Forge.BindingGenerator](../sdk/dotnet/src/F4Forge.BindingGenerator)
-project reuses the existing Clang inventory source files without modifying
-the Markdown generator. The planner derives the binding manifest from
-the live AST and three maintained rule files:
+reuses the Clang method/event inventory and discovers free-function
+namespaces directly from the AST. The planner derives native and managed
+contracts without a per-method allowlist:
+
+- Read all public method/function declarations and native event candidates.
+- Read the concrete form types supported by CommonLibF4's
+  `TESFormUtil.h` resolver table; add a few known base-form classes.
+- Discover singleton receivers through an exact static `GetSingleton`
+  declaration returning the owning class pointer or reference.
+- Discover static methods and namespace functions independently of receiver
+  types.
+- Map supported wire types, retain exact overload signatures and assign
+  stable signature-derived identifiers. Unsupported declarations are
+  classified with the missing result/argument type or receiver strategy.
+- Discover unique supported static event sources. New signals are lazy:
+  they do not attach native sinks during host startup.
 
 | File | Ownership |
 | --- | --- |
-| [types.json](../api/types.json) | Supported native-to-managed scalar mappings |
-| [policies.json](../api/policies.json) | Receiver policies, naming conventions, explicitly approved queries, commands and signals |
-| [overrides.json](../api/overrides.json) | Overload selectors, parameter names, route/name overrides, source selection and exclusions |
-| [bindings.json](../api/bindings.json) | Generated, committed data snapshot; do not edit by hand |
+| [types.json](../api/types.json) | Enabled shared native-to-managed type mappings |
+| [policies.json](../api/policies.json) | Automatic discovery switches and extra base form receiver types |
+| [overrides.json](../api/overrides.json) | Optional high-level aliases, overload/name/route overrides, explicit exclusions and source selection |
+| [bindings.json](../api/bindings.json) | Generated committed data snapshot; do not edit manually |
 
-The snapshot is committed so standalone SDK builds and normal host builds
-do not need Clang. The planner itself does not reference F4Forge.Net, so
-it can recover a deleted or invalid snapshot without compiling the SDK.
-Neither generated C++ nor generated C# source files are committed.
+New compatible declarations do not require an entry in overrides.json.
+The planner emits the low-level contracts in `F4Forge.Net.Native.Commands`
+and signals in `F4Forge.Net.Native.Events`. Low-level operations default
+to commands, including const functions, because a C++ qualifier cannot
+establish absence of side effects. Existing high-level aliases retain
+their query/command semantics and routes. Signature-derived suffixes
+separate overloads and keep their names stable when another overload is
+introduced. Native routes use the `native.` prefix.
 
-To approve a new scalar method, add its name to the owning receiver's
-`queries` or `commands` policy. The planner reads the declaration header,
-scope, exact signature, return type, parameter types and const qualifier
-from the Clang inventory. SDK names and routes are derived from the
-receiver's naming rules. Parameter names default to Arg1, Arg2, etc.;
-use an override to provide semantic names. An overloaded name requires
-an exact signature selector; a missing or unsupported approved declaration
-fails generation. New types require real codec and emitter support before
-they can be enabled in types.json. A name prefix or const qualifier does
-not establish query semantics or engine safety.
+The shared type mapper supports scalar integers and booleans, finite
+floating-point values, void results, copied strings/string views,
+`BSFixedString`, `NiPoint3`, and typed form pointer/reference arguments
+and results. Form arguments carry only form ID and session; their type,
+scope and current existence are validated before invocation. A returned
+form is represented by a copied `FormSnapshot?`, never a pointer. Native
+pointer parameters are non-null by default because nullability cannot be
+inferred from C++ spelling. Mutable references to non-form values,
+arbitrary engine pointers, callbacks, generic enum domains, additional
+structures and unmanaged object lifetimes still require adapters.
+
+The auto-generated API is experimental. AST compatibility and successful
+compilation do not prove that an engine function is safe in every game
+state. Low-level calls require game-thread/world readiness, and explicit
+denylist entries avoid known incompatible ownership or thread policies.
+Do not assume that calling a low-level command is equivalent to a
+reviewed high-level operation.
 
 ```powershell
 dotnet run --project sdk/dotnet/src/F4Forge.BindingGenerator -c Release -- . --refresh-manifest
@@ -119,39 +144,15 @@ dotnet run --project sdk/dotnet/src/F4Forge.BindingGenerator -c Release -- . --c
 dotnet run --project sdk/dotnet/src/F4Forge.BindingGenerator -c Release -- . --self-test
 ```
 
-The refresh command (also the default mode) validates all approved
-declarations and writes the snapshot, the native shards, the complete
-machine-readable inventory at `build/api/api.json`, and the classification
-report at `build/api/binding-coverage.json`. Review and commit the snapshot
-diff together with rule changes. The two reports are ignored by Git.
-Every discovered method and event is classified as generated, unreviewed,
-unsupported or excluded (generated events are labeled generated-signal).
-Unreviewed means signature/source compatibility only, not permission
-to expose the declaration or proof of runtime safety. Reports do not
-measure handwritten implementations or game-verified coverage.
-
-A normal `xmake` build invokes the fenced `F4Forge.NativeBindings`
-dependency with `--emit`, which consumes the snapshot and emits eight
-deterministic translation units under `build/generated/native/`.
-Each binding has a unique namespace, stable hashing distributes bindings
-over shards, and unchanged contents are not rewritten. Removing an
-approved entry and refreshing the snapshot removes its generated code.
-
-The `--check` mode independently replans from the live AST and rules,
-rejects a stale or missing snapshot, and checks the existing native
-shards. Full AST validation requires the same configured Windows C++
-dependencies as the documentation inventory. The C++ compiler checks
-the target types during normal builds; CI validates the snapshot.
-The generator does not overwrite handwritten sources or allow legacy
-generated source files in the source tree.
-
-The initial manifest demonstrates scalar form methods with zero or more
-primitive parameters, const and virtual member functions, a query and a
-command. Static/free function bindings are supported manually by
-`Function`; generation for their engine-specific policies is not enabled.
-Pointer/reference results, complex parameters, resource-owning methods
-and domain-sensitive operations need explicit adapters. No native method
-is automatically considered safe merely because it appears in the AST.
+Refresh validates the live declarations, regenerates the snapshot and
+native shards, and writes the full inventory to `build/api/api.json`
+and detailed classification to `build/api/binding-coverage.json`.
+The snapshot is versioned data to allow standalone SDK builds without
+Clang. Neither generated C++ nor generated C# source is committed.
+Normal xmake builds invoke `--emit` to populate the eight ignored
+translation units. The AST check independently replans from the live
+inventory, compares the snapshot and checks the generated native source.
+Report coverage is not game-verified implementation coverage.
 
 ## Event adapters
 
@@ -163,21 +164,16 @@ detach are idempotent. Publication and exception isolation reuse
 by returning `std::nullopt`. The module must keep its adapter alive
 until the source has been detached and the runtime drained.
 
-The manifest supports generation of explicitly reviewed static-source,
-data-ready, signal-only events. The first example is
-`RE::TerminalHacked::Event`, exposed as
-`F4Forge.Net.Terminal.Events.TerminalHackedEvent`. It emits an empty
-object; it does not expose a terminal ID. Rich event payloads and
-session-dependent or non-static source lifetimes require explicit
-handwritten policies. Availability and game behavior are not established
-by the AST; validate the source and notification in Fallout 4.
-
-```csharp
-context.Subscribe<TerminalHackedEvent>(_ =>
-{
-    // Observe the notification.
-});
-```
+The planner automatically generates a signal for every candidate with
+one supported static source. The existing `TerminalHackedEvent` alias
+retains automatic attachment. Other generated signals require explicit
+activation on the game thread via `NativeSignals.Enable<TEvent>(context)`
+and normal `context.Subscribe<TEvent>()`. An unavailable source returns
+false. The native adapter detaches when data readiness is lost or the
+host stops; activation can be repeated. A signal exposes no native
+payload, so it is not a complete typed event mapping. Rich payloads,
+non-static sources and source-specific lifetime policies remain work
+for the event adapter layer.
 
 A separate Native bindings CI workflow builds and runs the standalone
 tests, runs generator and Roslyn driver self-tests, compiles the managed
