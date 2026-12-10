@@ -30,16 +30,17 @@ public:
 
     // Lifecycle calls for one adapter must be serialized by its owner.
     // Never hold an adapter lock while the engine unregisters a sink.
-    void Attach(const SourceProvider& provider)
+    bool Attach(const SourceProvider& provider)
     {
         if (source_ != nullptr) {
-            return;
+            return true;
         }
         auto* source = provider();
         if (source != nullptr) {
             source->RegisterSink(this);
             source_ = source;
         }
+        return source_ != nullptr;
     }
 
     void Detach()
