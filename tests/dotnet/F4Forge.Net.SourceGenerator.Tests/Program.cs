@@ -26,6 +26,39 @@ Require(sources.Select(source => source.SourceText.ToString()).SequenceEqual(
     Run(new ManifestFile(valid)).Results.Single().GeneratedSources.Select(source => source.SourceText.ToString())),
     "Generation is not deterministic.");
 
+const string native = """
+    {"operations":[
+      {"scope":"RE::Actor","name":"GetOther","signature":"Actor *() const noexcept","module":"Native",
+       "sdk":"ActorGetOther","route":"native.actor.get_other","kind":"command","result":"Actor *",
+       "parameters":[],"isConst":true,"policy":"game-world-form"},
+      {"scope":"RE::Actor","name":"SetOther","signature":"void (const Actor &)","module":"Native",
+       "sdk":"ActorSetOther","route":"native.actor.set_other","kind":"command","result":"void",
+       "parameters":[{"name":"Other","type":"const Actor &"}],"isConst":false,"policy":"game-world-form"},
+      {"scope":"RE::Utilities","name":"Test","signature":"bool (int) noexcept","module":"Native",
+       "sdk":"UtilitiesTest","route":"native.utilities.test","kind":"command","result":"bool",
+       "parameters":[{"name":"Arg1","type":"int"}],"isConst":false,"policy":"game-world-function"}
+    ],"events":[
+      {"name":"RE::Signal","module":"Native","sdk":"SignalEvent","route":"native.events.signal",
+       "implementation":"generated-lazy-signal"}
+    ],"formTypes":["RE::Actor"]}
+    """;
+var nativeRun = Run(new ManifestFile(native));
+Require(nativeRun.Diagnostics.IsEmpty && nativeRun.GeneratedTrees.Length == 4,
+    "Native receiver strategies were not generated.");
+var nativeSources = nativeRun.Results.Single().GeneratedSources;
+var resultSource = nativeSources.Single(source => source.HintName == "Native.Commands.ActorGetOther.g.cs").SourceText.ToString();
+Require(resultSource.Contains("ICommand<FormSnapshot?>"), "Form result must be a copied snapshot.");
+var argumentSource = nativeSources.Single(source => source.HintName == "Native.Commands.ActorSetOther.g.cs").SourceText.ToString();
+Require(argumentSource.Contains("Form Other") && argumentSource.Contains("Other = new { Other.FormId, Other.Session }") &&
+    argumentSource.Contains("Other.Messages, messages") && argumentSource.Contains("ICommand<object?>"),
+    "Form arguments must use a scoped wire identity.");
+var freeSource = nativeSources.Single(source => source.HintName == "Native.Commands.UtilitiesTest.g.cs").SourceText.ToString();
+Require(freeSource.Contains("UtilitiesTest(int Arg1)") && !freeSource.Contains("FormOperation"),
+    "Receiverless contracts must not require a form.");
+var lazySource = nativeSources.Single(source => source.HintName == "Native.Events.SignalEvent.g.cs").SourceText.ToString();
+Require(lazySource.Contains("INativeSignalEvent") && lazySource.Contains("native.events.signal.enable"),
+    "Lazy signal activation must be explicit.");
+
 Reject();
 Reject(new ManifestFile("{"));
 Reject(new ManifestFile(valid), new ManifestFile(valid));
