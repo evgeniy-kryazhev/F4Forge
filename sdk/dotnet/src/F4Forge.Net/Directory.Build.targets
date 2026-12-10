@@ -1,0 +1,7 @@
+<Project>
+    <ItemGroup Condition="'$(MSBuildProjectName)' == 'F4Forge.Net'">
+        <ProjectReference Include="$(MSBuildThisFileDirectory)../F4Forge.Net.SourceGenerator/F4Forge.Net.SourceGenerator.csproj"
+                          OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+        <AdditionalFiles Include="$(MSBuildThisFileDirectory)../../../../api/bindings.json" />
+    </ItemGroup>
+</Project>
