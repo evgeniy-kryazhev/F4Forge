@@ -3687,6 +3687,25 @@
       "policy": "game-world-singleton"
     },
     {
+      "header": "B/BSSystemFileStreamer.h",
+      "scope": "RE::BSSystemFileStreamer",
+      "name": "UncacheAll",
+      "signature": "void (bool)",
+      "module": "Native",
+      "sdk": "BSSystemFileStreamerUncacheAll0B475308FEC0503C",
+      "route": "native.bs_system_file_streamer.uncache_all.s0b475308fec0503c",
+      "kind": "command",
+      "result": "void",
+      "parameters": [
+        {
+          "name": "Arg1",
+          "type": "bool"
+        }
+      ],
+      "isConst": false,
+      "policy": "game-world-function"
+    },
+    {
       "header": "B/BSThreadEvent.h",
       "scope": "RE::BSThreadEvent",
       "name": "InitSDM",
