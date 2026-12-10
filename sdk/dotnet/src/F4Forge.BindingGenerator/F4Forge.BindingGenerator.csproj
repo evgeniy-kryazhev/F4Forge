@@ -8,7 +8,8 @@
     </PropertyGroup>
     <ItemGroup>
         <PackageReference Include="ClangSharp" Version="21.1.8.4" />
-        <ProjectReference Include="../F4Forge.Net/F4Forge.Net.csproj" />
-        <Compile Include="../F4Forge.GeneratorApi/*.cs" Link="Inventory/%(Filename)%(Extension)" />
+        <Compile Include="../F4Forge.GeneratorApi/ApiInventory.cs" Link="Inventory/ApiInventory.cs" />
+        <Compile Include="../F4Forge.GeneratorApi/NativeEventInventory.cs" Link="Inventory/NativeEventInventory.cs" />
+        <Compile Include="../F4Forge.GeneratorApi/ParserEnvironment.cs" Link="Inventory/ParserEnvironment.cs" />
     </ItemGroup>
 </Project>
