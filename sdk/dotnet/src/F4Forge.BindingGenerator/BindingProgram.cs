@@ -12,7 +12,7 @@ internal sealed record BindingOperation(string Header, string Scope, string Name
     bool IsConst, string Policy);
 internal sealed record BindingEvent(string Name, string Header, string Source, string Route, string Implementation,
     string Module, string Sdk);
-internal sealed record BindingManifest(BindingOperation[] Operations, BindingEvent[] Events);
+internal sealed record BindingManifest(BindingOperation[] Operations, BindingEvent[] Events, string[]? FormTypes = null);
 
 internal static class BindingProgram
 {
@@ -25,13 +25,7 @@ internal static class BindingProgram
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         WriteIndented = true
     };
-    private static readonly Dictionary<string, string> Types = new(StringComparer.Ordinal)
-    {
-        ["bool"] = "bool", ["std::int16_t"] = "short", ["std::uint16_t"] = "ushort",
-        ["std::int32_t"] = "int", ["std::uint32_t"] = "uint",
-        ["std::int64_t"] = "long", ["std::uint64_t"] = "ulong",
-        ["float"] = "float", ["double"] = "double"
-    };
+    private static readonly Dictionary<string, string> Types = BindingTypes.Scalars;
 
     public static int Main(string[] args)
     {
@@ -70,10 +64,12 @@ internal static class BindingProgram
             var policies = ReadJson<BindingPolicies>(Path.Combine(root, "api/policies.json"));
             var overrides = ReadJson<BindingOverrides>(Path.Combine(root, "api/overrides.json"));
             var options = ParserEnvironment.Create(root);
-            var (methods, nativeEvents) = BindingAstReader.Read(options.Source, options.Arguments,
+            var (methods, nativeEvents, freeScopes) = BindingAstReader.Read(options.Source, options.Arguments,
                 Path.Combine(root, "native/lib/commonlibf4/include/RE"));
 
-            var plan = BindingPlanner.Create(methods, nativeEvents, types, policies, overrides);
+            var formReceivers = BindingPlanner.ReadFormReceivers(File.ReadAllText(
+                Path.Combine(root, "native/lib/commonlibf4/include/RE/T/TESFormUtil.h")));
+            var plan = BindingPlanner.Create(methods, nativeEvents, types, policies, overrides, formReceivers, freeScopes);
             var manifest = plan.Manifest;
             var output = Pack(Generate(manifest, methods, nativeEvents));
             var check = mode == "--check";
@@ -143,22 +139,12 @@ internal static class BindingProgram
         operation.Header == method.Header && operation.Scope == method.Scope &&
         operation.Name == method.Name && operation.Signature == method.Signature;
 
-    private static string Receiver(string scope) => scope switch
-    {
-        "RE::Actor" => "Actor",
-        "RE::TESObjectREFR" => "Reference",
-        "RE::TESForm" => "Form",
-        _ => throw new InvalidOperationException($"Unsupported form receiver: {scope}")
-    };
-
-    private static string Type(string type) => Types.TryGetValue(type, out var managed) ? managed
-        : throw new InvalidOperationException($"Unsupported generated wire type: {type}");
-
     private static bool Identifier(string value) => Regex.IsMatch(value, @"\A[A-Z][A-Za-z0-9]*\z",
         RegexOptions.CultureInvariant);
     private static bool Route(string value) => Regex.IsMatch(value, @"\A[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+\z",
         RegexOptions.CultureInvariant) && value.Length <= 240;
-    private static bool QualifiedNativeName(string value) => Regex.IsMatch(value, @"\ARE(?:::[A-Za-z_][A-Za-z0-9_]*)+\z", RegexOptions.CultureInvariant);
+    private static bool QualifiedNativeName(string value) => Regex.IsMatch(value, @"\ARE(?:::[A-Za-z_][A-Za-z0-9_]*)*\z", RegexOptions.CultureInvariant);
+    private static bool NativeName(string value) => Regex.IsMatch(value, @"\A[A-Za-z_][A-Za-z0-9_]*\z", RegexOptions.CultureInvariant);
     private static string Camel(string value) => char.ToLowerInvariant(value[0]) + value[1..];
 
     private static Dictionary<string, string> Generate(BindingManifest manifest,
@@ -168,44 +154,61 @@ internal static class BindingProgram
         var routes = new HashSet<string>(StringComparer.Ordinal);
         var declarations = new HashSet<(string, string, string, string)>();
         var sdkTypes = new HashSet<(string, string)>();
+        var forms = manifest.FormTypes ?? ["RE::Actor", "RE::TESObjectREFR", "RE::TESForm"];
+        if (forms.Any(form => !QualifiedNativeName(form) || form == "RE"))
+            throw new InvalidOperationException("Invalid form receiver inventory.");
         foreach (var operation in manifest.Operations)
         {
-            if (!Identifier(operation.Module) || !Identifier(operation.Sdk) || !Identifier(operation.Name) ||
-                !Route(operation.Route) || !routes.Add(operation.Route) ||
-                operation.Kind is not ("query" or "command") || operation.Policy != "game-world-form" ||
+            if (!Identifier(operation.Module) || !Identifier(operation.Sdk) || !NativeName(operation.Name) ||
+                !QualifiedNativeName(operation.Scope) || !Route(operation.Route) || !routes.Add(operation.Route) ||
+                operation.Kind is not ("query" or "command") ||
+                operation.Policy is not ("game-world-form" or "game-world-singleton" or "game-world-function") ||
                 !sdkTypes.Add((operation.Module, operation.Sdk)) ||
                 !declarations.Add((operation.Header, operation.Scope, operation.Name, operation.Signature)))
             {
                 throw new InvalidOperationException($"Invalid or duplicate binding: {operation.Route}");
             }
-            _ = Receiver(operation.Scope);
-            _ = Type(operation.Result);
-            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Target", "Form", "FormId", "Session", "MethodName", "Arguments", "Validate" };
-            foreach (var parameter in operation.Parameters)
-            {
-                if (!Identifier(parameter.Name) || !names.Add(parameter.Name))
-                {
-                    throw new InvalidOperationException($"Invalid or duplicate argument: {parameter.Name}");
-                }
-                _ = Type(parameter.Type);
-            }
 
-            var argumentTypes = string.Join(", ", operation.Parameters.Select(parameter => parameter.Type));
-            var expected = $"{operation.Result} ({argumentTypes})" + (operation.IsConst ? " const" : "");
-            if (operation.Signature != expected && operation.Signature != "virtual " + expected)
+            var declaration = new ApiMethod(operation.Header, operation.Scope, operation.Name, operation.Signature);
+            if (!BindingPlanner.TrySignature(declaration, forms, Types, out var result, out var args,
+                    out var isConst, out var isNoexcept, out var isStatic) ||
+                result != operation.Result || isConst != operation.IsConst ||
+                !args.SequenceEqual(operation.Parameters.Select(parameter => parameter.Type)) ||
+                (operation.Policy == "game-world-form" && !forms.Contains(operation.Scope)) ||
+                (isStatic && operation.Policy != "game-world-function"))
             {
                 throw new InvalidOperationException($"Unsupported or mismatched native signature: {operation.Route}");
             }
-            if (methods is not null && methods.Count(method => Matches(operation, method)) != 1)
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
-                throw new InvalidOperationException($"Native declaration missing or ambiguous: {operation.Scope}::{operation.Name} {operation.Signature}");
+                "Target", "Form", "FormId", "Session", "MethodName", "Arguments", "Validate",
+                "EqualityContract", "PrintMembers", "Deconstruct", "ToString", "GetHashCode",
+                "Equals", "Clone", operation.Sdk
+            };
+            foreach (var parameter in operation.Parameters)
+            {
+                if (!Identifier(parameter.Name) || !names.Add(parameter.Name))
+                    throw new InvalidOperationException($"Invalid or duplicate argument: {parameter.Name}");
             }
+            if (methods is not null && methods.Count(method => Matches(operation, method)) != 1)
+                throw new InvalidOperationException($"Native declaration missing or ambiguous: {operation.Scope}::{operation.Name}");
+
+            var cppResult = BindingTypes.Map(result, forms, result: true)!.Cpp;
+            var argumentTypes = string.Join(", ", args.Select(type => BindingTypes.Map(type, forms, result: false)!.Cpp));
             var extra = argumentTypes.Length == 0 ? "" : ", " + argumentTypes;
             var argumentNames = string.Join(", ", operation.Parameters.Select(parameter => $"\"{Camel(parameter.Name)}\""));
-            var qualifier = operation.IsConst ? " const" : "";
+            var qualifier = isNoexcept ? " noexcept" : "";
+            var receiver = operation.Policy == "game-world-form"
+                ? $"ResolveForm<{operation.Scope}>(channel, value)"
+                : $"ResolveSingleton<{operation.Scope}>(channel)";
+            var receiverParameter = operation.Policy == "game-world-form" ? "const DataValue& value" : "const DataValue&";
+            var target = $"&{operation.Scope}::{operation.Name}";
+            var invocation = operation.Policy == "game-world-function"
+                ? $"EngineFunction<static_cast<{cppResult} (*)({argumentTypes}){qualifier}>({target}){extra}>(*scope, channel, \"{operation.Route}\", {{{argumentNames}}});"
+                : $"EngineMethod<static_cast<{cppResult} ({operation.Scope}::*)({argumentTypes}){(isConst ? " const" : "")}{qualifier}>({target}){extra}>(*scope, channel, \"{operation.Route}\", [&channel]({receiverParameter}) {{ return {receiver}; }}, {{{argumentNames}}});";
             var cpp = $$$"""
                 {{{Marker}}}
-                #include "bindings/form_receiver.h"
+                #include "bindings/engine_method.h"
                 #include "components.h"
                 #include <memory>
 
@@ -217,27 +220,24 @@ internal static class BindingProgram
                 const ComponentRegistration component({"binding.{{{operation.Route}}}",
                     [](Channel& channel, const std::filesystem::path&) {
                         auto scope = std::make_unique<RegistrationScope>(channel);
-                        Method<static_cast<{{{operation.Result}}} ({{{operation.Scope}}}::*)({{{argumentTypes}}}){{{qualifier}}}>(&{{{operation.Scope}}}::{{{operation.Name}}}){{{extra}}}>(
-                            *scope, "{{{operation.Route}}}", [&channel](const DataValue& value) {
-                                return ResolveForm<{{{operation.Scope}}}>(channel, value);
-                            }, { {{{argumentNames}}} });
+                        {{{invocation}}}
                         registrations = std::move(scope);
                     },
                     [] { registrations.reset(); }});
 
                 }
                 }
-                """.Replace("}, {  });", "}, {});", StringComparison.Ordinal)
-                    .Replace("}, { " + argumentNames + " });", "}, {" + argumentNames + "});", StringComparison.Ordinal);
+                """;
             output.Add($"{operation.Module}/{operation.Sdk}", Normalize(cpp));
         }
 
         var payloads = new HashSet<(string, string)>();
         foreach (var entry in manifest.Events)
         {
-            if (entry.Implementation != "generated-signal" || !Identifier(entry.Module) || !Identifier(entry.Sdk) ||
+            if (entry.Implementation is not ("generated-signal" or "generated-lazy-signal") || !Identifier(entry.Module) || !Identifier(entry.Sdk) ||
                 !QualifiedNativeName(entry.Name) || !QualifiedNativeName(entry.Source) ||
                 !Route(entry.Route) || !routes.Add(entry.Route) || !sdkTypes.Add((entry.Module, entry.Sdk)) ||
+                (entry.Implementation == "generated-lazy-signal" && !routes.Add(entry.Route + ".enable")) ||
                 !payloads.Add((entry.Name, entry.Header)) ||
                 (events is not null && !events.Any(candidate => candidate.Name == entry.Name && candidate.Header == entry.Header &&
                     candidate.Sources.Any(source => source.Declaration == entry.Source))))
@@ -254,6 +254,36 @@ internal static class BindingProgram
                 method.Signature.EndsWith(" *()", StringComparison.Ordinal)))
             {
                 throw new InvalidOperationException($"Event source is not a supported static accessor: {entry.Source}");
+            }
+            if (entry.Implementation == "generated-lazy-signal")
+            {
+                var lazy = $$$"""
+                    {{{Marker}}}
+                    #include "bindings/static_signal.h"
+                    #include "components.h"
+
+                    namespace f4forge::bindings::generated_{{{entry.Module}}}_{{{entry.Sdk}}} {
+                    namespace {
+
+                    using Event = {{{entry.Name}}};
+                    StaticSignal<Event, static_cast<RE::BSTEventSource<Event> *(*)()>(&{{{entry.Source}}})>
+                        signal("{{{entry.Route}}}", "{{{entry.Route}}}.enable");
+
+                    const ComponentRegistration component({"binding.{{{entry.Route}}}.enable",
+                        [](Channel& channel, const std::filesystem::path&) { signal.Start(channel); },
+                        [] { signal.Stop(); }});
+
+                    const game_events::AdapterRegistration adapter({"binding.{{{entry.Route}}}",
+                        [](game_events::Runtime& runtime, const game_events::Message& message) {
+                            signal.OnMessage(runtime, message);
+                        },
+                        [] { signal.Detach(); }});
+
+                    }
+                    }
+                    """;
+                output.Add($"{entry.Module}/{entry.Sdk}", Normalize(lazy));
+                continue;
             }
             var cpp = $$$"""
                 {{{Marker}}}
