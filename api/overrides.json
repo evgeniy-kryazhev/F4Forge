@@ -1,0 +1,12 @@
+{
+  "methods": {
+    "RE::Actor::SetSneaking": {
+      "parameterNames": [
+        "Sneaking"
+      ]
+    }
+  },
+  "eventSources": {},
+  "excludedMethods": {},
+  "excludedEvents": {}
+}
