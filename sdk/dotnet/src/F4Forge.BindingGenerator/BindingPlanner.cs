@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -208,8 +208,15 @@ internal static class BindingPlanner
         return char.ToUpperInvariant(value[0]) + value[1..];
     }
 
-    private static string Hash(string value) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)))[..12];
+    private static string Hash(string value)
+    {
+        // Stable, non-cryptographic declaration identifier. Duplicate routes
+        // are rejected by the emitter rather than silently colliding.
+        var hash = 14695981039346656037UL;
+        foreach (var octet in Encoding.UTF8.GetBytes(value))
+            hash = unchecked((hash ^ octet) * 1099511628211UL);
+        return hash.ToString("X16", CultureInfo.InvariantCulture);
+    }
 
     private static string SnakeCase(string name) =>
         Regex.Replace(Regex.Replace(name, "([A-Z]+)([A-Z][a-z])", "$1_$2"), "([a-z0-9])([A-Z])", "$1_$2")
