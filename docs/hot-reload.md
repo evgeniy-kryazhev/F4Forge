@@ -35,8 +35,11 @@ In development mode each candidate generation receives a private directory under
 `%TEMP%/F4Forge/Shadow/`. The loader copies DLLs, PDBs, dependency manifests and
 runtime configuration metadata from the deployment directory and its descendants.
 It retains the relative layout and verifies the hashes of the source and copied
-files. The entry assembly and dependencies are resolved from that copy, not
-mapped from the original DLLs. Adjacent native dependencies can also be loaded
+files. The entry assembly and deployed private dependencies are resolved from that copy, not
+mapped from the original DLLs. The SDK and framework assemblies remain shared. Source
+files are opened briefly with read, write and delete sharing for fingerprinting and copying;
+no persistent file handle is kept. Publishing via atomic rename is recommended for builds
+that require exclusive access to their output files. Adjacent native dependencies can also be loaded
 from the shadow directory. System libraries may still resolve through the normal
 runtime search path. Do not explicitly load native DLLs from original paths if
 you want them to remain replaceable.
@@ -45,8 +48,8 @@ you want them to remain replaceable.
 deployment path. Assets, settings and saves are not copied. Use a dedicated
 directory for each plugin; changing a deployment file affects plugin DLLs in
 that directory and ancestor deployment directories. Identical file contents do
-not trigger a reload. The watcher rescans periodically to recover missed
-filesystem events and uses a 750 ms quiet period.
+not trigger a reload. The watcher rescans every five seconds when idle to recover missed
+filesystem events and requires a stable snapshot across a 750 ms quiet period.
 
 After a successful unload the old shadow directory is removed. If cleanup or
 collection cannot be verified, the old generation's shadow files are retained.

@@ -85,7 +85,16 @@ internal sealed class PluginHotReload : IDisposable
         {
             while (!token.IsCancellationRequested)
             {
-                await _wake.WaitAsync(TimeSpan.FromSeconds(1), token).ConfigureAwait(false);
+                // Do not repeatedly open every DLL while idle or while a build
+                // is actively writing. Missed notifications are still recovered
+                // by a periodic content scan.
+                var signaled = await _wake.WaitAsync(candidate is null
+                    ? TimeSpan.FromSeconds(5) : QuietPeriod, token).ConfigureAwait(false);
+                if (signaled)
+                {
+                    await Task.Delay(QuietPeriod, token).ConfigureAwait(false);
+                    _wake.Wait(0);
+                }
                 try
                 {
                     var current = PluginFiles.Capture(_root);
@@ -160,7 +169,7 @@ internal sealed class PluginHotReload : IDisposable
                 return;
             }
             catch (Exception exception) when (attempt < 3 &&
-                exception is IOException or UnauthorizedAccessException)
+                (exception is IOException or UnauthorizedAccessException))
             {
                 await Task.Delay(250, token).ConfigureAwait(false);
             }

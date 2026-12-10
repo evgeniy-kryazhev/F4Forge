@@ -104,16 +104,16 @@ public sealed partial class PluginDiscoveryTests : IDisposable
         await WaitUntilAsync(() => CanOpenExclusively(native));
         var assembly = Path.Combine(directory, "Fixture.dll");
         await WaitUntilAsync(() => CanOpenExclusively(assembly));
-        File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixture.dll"), assembly, overwrite: true);
+        ReplaceAssembly(assembly);
         File.WriteAllText(Path.Combine(directory, "Fixture.pdb"), "deployment one");
-        await WaitUntilAsync(() => DifferentGeneration(first));
+        await WaitUntilAsync(() => loader.Count == 1 && DifferentGeneration(first));
         var second = _channel.Call<string>("fixture.generation", null);
         Assert.NotEqual(first, second);
         Assert.Contains(first, File.ReadAllLines(Path.Combine(directory, "hot-reload-disposed")));
         Assert.Equal("typed again", _channel.Call<Dictionary<string, string>>("fixture.typed", new { Text = "typed again" })["text"]);
 
         File.WriteAllText(Path.Combine(directory, "Fixture.pdb"), "deployment two");
-        await WaitUntilAsync(() => DifferentGeneration(second));
+        await WaitUntilAsync(() => loader.Count == 1 && DifferentGeneration(second));
         Assert.Contains(second, File.ReadAllLines(Path.Combine(directory, "hot-reload-disposed")));
         Assert.Equal(1, loader.Count);
         Assert.Empty(errors);
@@ -134,8 +134,8 @@ public sealed partial class PluginDiscoveryTests : IDisposable
         Assert.Equal(first, _channel.Call<string>("fixture.generation", null));
         Assert.False(File.Exists(Path.Combine(directory, "hot-reload-disposed")));
 
-        File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixture.dll"), assembly, overwrite: true);
-        await WaitUntilAsync(() => DifferentGeneration(first));
+        ReplaceAssembly(assembly);
+        await WaitUntilAsync(() => loader.Count == 1 && DifferentGeneration(first));
     }
 
     [Fact]
@@ -195,6 +195,48 @@ public sealed partial class PluginDiscoveryTests : IDisposable
             PluginFiles.DeleteShadow(shadow, _ => { });
         }
         Assert.False(Directory.Exists(shadow));
+    }
+
+    [Fact]
+    public async Task WatcherDiscoversNewPluginsAndRemovesDeletedPlugins()
+    {
+        Directory.CreateDirectory(_root);
+        var errors = new ConcurrentQueue<string>();
+        await using var loader = new PluginLoader(_channel, _channel, _channel.Serializer, errors.Enqueue, hotReload: true);
+        loader.LoadDirectory(_root);
+        Assert.Equal(0, loader.Count);
+
+        var directory = DeployFixture("Added");
+        await WaitUntilAsync(() => loader.Count == 1);
+        Assert.Equal(directory, _channel.Call<string>("fixture.directory", null));
+
+        File.Delete(Path.Combine(directory, "Fixture.dll"));
+        await WaitUntilAsync(() => loader.Count == 0);
+        await WaitUntilAsync(() =>
+        {
+            try
+            {
+                _channel.Call<string>("fixture.directory", null);
+                return false;
+            }
+            catch (MessageException error)
+            {
+                return error.Code == "method_not_found";
+            }
+        });
+
+        ReplaceAssembly(Path.Combine(directory, "Fixture.dll"));
+        await WaitUntilAsync(() => loader.Count == 1);
+        Assert.Equal(directory, _channel.Call<string>("fixture.directory", null));
+        Assert.Empty(errors);
+    }
+
+    private static void ReplaceAssembly(string path)
+    {
+        // Publish via rename so no observer sees an incompletely written PE.
+        var staged = path + ".staged";
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixture.dll"), staged, overwrite: true);
+        File.Move(staged, path, overwrite: true);
     }
 
     private bool DifferentGeneration(string previous)
