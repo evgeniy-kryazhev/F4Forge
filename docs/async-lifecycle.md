@@ -116,8 +116,9 @@ context.Subscribe<SaveLoadedEvent>(async (notification, cancellationToken) =>
 });
 ```
 
-On the game thread, the block runs immediately; otherwise, it runs through F4SE's
-`AddTask`. The result or exception is returned through `Task`; continuations do not
+On the game thread, the block runs immediately; otherwise, F4Forge posts it to the
+Fallout 4 window's message queue after verifying that the window belongs to the
+game thread. The result or exception is returned through `Task`; continuations do not
 run inside the native completion callback. Cancellation before the block starts prevents
 execution; a block that has already started is not interrupted. The supplied block must be synchronous:
 do not pass an asynchronous lambda to `RunAsync`.

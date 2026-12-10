@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../game_events/runtime.h"
+#include "../threading/game_thread.h"
 #include <F4SE/F4SE.h>
 #include <RE/Fallout.h>
 
@@ -8,8 +9,7 @@ namespace f4forge::extensions
 {
 inline void RequireGameThread()
 {
-    const auto* main = RE::Main::GetSingleton();
-    if (main == nullptr || main->threadID != REX::W32::GetCurrentThreadId())
+    if (!threading::IsGameThread())
     {
         throw std::runtime_error("This operation requires the game thread.");
     }
@@ -28,13 +28,6 @@ inline DataValue Call(Channel& channel, const std::string& method, const DataVal
 
 inline void Queue(std::function<void()> action)
 {
-    const auto* tasks = F4SE::GetTaskInterface();
-    if (tasks == nullptr)
-    {
-        throw std::runtime_error("F4SE task interface is unavailable.");
-    }
-    tasks->AddTask([action = std::move(action)] {
-        game_events::Host().Invoke(action);
-    });
+    threading::Queue(std::move(action));
 }
 } // namespace f4forge::extensions

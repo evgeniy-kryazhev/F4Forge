@@ -56,7 +56,7 @@ if (quest is not null)
 }
 ```
 
-Retrieving a form through `GameObjects.Query` requires the game thread; use `GameThread.RunAsync` to schedule the lookup. The Papyrus client itself queues dispatch and result conversion through F4SE and can be called from any managed thread. Custom scripts must already be attached to the form; the bridge does not attach them automatically. A native form representation, such as `Actor` or `Quest`, can be created through the standard VM mechanism.
+Retrieving a form through `GameObjects.Query` requires the game thread; use `GameThread.RunAsync` to schedule the lookup. The Papyrus client can be called from any managed thread and uses the shared game-thread dispatcher for submission and result conversion. Custom scripts must already be attached to the form; the bridge does not attach them automatically. A native form representation, such as `Actor` or `Quest`, can be created through the standard VM mechanism.
 
 Properties are read and modified through the VM, preserving getter/setter behavior. Direct writes to internal variables and subscriptions to other mods' custom events are not included in this release. For America Rising 2, obtain file, form, script, and function names from the resources of the specific installed version; the core contains no special AR2 names.
 

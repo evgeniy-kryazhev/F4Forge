@@ -28,6 +28,26 @@ F4Forge targets Windows x64, C++23, .NET 10, and F4SE.
 - Native tests live in `native/src/tests/`; managed tests and fixtures live in
   `tests/dotnet/`. Build artifacts belong in ignored `build/`, `bin/`, and `obj/` directories.
 
+## Game-Thread Dispatch — Required
+
+`native/src/modules/threading/` owns game-thread identification and dispatch for
+the entire framework. Native modules must use `threading::IsGameThread()` or
+`extensions::RequireGameThread()` to check the calling thread, and `threading::Queue()`
+or `extensions::Queue()` to defer work to the game thread. Managed plugins must use
+`GameThread.RunAsync` for game-thread work unless the SDK operation already
+dispatches internally. Pass a synchronous delegate to `GameThread.RunAsync`.
+
+Do not use F4SE `AddTask`, `AddUITask`, or module-local queues as substitutes for
+the shared dispatcher. A callback's source does not prove thread affinity.
+The dispatcher must verify that the target window belongs to the current
+process and the engine's game thread before posting, and verify the receiving
+thread before executing work.
+
+Cancel ordinary queued work that has not started at shutdown. Tasks from an
+earlier framework generation must never start in a later one. Use
+`threading::QueueCleanup()` only for cleanup that can outlive the framework
+and retains no channel, SDK, plugin, or managed callback state.
+
 ## Extension Rule — User Approval Required
 
 Add new methods and features through new files, self-registering components, and SDK
