@@ -20,8 +20,8 @@ bindings::Method<static_cast<std::int16_t (RE::Actor::*)()>(&RE::Actor::GetLevel
     }, {});
 ```
 
-See [GetActorLevel.cpp](../native/src/modules/actors/generated/GetActorLevel.cpp) for the complete
-self-registering module. The SDK exposes it as
+The generator wraps this registration in a self-registering component.
+The SDK exposes it as
 `context.Messages.Query(new GetActorLevel(actor))` in
 `F4Forge.Net.Actors.Queries`, on the game thread.
 
@@ -91,9 +91,11 @@ the Markdown generator. The reviewed [manifest](../api/bindings.json) is
 the only input selecting which native declarations to expose. Exact header,
 scope, name and signature must match the live AST inventory. The generator
 checks duplicate routes, supported types and the explicit game-world-form
-policy. It emits C++ handlers under the owning feature's generated directories.
-The managed SDK uses a separate incremental Roslyn source generator over
-the same manifest. Source discovery for native modules is unchanged.
+policy. It emits C++ handlers into eight deterministic translation units under
+`build/generated/native/`. The managed SDK uses a separate incremental
+Roslyn source generator over the same manifest. Neither generated C++
+nor generated C# sources are committed. The handwritten native module
+source discovery is unchanged.
 
 ```powershell
 dotnet run --project sdk/dotnet/src/F4Forge.BindingGenerator -c Release -- .
@@ -101,15 +103,26 @@ dotnet run --project sdk/dotnet/src/F4Forge.BindingGenerator -c Release -- . --c
 dotnet run --project sdk/dotnet/src/F4Forge.BindingGenerator -c Release -- . --self-test
 ```
 
-Generation requires the same configured Windows C++ dependencies as the
-existing API inventory. Only generated C++ sources are checked into source control for now;
-normal builds need not run Clang. Generated C# sources are never checked
-in or written to the SDK source tree. The check command rejects stale or missing native outputs, and both
-modes reject orphaned generated files, including obsolete managed outputs. The generator does
-not overwrite handwritten files. Generated output is deterministic. The
-coverage report at `build/api/binding-coverage.json` labels reviewed generated
-declarations and unclassified ones; it is not a complete inventory of
-handwritten implementations or in-game verification.
+A normal `xmake` build runs the `F4Forge.NativeBindings` fenced dependency
+before compiling the host. It invokes the CLI with `--emit`, which uses the
+reviewed manifest without loading Clang or requiring a separate generation
+command. The fixed shard filenames are registered even on a clean checkout;
+each binding has a unique namespace. Stable hashing distributes bindings
+over the shards and unchanged contents are not rewritten. Removing a
+manifest entry replaces the affected shard rather than leaving old sources.
+
+The full generator command validates the manifest against the live AST
+and writes the ignored coverage report at `build/api/binding-coverage.json`.
+It requires the same Windows C++ dependencies as the existing API inventory.
+The `--check` command performs the same AST validation and compares the
+expected shards with existing build outputs. The C++ compiler independently
+checks the exact target types in a normal build. All generated files are
+ignored by Git; the generator refuses to overwrite handwritten sources
+or allow legacy generated files in the source tree.
+
+The coverage report labels reviewed generated declarations and unclassified
+ones; it is not a complete inventory of handwritten implementations or
+in-game verification.
 
 The initial manifest demonstrates scalar form methods with zero or more
 primitive parameters, const and virtual member functions, a query and a
@@ -178,6 +191,6 @@ dotnet build sdk/dotnet/src/F4Forge.Net -c Release -p:EmitCompilerGeneratedFiles
 The generated contracts remain part of F4Forge.Net.dll and reuse its
 existing operation and event contracts. The generator is a build-time
 dependency only. The native CLI retains the live AST validation and
-coverage reporting; it no longer emits any C# source files. Moving
-generated C++ to the ignored build directory requires a separate native
-build-rule integration in the root xmake.lua.
+coverage reporting; it no longer emits any C# source files. The native
+build rule in root xmake.lua generates C++ only in the ignored build
+directory before compiling the host.
