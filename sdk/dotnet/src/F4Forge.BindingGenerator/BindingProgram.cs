@@ -153,7 +153,7 @@ internal static class BindingProgram
             var qualifier = operation.IsConst ? " const" : "";
             var managedParams = string.Concat(operation.Parameters.Select(parameter => $", {Type(parameter.Type)} {parameter.Name}"));
             var managedArgs = string.Concat(operation.Parameters.Select(parameter => $", {parameter.Name}"));
-            var cpp = $$$$"""
+            var cpp = $$$"""
                 {{{Marker}}}
                 #include "../../bindings/form_receiver.h"
                 #include "components.h"
@@ -179,7 +179,7 @@ internal static class BindingProgram
                 }
                 """.Replace("}, {  });", "}, {});", StringComparison.Ordinal)
                     .Replace("}, { " + argumentNames + " });", "}, {" + argumentNames + "});", StringComparison.Ordinal);
-            var csharp = $$$$"""
+            var csharp = $$$"""
                 {{{Marker}}}
                 using F4Forge.Net.Objects;
                 using F4Forge.Net.Operations;
