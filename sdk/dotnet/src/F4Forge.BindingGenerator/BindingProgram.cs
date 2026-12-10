@@ -166,7 +166,7 @@ internal static class BindingProgram
                 #include "components.h"
                 #include <memory>
 
-                namespace f4forge::bindings::generated_{{{entry.Module}}}_{{{entry.Sdk}}} {
+                namespace f4forge::bindings::generated_{{{operation.Module}}}_{{{operation.Sdk}}} {
                 namespace {
 
                 std::unique_ptr<RegistrationScope> registrations;
@@ -216,7 +216,7 @@ internal static class BindingProgram
                 {{{Marker}}}
                 #include "bindings/engine_event.h"
 
-                namespace f4forge::bindings {
+                namespace f4forge::bindings::generated_{{{entry.Module}}}_{{{entry.Sdk}}} {
                 namespace {
 
                 using Event = {{{entry.Name}}};
