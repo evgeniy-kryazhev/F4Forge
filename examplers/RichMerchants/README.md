@@ -5,6 +5,7 @@ This F4Forge example tops up 76 persistent merchant containers defined in
 the difference between the existing balance and the configured minimum.
 Containers already above the minimum are left alone. Normal trading and restocks
 continue; the minimum is applied again on the next game or save load.
+The example uses F4Forge's native inventory operations and does not call Papyrus.
 
 ## Build and install
 
@@ -15,7 +16,8 @@ dotnet build examplers/RichMerchants/RichMerchants.csproj -c Release
 ```
 
 Copy `examplers/RichMerchants/bin/Release/net10.0/RichMerchants.dll` to
-`Data/F4ForgeNet/RichMerchants/` in an installation with F4Forge. The host
+`Data/F4ForgeNet/RichMerchants/` in an installation with a F4Forge build that
+includes the native inventory operations. The host
 provides `F4Forge.Net.dll`; only the plugin DLL needs to be copied.
 
 In Dear Modding UI, open **RichMerchants/RichMerchants → Settings** and set

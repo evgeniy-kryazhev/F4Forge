@@ -1,11 +1,11 @@
 using F4Forge.Configuration;
 using F4Forge.Net.Game.Events;
+using F4Forge.Net.Inventory.Commands;
+using F4Forge.Net.Inventory.Queries;
 using F4Forge.Net.Logging;
-using F4Forge.Net.Messaging;
 using F4Forge.Net.Objects;
 using F4Forge.Net.Objects.Queries;
 using F4Forge.Net.Operations;
-using F4Forge.Net.Papyrus;
 using F4Forge.Net.Plugins;
 using F4Forge.Net.Saves.Events;
 using F4Forge.Net.Threading;
@@ -42,10 +42,9 @@ public sealed class RichMerchantsPlugin : IPlugin
             new ConfigDescription("Minimum caps per merchant container after starting or loading a game. Set to 0 to disable.",
                 new AcceptableValueRange<int>(0, 50_000)));
         var gameThread = new GameThread(context);
-        var papyrus = new GamePapyrus(context);
 
         Task RefreshAsync(CancellationToken token) =>
-            TopUpAsync(context, gameThread, papyrus, minimumCaps, token);
+            TopUpAsync(context, gameThread, minimumCaps, token);
 
         context.Subscribe<NewGameEvent>((_, token) => RefreshAsync(token));
         context.Subscribe<SaveLoadedEvent>((loaded, token) =>
@@ -53,7 +52,7 @@ public sealed class RichMerchantsPlugin : IPlugin
         return Task.CompletedTask;
     }
 
-    private async Task TopUpAsync(PluginContext context, GameThread gameThread, GamePapyrus papyrus,
+    private async Task TopUpAsync(PluginContext context, GameThread gameThread,
         ConfigEntry<int> minimumCaps, CancellationToken cancellationToken)
     {
         await _refreshGate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -64,75 +63,8 @@ public sealed class RichMerchantsPlugin : IPlugin
             {
                 return;
             }
-            var (caps, containers) = await gameThread.RunAsync(() => ResolveContainers(context), cancellationToken)
+            await gameThread.RunAsync(() => TopUp(context, target, cancellationToken), cancellationToken)
                 .ConfigureAwait(false);
-            if (caps is null)
-            {
-                context.LogWarning("Could not resolve Caps001 in Fallout4.esm.");
-                return;
-            }
-
-            var toppedUp = 0;
-            var alreadyAtMinimum = 0;
-            var unreadable = 0;
-            var unconfirmed = 0;
-            var lowestBalance = int.MaxValue;
-            var highestBalance = 0;
-            string? firstValidRead = null;
-            string? firstInvalidRead = null;
-            string? firstUnconfirmedTopUp = null;
-            foreach (var container in containers)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var inventory = papyrus.Object(container, "ObjectReference");
-                var balance = await CallInventoryAsync(papyrus, inventory, "GetItemCount", [caps], cancellationToken)
-                    .ConfigureAwait(false);
-                if (balance.Kind != "int" || balance.Integer < 0)
-                {
-                    unreadable++;
-                    firstInvalidRead ??= $"{container.FormId:X8}: {DescribeBalance(balance)}";
-                    continue;
-                }
-
-                lowestBalance = Math.Min(lowestBalance, balance.Integer);
-                highestBalance = Math.Max(highestBalance, balance.Integer);
-                firstValidRead ??= $"{container.FormId:X8}: {balance.Integer}";
-                if (balance.Integer >= target)
-                {
-                    alreadyAtMinimum++;
-                    continue;
-                }
-
-                await CallInventoryAsync(papyrus, inventory, "AddItem", [caps, target - balance.Integer, true], cancellationToken)
-                    .ConfigureAwait(false);
-                var updated = await CallInventoryAsync(papyrus, inventory, "GetItemCount", [caps], cancellationToken)
-                    .ConfigureAwait(false);
-                if (updated.Kind == "int" && updated.Integer >= target)
-                {
-                    toppedUp++;
-                }
-                else
-                {
-                    unconfirmed++;
-                    firstUnconfirmedTopUp ??=
-                        $"{container.FormId:X8}: before {balance.Integer}, after {DescribeBalance(updated)}";
-                }
-            }
-            var balanceRange = firstValidRead is null
-                ? "unavailable"
-                : $"{lowestBalance}–{highestBalance} (first: {firstValidRead})";
-            context.LogInfo($"Topped up {toppedUp} of {containers.Count} merchant containers to {target} caps. " +
-                $"Already at minimum: {alreadyAtMinimum}. Starting balance range: {balanceRange}.");
-            if (unreadable != 0)
-            {
-                context.LogWarning($"GetItemCount returned an invalid cap balance for {unreadable} merchant containers " +
-                    $"(first: {firstInvalidRead}).");
-            }
-            if (unconfirmed != 0)
-            {
-                context.LogWarning($"Could not confirm {unconfirmed} merchant top-ups after AddItem " +
-                    $"(first: {firstUnconfirmedTopUp}).");
-            }
         }
         finally
         {
@@ -140,21 +72,71 @@ public sealed class RichMerchantsPlugin : IPlugin
         }
     }
 
-    private static string DescribeBalance(PapyrusValue balance) =>
-        balance.Kind == "int" ? balance.Integer.ToString() : $"Papyrus returned '{balance.Kind}'";
-
-    private static async Task<PapyrusValue> CallInventoryAsync(GamePapyrus papyrus, PapyrusObject inventory,
-        string function, object?[] arguments, CancellationToken cancellationToken)
+    private static void TopUp(PluginContext context, int target, CancellationToken cancellationToken)
     {
-        try
+        var (caps, containers) = ResolveContainers(context);
+        if (caps is null)
         {
-            return await papyrus.CallAsync(inventory, function, arguments, cancellationToken).ConfigureAwait(false);
+            context.LogWarning("Could not resolve Caps001 in Fallout4.esm.");
+            return;
         }
-        catch (MessageException exception) when (!cancellationToken.IsCancellationRequested)
+
+        var toppedUp = 0;
+        var alreadyAtMinimum = 0;
+        var unreadable = 0;
+        var unconfirmed = 0;
+        var lowestBalance = uint.MaxValue;
+        var highestBalance = 0U;
+        string? firstValidRead = null;
+        uint? firstUnreadable = null;
+        string? firstUnconfirmedTopUp = null;
+        foreach (var container in containers)
         {
-            throw new InvalidOperationException(
-                $"Papyrus ObjectReference.{function} failed for merchant container {inventory.FormId:X8} " +
-                $"[{exception.Code}]: {exception.Message}", exception);
+            cancellationToken.ThrowIfCancellationRequested();
+            var query = new GetItemCount(container, caps);
+            if (context.Messages.Query(query) is not uint balance)
+            {
+                unreadable++;
+                firstUnreadable ??= container.FormId;
+                continue;
+            }
+
+            lowestBalance = Math.Min(lowestBalance, balance);
+            highestBalance = Math.Max(highestBalance, balance);
+            firstValidRead ??= $"{container.FormId:X8}: {balance}";
+            if (balance >= target)
+            {
+                alreadyAtMinimum++;
+                continue;
+            }
+
+            context.Messages.Execute(new AddItem(container, caps, target - (int)balance));
+            var updated = context.Messages.Query(query);
+            if (updated >= target)
+            {
+                toppedUp++;
+            }
+            else
+            {
+                unconfirmed++;
+                firstUnconfirmedTopUp ??=
+                    $"{container.FormId:X8}: before {balance}, after {updated?.ToString() ?? "unavailable"}";
+            }
+        }
+        var balanceRange = firstValidRead is null
+            ? "unavailable"
+            : $"{lowestBalance}–{highestBalance} (first: {firstValidRead})";
+        context.LogInfo($"Topped up {toppedUp} of {containers.Count} merchant containers to {target} caps. " +
+            $"Already at minimum: {alreadyAtMinimum}. Starting balance range: {balanceRange}.");
+        if (unreadable != 0)
+        {
+            context.LogWarning($"Could not read the cap balance for {unreadable} merchant containers " +
+                $"(first: {firstUnreadable:X8}).");
+        }
+        if (unconfirmed != 0)
+        {
+            context.LogWarning($"Could not confirm {unconfirmed} merchant top-ups after AddItem " +
+                $"(first: {firstUnconfirmedTopUp}).");
         }
     }
 

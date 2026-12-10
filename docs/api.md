@@ -11211,7 +11211,7 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 - [ ] `AddInventoryItem` — `void (TESBoundObject *, BSTSmartPointer<ExtraDataList>, std::uint32_t, TESObjectREFR *, const INSTANCE_FILTER *, TESObjectREFR *)`
 - [ ] `AddKeyword` — `void (BGSKeyword *)`
 - [ ] `AddLockChange` — `void ()`
-- [ ] `AddObjectToContainer` — `virtual void (TESBoundObject *, BSTSmartPointer<ExtraDataList>, std::int32_t, TESObjectREFR *, ITEM_REMOVE_REASON)`
+- [x] `AddObjectToContainer` — `virtual void (TESBoundObject *, BSTSmartPointer<ExtraDataList>, std::int32_t, TESObjectREFR *, ITEM_REMOVE_REASON)`
 - [ ] `AddWornItem` — `virtual bool (TESBoundObject *, BSTSmartPointer<ExtraDataList>, std::int32_t, bool, BGSEquipIndex)`
 - [ ] `AddWornOutfitImpl` — `virtual void (BGSOutfit *, bool)`
 - [ ] `AdjustItemWeight` — `virtual float (TESBoundObject &, const BGSInventoryItem::Stack &, float, bool *)`
@@ -11274,7 +11274,7 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 - [ ] `GetHandle` — `ObjectRefHandle ()`
 - [ ] `GetHasOwner` — `bool ()`
 - [ ] `GetInventoryObjectCount` — `std::uint32_t (const TESBoundObject *)`
-- [ ] `GetItemCount` — `bool (uint32_t &, TESForm *, bool)`
+- [x] `GetItemCount` — `bool (uint32_t &, TESForm *, bool)`
 - [ ] `GetLinearVelocity` — `virtual void (NiPoint3 &) const`
 - [ ] `GetLinkedRef` — `TESObjectREFR *(BGSKeyword *)`
 - [ ] `GetLock` — `REFR_LOCK *()`
