@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <AssemblyName>F4Forge.BindingGenerator</AssemblyName>
+        <OutputType>Exe</OutputType>
+        <StartupObject>F4Forge.GeneratorApi.BindingProgram</StartupObject>
+        <GenerateDocumentationFile>false</GenerateDocumentationFile>
+        <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="ClangSharp" Version="21.1.8.4" />
+        <ProjectReference Include="../F4Forge.Net/F4Forge.Net.csproj" />
+        <Compile Include="../F4Forge.GeneratorApi/*.cs" Link="Inventory/%(Filename)%(Extension)" />
+    </ItemGroup>
+</Project>
