@@ -82,7 +82,9 @@
             "header": "T/TerminalHacked.h",
             "source": "RE::TerminalHacked::GetEventSource",
             "route": "game.terminal.hacked",
-            "implementation": "manual"
+            "implementation": "generated-signal",
+            "module": "Terminal",
+            "sdk": "TerminalHackedEvent"
         }
     ]
 }
