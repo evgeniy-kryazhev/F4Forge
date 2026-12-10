@@ -12,7 +12,7 @@ belong to their game subsystems. All payloads use the channel's `IDataSerializer
 | Player movement | `native/src/modules/player/events/` | `F4Forge.Net.Player.Events` / `Player/Events/` |
 | Menus and UI | `native/src/modules/ui/events/` | `F4Forge.Net.UI.Events` / `UI/Events/` |
 
-The SDK paths above are relative to `sdk/dotnet/F4Forge.Net/`. Each notification
+The SDK paths above are relative to `sdk/dotnet/src/F4Forge.Net/`. Each notification
 implements `IGameEvent` and declares its stable `EventName`. All subsystems use
 the same three `context.Subscribe<TEvent>(handler)` overloads.
 

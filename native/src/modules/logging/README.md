@@ -25,7 +25,7 @@ the actual save folder is supplied by F4SE. Logger filtering still applies.
 Logging is synchronous and follows the lifetime of the plugin's message channel.
 
 For another feature, add its native component under `native/src/modules/<feature>/`
-and a typed SDK extension under `sdk/dotnet/F4Forge.Net/<Feature>/`. Use a unique
+and a typed SDK extension under `sdk/dotnet/src/F4Forge.Net/<Feature>/`. Use a unique
 method name. Register in Start and remove the registration in Stop. Run `xmake f`
 after adding native files. Each feature owns its validation and implementation.
 

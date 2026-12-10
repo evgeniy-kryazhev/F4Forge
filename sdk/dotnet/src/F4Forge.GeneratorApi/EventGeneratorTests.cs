@@ -6,7 +6,7 @@ internal static class EventGeneratorTests
 {
     internal static void Run(string root)
     {
-        var fixtureDirectory = Path.Combine(root, "sdk/dotnet/tools/F4Forge.GeneratorApi/fixtures");
+        var fixtureDirectory = Path.Combine(root, "sdk/dotnet/src/F4Forge.GeneratorApi/fixtures");
         var (methods, nativeEvents) = Program.ReadApi(Path.Combine(fixtureDirectory, "EventFixture.h"),
             ["-x", "c++", "-std=c++23", "--target=x86_64-pc-windows-msvc"], fixtureDirectory);
         string[] expected =

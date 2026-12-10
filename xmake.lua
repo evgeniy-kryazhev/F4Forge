@@ -51,9 +51,9 @@ target("F4Forge.Net")
     set_kind("phony")
     set_policy("build.fence", true)
     on_build(function()
-        os.vrunv("dotnet", {"build", "sdk/dotnet/F4Forge.Net/F4Forge.Net.csproj", "-c", "Release"})
+        os.vrunv("dotnet", {"build", "sdk/dotnet/src/F4Forge.Net/F4Forge.Net.csproj", "-c", "Release"})
         os.mkdir("build/bin")
-        os.cp("sdk/dotnet/F4Forge.Net/bin/Release/net10.0/F4Forge.Net.dll", "build/bin/")
+        os.cp("sdk/dotnet/src/F4Forge.Net/bin/Release/net10.0/F4Forge.Net.dll", "build/bin/")
 
         -- The resource compiler does not track the binary named in an RCDATA entry.
         local assembly = "build/bin/F4Forge.Net.dll"

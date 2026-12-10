@@ -1,0 +1,4 @@
+<Solution>
+    <Project Path="src/F4Forge.Net/F4Forge.Net.csproj" />
+    <Project Path="src/F4Forge.GeneratorApi/F4Forge.GeneratorApi.csproj" />
+</Solution>

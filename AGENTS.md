@@ -14,9 +14,10 @@ F4Forge targets Windows x64, C++23, .NET 10, and F4SE.
 - `native/src/modules/` contains game features. Native modules register themselves
   with `ComponentRegistration` and start before the SDK loaders in `native/src/loaders/`.
 - `native/lib/commonlibf4/` is an external submodule.
-- `sdk/<language>/` owns each SDK and its plugin-loading policy. `sdk/dotnet/F4Forge.Net/`
-  implements the managed API and plugin loader. The build embeds `F4Forge.Net.dll` in
-  `F4Forge.dll`; `build/bin/F4Forge.Net.dll` is also available for plugin projects to reference.
+- `sdk/<language>/` owns each SDK and its plugin-loading policy. `sdk/dotnet/F4Forge.slnx`
+  contains the managed SDK and API generator. `sdk/dotnet/src/F4Forge.Net/` implements the
+  managed API and plugin loader. The build embeds `F4Forge.Net.dll` in `F4Forge.dll`;
+  `build/bin/F4Forge.Net.dll` is also available for plugin projects to reference.
 - Managed extensions implement `IPlugin` and receive `PluginContext` from
   `F4Forge.Net.Plugins`.
 - Native tests live in `native/src/tests/`; managed tests and fixtures live in
@@ -52,7 +53,7 @@ to existing code.
 
 Keep read-only `IQuery<TResult>` types in the owning subsystem's `Queries/` directory
 and side-effecting `ICommand<TResult>` types in its `Commands/` directory. Keep shared
-contracts, execution, and abstract bases in `sdk/dotnet/F4Forge.Net/Operations/`.
+contracts, execution, and abstract bases in `sdk/dotnet/src/F4Forge.Net/Operations/`.
 Follow the [queries and commands guide](docs/operations.md) when adding SDK operations.
 
 Give channel methods stable route names and define typed notification names
@@ -95,7 +96,7 @@ SDK events by name before plugin discovery.
 
 ## Native API Reference
 
-`sdk/dotnet/tools/F4Forge.GeneratorApi/` produces the [CommonLibF4 API checklist](docs/api.md)
+`sdk/dotnet/src/F4Forge.GeneratorApi/` produces the [CommonLibF4 API checklist](docs/api.md)
 for manual implementation. It generates Markdown only and runs separately from the
 normal build. Mark entries after implementing them; regeneration preserves checked
 entries with unchanged signatures.
@@ -103,8 +104,8 @@ entries with unchanged signatures.
 After configuring the build dependencies, run:
 
 ```powershell
-dotnet run --project sdk/dotnet/tools/F4Forge.GeneratorApi -c Release -- .
-dotnet run --project sdk/dotnet/tools/F4Forge.GeneratorApi -c Release -- . --self-test
+dotnet run --project sdk/dotnet/src/F4Forge.GeneratorApi -c Release -- .
+dotnet run --project sdk/dotnet/src/F4Forge.GeneratorApi -c Release -- . --self-test
 ```
 
 ## Readability and Ownership

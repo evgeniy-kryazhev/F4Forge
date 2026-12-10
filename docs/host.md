@@ -97,7 +97,7 @@ flowchart TD
 | [`native/src/core/`](../native/src/core/) | Shared message and event channels, serializers and component registry |
 | [`native/src/modules/`](../native/src/modules/) | Self-registering game adapters and features |
 | [`native/src/loaders/`](../native/src/loaders/) | SDK hosting |
-| [`sdk/dotnet/F4Forge.Net/`](../sdk/dotnet/F4Forge.Net/) | Managed API, plugin loading and interop |
+| [`sdk/dotnet/src/F4Forge.Net/`](../sdk/dotnet/src/F4Forge.Net/) | Managed API, plugin loading and interop |
 | [`sdk/`](../sdk/) | Language-specific SDKs, each with its own loading policy |
 
 The build embeds `F4Forge.Net.dll` in `F4Forge.dll` and also produces a standalone SDK assembly for plugin developers to reference.
@@ -257,7 +257,7 @@ entries whose signatures are unchanged.
 After configuring the build dependencies, regenerate the reference from the repository root:
 
 ```powershell
-dotnet run --project sdk/dotnet/tools/F4Forge.GeneratorApi -c Release -- .
+dotnet run --project sdk/dotnet/src/F4Forge.GeneratorApi -c Release -- .
 ```
 
 The generator parses the headers using the installed Visual Studio x64 toolset and

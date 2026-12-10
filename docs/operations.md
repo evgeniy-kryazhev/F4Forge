@@ -69,7 +69,7 @@ public sealed record SetInventoryLimit(int Limit) : ICommand<bool>
 Calls: `context.Messages.Query(new GetInventoryCount(ownerId))` and `context.Messages.Execute(new SetInventoryLimit(100))`. Handlers for these methods must be implemented and registered separately in the appropriate module. SDK contracts describe the call but do not implement the game feature.
 
 Keep shared contracts, the executor, and abstract bases in the SDK's root
-[`Operations/`](../sdk/dotnet/F4Forge.Net/Operations/) directory. `FormOperation`
+[`Operations/`](../sdk/dotnet/src/F4Forge.Net/Operations/) directory. `FormOperation`
 checks that a form belongs to the plugin's channel. `ActorValueOperation` adds a check
 that the actor and actor value definition share a session; both `GetActorValue`
 and `SetActorBaseValue` reuse it while declaring their own query or command contract.
