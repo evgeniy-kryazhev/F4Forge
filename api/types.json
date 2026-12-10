@@ -1,11 +1,23 @@
 {
   "bool": "bool",
+  "std::int8_t": "sbyte",
+  "std::uint8_t": "byte",
   "std::int16_t": "short",
   "std::uint16_t": "ushort",
   "std::int32_t": "int",
   "std::uint32_t": "uint",
   "std::int64_t": "long",
   "std::uint64_t": "ulong",
+  "std::size_t": "ulong",
   "float": "float",
-  "double": "double"
+  "double": "double",
+  "int": "int",
+  "unsigned int": "uint",
+  "int32_t": "int",
+  "uint32_t": "uint",
+  "TESFormID": "uint",
+  "BSFixedString": "string",
+  "NiPoint3": "Position",
+  "std::string": "string",
+  "std::string_view": "string"
 }
