@@ -28,8 +28,7 @@ public:
             }
             RequireWorld(channel);
             std::lock_guard lock(lifecycle_);
-            sink_.Attach([] { return Source(); });
-            return true;
+            return sink_.Attach([] { return Source(); });
         });
         registrations_ = std::move(scope);
     }
