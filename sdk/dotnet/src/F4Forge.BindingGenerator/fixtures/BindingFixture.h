@@ -11,9 +11,21 @@ struct Actor {
     bool SetReady(bool value);
     bool SetReady(float value);
     bool HasFlag();
+    Actor* GetOther() const noexcept;
+    void SetOther(const Actor& value);
+    void SetCount(int value) noexcept;
     static bool Global();
     void* GetUnsafe();
     bool Internal();
+};
+
+namespace Utilities {
+    bool IsReady(int value);
+}
+
+struct Service {
+    static Service* GetSingleton();
+    bool Test() const;
 };
 
 struct TerminalHacked {
