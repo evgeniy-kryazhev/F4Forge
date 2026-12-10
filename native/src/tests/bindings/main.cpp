@@ -1,5 +1,7 @@
 #include "../../modules/bindings/method.h"
 #include "../../modules/bindings/form_identity.h"
+#include "../../modules/bindings/event_adapter.h"
+#include "../../modules/bindings/value_codecs.h"
 #include <iostream>
 #include <limits>
 #include <memory>
@@ -149,17 +151,97 @@ void FormIdentityTests(Channel& channel)
     Fails(channel, "test.resolve", {{"formId", 4294967296ULL}, {"session", 7}});
 }
 
+enum class Notify { Continue };
+struct TestEvent { int value; };
+struct TestSource;
+struct TestSink {
+    virtual ~TestSink() = default;
+    virtual Notify ProcessEvent(const TestEvent&, TestSource*) = 0;
+};
+struct TestSource {
+    TestSink* sink = nullptr;
+    int attaches = 0;
+    int detaches = 0;
+    void RegisterSink(TestSink* next) { sink = next; ++attaches; }
+    void UnregisterSink(TestSink* previous)
+    {
+        Require(sink == previous, "Wrong sink detached.");
+        sink = nullptr;
+        ++detaches;
+    }
+    void Send(int value)
+    {
+        if (sink != nullptr) {
+            Require(sink->ProcessEvent({value}, this) == Notify::Continue, "Wrong sink decision.");
+        }
+    }
+};
+
+void EventTests(Channel& channel)
+{
+    auto& runtime = game_events::Host();
+    int failures = 0;
+    int received = 0;
+    runtime.Start(channel, [&](std::string_view) { ++failures; });
+    TestSource source;
+    BasicEventAdapter<TestEvent, TestSink, TestSource, Notify::Continue> adapter(
+        "test.event", [](const TestEvent& event) -> std::optional<DataValue> {
+            if (event.value < 0) {
+                throw std::runtime_error("Bad event.");
+            }
+            if (event.value == 0) {
+                return std::nullopt;
+            }
+            return DataValue{{"value", event.value}};
+        });
+    const auto subscription = channel.Events().Subscribe("test.event", [&](const DataValue& data) {
+        received += data.at("value").get<int>();
+    });
+    adapter.Attach([]() -> TestSource* { return nullptr; });
+    adapter.Attach([&] { return &source; });
+    adapter.Attach([&] { return &source; });
+    Require(source.attaches == 1, "Adapter attached twice.");
+    source.Send(4);
+    source.Send(0);
+    source.Send(-1);
+    Require(received == 4 && failures == 1, "Event mapping or error isolation failed.");
+    runtime.Stop();
+    source.Send(2);
+    Require(received == 4, "Stopped runtime accepted an event.");
+    adapter.Detach();
+    adapter.Detach();
+    Require(source.detaches == 1, "Adapter detached twice.");
+    channel.Events().Unsubscribe(subscription);
+}
+
+void ValueCodecTests()
+{
+    using Values = std::vector<std::optional<std::int16_t>>;
+    const Values values{1, std::nullopt, -2};
+    Require(Codec<Values>::Decode(Codec<Values>::Encode(values)) == values, "Collection round trip failed.");
+    bool rejected = false;
+    try {
+        (void)Codec<Values>::Decode(DataValue::array({32768}));
+    } catch (const std::out_of_range&) {
+        rejected = true;
+    }
+    Require(rejected, "Nested element validation failed.");
+}
+
 }
 
 int main()
 {
     try {
         f4forge::Channel json;
+        ValueCodecTests();
         BindingTests(json);
         FormIdentityTests(json);
+        EventTests(json);
         f4forge::Channel prefixed(std::make_shared<PrefixedSerializer>());
         BindingTests(prefixed);
         FormIdentityTests(prefixed);
+        EventTests(prefixed);
         std::cout << "Binding tests passed.\n";
         return 0;
     } catch (const std::exception& exception) {
