@@ -114,7 +114,9 @@ internal static class SdkContractEmitter
             }
 
             var nativeArguments = string.Join(", ", entry.Parameters.Select(parameter => parameter.Type));
-            var signature = $"{entry.Result} ({nativeArguments})" + (entry.IsConst ? " const" : "");
+            var separator = entry.Result.EndsWith(" *", StringComparison.Ordinal) ||
+                entry.Result.EndsWith(" &", StringComparison.Ordinal) ? "" : " ";
+            var signature = $"{entry.Result}{separator}({nativeArguments})" + (entry.IsConst ? " const" : "");
             if (entry.Signature.EndsWith(" noexcept", StringComparison.Ordinal)) signature += " noexcept";
             if (entry.Signature.StartsWith("virtual ", StringComparison.Ordinal)) signature = "virtual " + signature;
             if (entry.Signature.StartsWith("static ", StringComparison.Ordinal))
@@ -179,7 +181,8 @@ internal static class SdkContractEmitter
 
                     /// <inheritdoc />
                     public {{{member}}}object? Arguments => {{{wireArguments}}};
-                {{{validate}}}}
+                {{{validate}}}
+                }
                 """ + "\n";
             Add(result, $"{entry.Module}.{folder}.{entry.Sdk}.g.cs", source);
         }
@@ -206,7 +209,8 @@ internal static class SdkContractEmitter
                 {
                     /// <inheritdoc />
                     public static string EventName => "{{{entry.Route}}}";
-                {{{activation}}}}
+                {{{activation}}}
+                }
                 """ + "\n";
             Add(result, $"{entry.Module}.Events.{entry.Sdk}.g.cs", source);
         }
