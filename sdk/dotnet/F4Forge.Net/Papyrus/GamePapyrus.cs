@@ -12,6 +12,7 @@ public sealed class GamePapyrus : IDisposable
     private readonly IMessageChannel _cleanup;
     private readonly IEventChannel _events;
     private readonly PluginLifetime _lifetime;
+    private readonly IDisposable _ownership;
     private readonly string _scope = Guid.NewGuid().ToString("N");
     private readonly CancellationTokenSource _stopping = new();
     private int _closed;
@@ -26,7 +27,8 @@ public sealed class GamePapyrus : IDisposable
         _cleanup = context.CleanupMessages;
         _events = context.Events;
         _lifetime = context.Lifetime;
-        _lifetime.Own(this);
+        using var operation = _lifetime.Enter();
+        _ownership = _lifetime.Own(DisposeCore);
     }
 
     /// <summary>Describes a form-backed script without resolving native memory on this thread.</summary>
@@ -178,12 +180,11 @@ public sealed class GamePapyrus : IDisposable
     }
 
     /// <summary>Synchronously releases native requests and script identities owned by this client.</summary>
-    public void Dispose()
+    public void Dispose() => _ownership.Dispose();
+
+    private void DisposeCore()
     {
-        if (Interlocked.Exchange(ref _closed, 1) != 0)
-        {
-            return;
-        }
+        Volatile.Write(ref _closed, 1);
         _stopping.Cancel();
         var previouslyUsed = Interlocked.Exchange(ref _used, 2);
         if (previouslyUsed == 1)

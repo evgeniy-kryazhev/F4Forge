@@ -67,13 +67,63 @@ public sealed partial class UiExtensionTests
     public async Task StartupFailureRemovesSubscriptionsAndDoesNotDestroyAnUncreatedView()
     {
         await using var fixture = new Fixture(false);
-        using var create = fixture.Channel.Register<JsonElement, bool>("prisma.create", _ =>
-            throw new InvalidOperationException("Renderer failed"));
+        string? scope = null;
+        using var create = fixture.Channel.Register<JsonElement, bool>("prisma.create", request =>
+        {
+            scope = request.GetProperty("scope").GetString();
+            throw new InvalidOperationException("Renderer failed");
+        });
+        var rollback = 0;
+        using var release = fixture.Channel.Register<JsonElement, bool>("prisma.release", request =>
+        {
+            Assert.Equal(scope, request.GetProperty("scope").GetString());
+            rollback++;
+            return true;
+        });
         var calls = 0;
-        await Assert.ThrowsAsync<MessageException>(() =>
+        var failure = await Assert.ThrowsAsync<MessageException>(() =>
             new GamePrismaUi(fixture.Context).CreateAsync("failed.html", _ => calls++));
-        fixture.Channel.Publish("prisma.message", new { Scope = "irrelevant", Message = "late" });
+        Assert.Equal("Renderer failed", failure.Message);
+        Assert.Equal(1, rollback);
+        fixture.Channel.Publish("prisma.message", new { Scope = scope, Message = "late" });
         Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public async Task LostCreationResponseReleasesTheCreatedViewAndRevokesItsCallbacks()
+    {
+        await using var fixture = new Fixture(false, channel => new LostCreateResponse(channel));
+        string? scope = null;
+        using var create = fixture.Channel.Register<JsonElement, bool>("prisma.create", request =>
+        {
+            scope = request.GetProperty("scope").GetString();
+            return true;
+        });
+        var released = 0;
+        using var release = fixture.Channel.Register<JsonElement, bool>("prisma.release", request =>
+        {
+            Assert.Equal(scope, request.GetProperty("scope").GetString());
+            released++;
+            return true;
+        });
+        var delivered = 0;
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            new GamePrismaUi(fixture.Context).CreateAsync("created.html", _ => delivered++));
+        Assert.Equal(1, released);
+        fixture.Channel.Publish("prisma.message", new { Scope = scope, Message = "late" });
+        Assert.Equal(0, delivered);
+    }
+
+    private sealed class LostCreateResponse(IMessageChannel channel) : IMessageChannel
+    {
+        public TResult Call<TResult>(string method, object? arguments)
+        {
+            var result = channel.Call<TResult>(method, arguments);
+            return method == "prisma.create" ? throw new InvalidDataException("Lost Prisma creation response.") : result;
+        }
+
+        public IDisposable Register<TArguments, TResult>(string method, Func<TArguments, TResult> handler) =>
+            channel.Register(method, handler);
     }
 
     [Fact]
@@ -197,10 +247,11 @@ public sealed partial class UiExtensionTests
         internal PluginLifetime Lifetime { get; } = new();
         internal PluginContext Context { get; }
 
-        internal Fixture(bool binary)
+        internal Fixture(bool binary, Func<IMessageChannel, IMessageChannel>? wrapMessages = null)
         {
             Channel = binary ? new NativeChannel(CreateBinary(), new TaggedSerializer()) : new NativeChannel(Create());
-            Context = new PluginContext(Path.GetTempPath(), Channel, Channel, Channel.Serializer, lifetime: Lifetime);
+            var messages = wrapMessages is null ? Channel : wrapMessages(Channel);
+            Context = new PluginContext(Path.GetTempPath(), messages, Channel, Channel.Serializer, lifetime: Lifetime);
             _gameThread = Channel.Register<object?, bool>("threading.is_game_thread", _ => true);
         }
 

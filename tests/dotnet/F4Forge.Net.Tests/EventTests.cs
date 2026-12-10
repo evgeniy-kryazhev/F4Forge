@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using F4Forge.Net.Events;
 using F4Forge.Net.Interop;
 using F4Forge.Net.Plugins;
 
@@ -69,20 +70,24 @@ public sealed partial class EventTests : IDisposable
         Assert.Equal(1, ErrorCount());
     }
 
-    [Fact]
-    public void CallbackCanRemoveItselfAndLaterSubscriber()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CallbackCanRemoveItselfAndLaterSubscriber(bool scoped)
     {
+        using var scope = new ScopedEvents(_channel, new PluginLifetime());
+        IEventChannel events = scoped ? scope : _channel;
         var received = new List<int>();
         IDisposable? self = null;
         IDisposable? later = null;
-        self = _channel.Subscribe<int>("test.event", value =>
+        self = events.Subscribe<int>("test.event", value =>
         {
             self!.Dispose();
             later!.Dispose();
             _channel.Publish("test.event", value + 1);
             received.Add(value);
         });
-        later = _channel.Subscribe<int>("test.event", received.Add);
+        later = events.Subscribe<int>("test.event", received.Add);
         using (self)
         using (later)
         {
@@ -111,20 +116,32 @@ public sealed partial class EventTests : IDisposable
         Assert.Equal([9, 8], received);
     }
 
-    [Fact]
-    public async Task ConcurrentDisposersWaitForActiveDelivery()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ConcurrentDisposersWaitForActiveDelivery(bool scoped, bool asynchronous)
     {
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
         using var disposalStarted = new CountdownEvent(2);
-        var subscription = _channel.Subscribe<int>("test.event", _ =>
+        using var scope = new ScopedEvents(_channel, new PluginLifetime());
+        IEventChannel events = scoped ? scope : _channel;
+        void WaitForRelease(int _)
         {
             entered.Set();
             if (!release.Wait(TimeSpan.FromSeconds(10)))
             {
                 throw new TimeoutException("Delivery was not released.");
             }
-        });
+        }
+        var subscription = asynchronous
+            ? events.Subscribe<int>("test.event", value =>
+            {
+                WaitForRelease(value);
+                return Task.CompletedTask;
+            })
+            : events.Subscribe<int>("test.event", WaitForRelease);
         var delivery = Task.Run(() => _channel.Publish("test.event", 1));
         Task[] removals = [];
         try

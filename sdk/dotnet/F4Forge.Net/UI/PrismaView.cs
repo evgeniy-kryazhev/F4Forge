@@ -10,8 +10,9 @@ public sealed class PrismaView : IDisposable
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly IDisposable _readiness;
     private readonly IDisposable _messages;
+    private IDisposable? _ownership;
     private int _closed;
-    private bool _created;
+    private bool _creationAttempted;
 
     internal PrismaView(PluginContext context, Action<string> onMessage)
     {
@@ -26,13 +27,21 @@ public sealed class PrismaView : IDisposable
                 }
             }
         });
-        _messages = context.Subscribe<MessageNotification>("prisma.message", notification =>
+        try
         {
-            if (notification.Scope == _scope && Volatile.Read(ref _closed) == 0)
+            _messages = context.Subscribe<MessageNotification>("prisma.message", notification =>
             {
-                onMessage(notification.Message);
-            }
-        });
+                if (notification.Scope == _scope && Volatile.Read(ref _closed) == 0)
+                {
+                    onMessage(notification.Message);
+                }
+            });
+        }
+        catch
+        {
+            _readiness.Dispose();
+            throw;
+        }
     }
 
     /// <summary>Raised on the game thread when an already-ready page reloads its DOM.</summary>
@@ -41,9 +50,12 @@ public sealed class PrismaView : IDisposable
     internal Task CreateAsync(string path, CancellationToken cancellationToken) =>
         _context.ThreadScheduler.RunAsync(() =>
         {
+            // The native view can exist even if receiving its response fails.
+            _creationAttempted = true;
             _context.Messages.Call<bool>("prisma.create", new { Scope = _scope, Path = path });
-            _created = true;
         }, cancellationToken);
+
+    internal void AttachOwnership() => _ownership = _context.Lifetime.Own(DisposeCore);
 
     /// <summary>Waits up to 30 seconds for the page to load.</summary>
     /// <param name="cancellationToken">Cancels waiting.</param>
@@ -77,6 +89,18 @@ public sealed class PrismaView : IDisposable
     /// <summary>Detaches callbacks synchronously and schedules native view destruction.</summary>
     public void Dispose()
     {
+        if (_ownership is { } ownership)
+        {
+            ownership.Dispose();
+        }
+        else
+        {
+            DisposeCore();
+        }
+    }
+
+    private void DisposeCore()
+    {
         if (Interlocked.Exchange(ref _closed, 1) != 0)
         {
             return;
@@ -85,15 +109,21 @@ public sealed class PrismaView : IDisposable
         Reloaded = null;
         try
         {
-            if (_created)
+            if (_creationAttempted)
             {
                 _context.CleanupMessages.Call<bool>("prisma.release", new { Scope = _scope });
             }
         }
         finally
         {
-            _messages.Dispose();
-            _readiness.Dispose();
+            try
+            {
+                _messages.Dispose();
+            }
+            finally
+            {
+                _readiness.Dispose();
+            }
         }
     }
 

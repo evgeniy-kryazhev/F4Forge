@@ -39,16 +39,11 @@ public sealed class GameInterception
         {
             var id = _messages.Call<ulong>("interceptors.register", new { Name = name, Method = method });
             registration = new Registration(_cleanup, id, callback);
-            _lifetime.Own(registration);
-            return registration;
+            return _lifetime.Own(registration);
         }
         catch
         {
-            if (registration is not null)
-            {
-                registration.Dispose();
-            }
-            else
+            if (registration is null)
             {
                 callback.Dispose();
             }
