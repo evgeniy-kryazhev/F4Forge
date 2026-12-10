@@ -477,6 +477,20 @@
     {
       "header": "A/Actor.h",
       "scope": "RE::Actor",
+      "name": "GetBodyPartData",
+      "signature": "BGSBodyPartData *()",
+      "module": "Native",
+      "sdk": "ActorGetBodyPartDataE0779A3B3831B60A",
+      "route": "native.actor.get_body_part_data.se0779a3b3831b60a",
+      "kind": "command",
+      "result": "BGSBodyPartData *",
+      "parameters": [],
+      "isConst": false,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "A/Actor.h",
+      "scope": "RE::Actor",
       "name": "GetCannibal",
       "signature": "virtual bool ()",
       "module": "Native",
@@ -484,6 +498,20 @@
       "route": "native.actor.get_cannibal.s534d4503f3282ded",
       "kind": "command",
       "result": "bool",
+      "parameters": [],
+      "isConst": false,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "A/Actor.h",
+      "scope": "RE::Actor",
+      "name": "GetCombatStyle",
+      "signature": "TESCombatStyle *()",
+      "module": "Native",
+      "sdk": "ActorGetCombatStyle0F58F0343D675CD0",
+      "route": "native.actor.get_combat_style.s0f58f0343d675cd0",
+      "kind": "command",
+      "result": "TESCombatStyle *",
       "parameters": [],
       "isConst": false,
       "policy": "game-world-form"
@@ -505,6 +533,20 @@
         }
       ],
       "isConst": true,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "A/Actor.h",
+      "scope": "RE::Actor",
+      "name": "GetCrimeTrackingFaction",
+      "signature": "TESFaction *()",
+      "module": "Native",
+      "sdk": "ActorGetCrimeTrackingFaction3A607925B1BC17D3",
+      "route": "native.actor.get_crime_tracking_faction.s3a607925b1bc17d3",
+      "kind": "command",
+      "result": "TESFaction *",
+      "parameters": [],
+      "isConst": false,
       "policy": "game-world-form"
     },
     {
@@ -641,6 +683,20 @@
     {
       "header": "A/Actor.h",
       "scope": "RE::Actor",
+      "name": "GetNPC",
+      "signature": "TESNPC *() const noexcept",
+      "module": "Native",
+      "sdk": "ActorGetNPC8F51BCD7B3432643",
+      "route": "native.actor.get_npc.s8f51bcd7b3432643",
+      "kind": "command",
+      "result": "TESNPC *",
+      "parameters": [],
+      "isConst": true,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "A/Actor.h",
+      "scope": "RE::Actor",
       "name": "GetPerkRank",
       "signature": "std::uint8_t (BGSPerk *)",
       "module": "Native",
@@ -654,6 +710,34 @@
           "type": "BGSPerk *"
         }
       ],
+      "isConst": false,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "A/Actor.h",
+      "scope": "RE::Actor",
+      "name": "GetResponseString",
+      "signature": "virtual const BSFixedString &() const",
+      "module": "Native",
+      "sdk": "ActorGetResponseString5D611BE40B130AAD",
+      "route": "native.actor.get_response_string.s5d611be40b130aad",
+      "kind": "command",
+      "result": "const BSFixedString &",
+      "parameters": [],
+      "isConst": true,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "A/Actor.h",
+      "scope": "RE::Actor",
+      "name": "GetSpeakingAnimArchType",
+      "signature": "virtual BGSKeyword *()",
+      "module": "Native",
+      "sdk": "ActorGetSpeakingAnimArchType0E811BDF21CDCA9B",
+      "route": "native.actor.get_speaking_anim_arch_type.s0e811bdf21cdca9b",
+      "kind": "command",
+      "result": "BGSKeyword *",
+      "parameters": [],
       "isConst": false,
       "policy": "game-world-form"
     },
@@ -2252,6 +2336,34 @@
       "policy": "game-world-function"
     },
     {
+      "header": "B/BGSAudio.h",
+      "scope": "RE::BGSAudio",
+      "name": "GetUIOutputModel",
+      "signature": "static const BGSSoundOutput *()",
+      "module": "Native",
+      "sdk": "BGSAudioGetUIOutputModel6375937441AA1856",
+      "route": "native.bgs_audio.get_ui_output_model.s6375937441aa1856",
+      "kind": "command",
+      "result": "const BGSSoundOutput *",
+      "parameters": [],
+      "isConst": false,
+      "policy": "game-world-function"
+    },
+    {
+      "header": "B/BGSConstructibleObject.h",
+      "scope": "RE::BGSConstructibleObject",
+      "name": "GetCreatedItem",
+      "signature": "TESForm *() const noexcept",
+      "module": "Native",
+      "sdk": "BGSConstructibleObjectGetCreatedItemC08162E0DB2B1E3D",
+      "route": "native.bgs_constructible_object.get_created_item.sc08162e0db2b1e3d",
+      "kind": "command",
+      "result": "TESForm *",
+      "parameters": [],
+      "isConst": true,
+      "policy": "game-world-form"
+    },
+    {
       "header": "B/BGSConstructibleObject.h",
       "scope": "RE::BGSConstructibleObject",
       "name": "GetWorkshopPriority",
@@ -2330,6 +2442,20 @@
       ],
       "isConst": false,
       "policy": "game-world-singleton"
+    },
+    {
+      "header": "B/BGSDefaultObjectManager.h",
+      "scope": "RE::BGSDefaultObjectManager",
+      "name": "GetSingleton",
+      "signature": "static BGSDefaultObjectManager *()",
+      "module": "Native",
+      "sdk": "BGSDefaultObjectManagerGetSingletonF3CCAE34FB554406",
+      "route": "native.bgs_default_object_manager.get_singleton.sf3ccae34fb554406",
+      "kind": "command",
+      "result": "BGSDefaultObjectManager *",
+      "parameters": [],
+      "isConst": false,
+      "policy": "game-world-function"
     },
     {
       "header": "B/BGSDynamicPersistenceManager.h",
@@ -2577,6 +2703,20 @@
     {
       "header": "B/BGSMod.h",
       "scope": "RE::BGSMod::Attachment::Mod",
+      "name": "GetLooseMod",
+      "signature": "TESObjectMISC *()",
+      "module": "Native",
+      "sdk": "BGSModAttachmentModGetLooseMod7225DBE66248BA29",
+      "route": "native.bgs_mod_attachment_mod.get_loose_mod.s7225dbe66248ba29",
+      "kind": "command",
+      "result": "TESObjectMISC *",
+      "parameters": [],
+      "isConst": false,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "B/BGSMod.h",
+      "scope": "RE::BGSMod::Attachment::Mod",
       "name": "SetLooseMod",
       "signature": "void (TESObjectMISC *)",
       "module": "Native",
@@ -2603,6 +2743,48 @@
       "route": "native.bgs_note.get_note_program.sf0d9e3369526acd4",
       "kind": "command",
       "result": "const BSFixedString",
+      "parameters": [],
+      "isConst": false,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "B/BGSNote.h",
+      "scope": "RE::BGSNote",
+      "name": "GetNoteScene",
+      "signature": "BGSScene *()",
+      "module": "Native",
+      "sdk": "BGSNoteGetNoteScene74845600AB9C7D51",
+      "route": "native.bgs_note.get_note_scene.s74845600ab9c7d51",
+      "kind": "command",
+      "result": "BGSScene *",
+      "parameters": [],
+      "isConst": false,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "B/BGSNote.h",
+      "scope": "RE::BGSNote",
+      "name": "GetNoteSound",
+      "signature": "BGSSoundDescriptorForm *()",
+      "module": "Native",
+      "sdk": "BGSNoteGetNoteSound2B8C972E81C07AA0",
+      "route": "native.bgs_note.get_note_sound.s2b8c972e81c07aa0",
+      "kind": "command",
+      "result": "BGSSoundDescriptorForm *",
+      "parameters": [],
+      "isConst": false,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "B/BGSNote.h",
+      "scope": "RE::BGSNote",
+      "name": "GetNoteTerminal",
+      "signature": "BGSTerminal *()",
+      "module": "Native",
+      "sdk": "BGSNoteGetNoteTerminal81A37DB674003CB9",
+      "route": "native.bgs_note.get_note_terminal.s81a37db674003cb9",
+      "kind": "command",
+      "result": "BGSTerminal *",
       "parameters": [],
       "isConst": false,
       "policy": "game-world-form"
@@ -4294,6 +4476,20 @@
     {
       "header": "M/MagicItem.h",
       "scope": "RE::MagicItem",
+      "name": "GetAssociatedSkill",
+      "signature": "virtual ActorValueInfo *() const",
+      "module": "Native",
+      "sdk": "MagicItemGetAssociatedSkill2F7DA58D0D7EEEA4",
+      "route": "native.magic_item.get_associated_skill.s2f7da58d0d7eeea4",
+      "kind": "command",
+      "result": "ActorValueInfo *",
+      "parameters": [],
+      "isConst": true,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "M/MagicItem.h",
+      "scope": "RE::MagicItem",
       "name": "GetChargeTime",
       "signature": "virtual float () const",
       "module": "Native",
@@ -5637,6 +5833,48 @@
     {
       "header": "P/PowerArmor.h",
       "scope": "RE::PowerArmor",
+      "name": "GetArmorKeyword",
+      "signature": "BGSKeyword *()",
+      "module": "Native",
+      "sdk": "PowerArmorGetArmorKeyword5F95359B37EDE19C",
+      "route": "native.power_armor.get_armor_keyword.s5f95359b37ede19c",
+      "kind": "command",
+      "result": "BGSKeyword *",
+      "parameters": [],
+      "isConst": false,
+      "policy": "game-world-function"
+    },
+    {
+      "header": "P/PowerArmor.h",
+      "scope": "RE::PowerArmor",
+      "name": "GetBatteryKeyword",
+      "signature": "BGSKeyword *()",
+      "module": "Native",
+      "sdk": "PowerArmorGetBatteryKeywordBE8955A978D8175A",
+      "route": "native.power_armor.get_battery_keyword.sbe8955a978d8175a",
+      "kind": "command",
+      "result": "BGSKeyword *",
+      "parameters": [],
+      "isConst": false,
+      "policy": "game-world-function"
+    },
+    {
+      "header": "P/PowerArmor.h",
+      "scope": "RE::PowerArmor",
+      "name": "GetDefaultBatteryObject",
+      "signature": "TESAmmo *()",
+      "module": "Native",
+      "sdk": "PowerArmorGetDefaultBatteryObject2B8859CBCFE42AEA",
+      "route": "native.power_armor.get_default_battery_object.s2b8859cbcfe42aea",
+      "kind": "command",
+      "result": "TESAmmo *",
+      "parameters": [],
+      "isConst": false,
+      "policy": "game-world-function"
+    },
+    {
+      "header": "P/PowerArmor.h",
+      "scope": "RE::PowerArmor",
       "name": "IsPowerArmorBattery",
       "signature": "bool (const TESBoundObject *)",
       "module": "Native",
@@ -6019,6 +6257,34 @@
     {
       "header": "T/TESActorBase.h",
       "scope": "RE::TESActorBase",
+      "name": "GetAsForm",
+      "signature": "virtual TESForm *()",
+      "module": "Native",
+      "sdk": "TESActorBaseGetAsFormF4EB19FA0D1AA5B2",
+      "route": "native.tes_actor_base.get_as_form.sf4eb19fa0d1aa5b2",
+      "kind": "command",
+      "result": "TESForm *",
+      "parameters": [],
+      "isConst": false,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESActorBase.h",
+      "scope": "RE::TESActorBase",
+      "name": "GetCombatStyle",
+      "signature": "virtual TESCombatStyle *()",
+      "module": "Native",
+      "sdk": "TESActorBaseGetCombatStyle34392950A707D9D6",
+      "route": "native.tes_actor_base.get_combat_style.s34392950a707d9d6",
+      "kind": "command",
+      "result": "TESCombatStyle *",
+      "parameters": [],
+      "isConst": false,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESActorBase.h",
+      "scope": "RE::TESActorBase",
       "name": "GetHasPLSpecTex",
       "signature": "virtual bool () const",
       "module": "Native",
@@ -6086,6 +6352,39 @@
       ],
       "isConst": false,
       "policy": "game-world-singleton"
+    },
+    {
+      "header": "T/TESBoundObject.h",
+      "scope": "RE::TESBoundObject",
+      "name": "GetObjectVoiceType",
+      "signature": "virtual BGSVoiceType *() const",
+      "module": "Native",
+      "sdk": "TESBoundObjectGetObjectVoiceType6C083FBEC49AB415",
+      "route": "native.tes_bound_object.get_object_voice_type.s6c083fbec49ab415",
+      "kind": "command",
+      "result": "BGSVoiceType *",
+      "parameters": [],
+      "isConst": true,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESBoundObject.h",
+      "scope": "RE::TESBoundObject",
+      "name": "GetSoundForTag",
+      "signature": "virtual BGSSoundDescriptorForm *(const BSFixedString &) const",
+      "module": "Native",
+      "sdk": "TESBoundObjectGetSoundForTag374D7AA092284CFD",
+      "route": "native.tes_bound_object.get_sound_for_tag.s374d7aa092284cfd",
+      "kind": "command",
+      "result": "BGSSoundDescriptorForm *",
+      "parameters": [
+        {
+          "name": "Arg1",
+          "type": "const BSFixedString &"
+        }
+      ],
+      "isConst": true,
+      "policy": "game-world-form"
     },
     {
       "header": "T/TESBoundObject.h",
@@ -6233,6 +6532,29 @@
         {
           "name": "Arg1",
           "type": "TESFormID"
+        }
+      ],
+      "isConst": false,
+      "policy": "game-world-singleton"
+    },
+    {
+      "header": "T/TESDataHandler.h",
+      "scope": "RE::TESDataHandler",
+      "name": "LookupForm",
+      "signature": "TESForm *(TESFormID, std::string_view)",
+      "module": "Native",
+      "sdk": "TESDataHandlerLookupForm029F6DDC41E6D17E",
+      "route": "native.tes_data_handler.lookup_form.s029f6ddc41e6d17e",
+      "kind": "command",
+      "result": "TESForm *",
+      "parameters": [
+        {
+          "name": "Arg1",
+          "type": "TESFormID"
+        },
+        {
+          "name": "Arg2",
+          "type": "std::string_view"
         }
       ],
       "isConst": false,
@@ -6417,6 +6739,63 @@
     {
       "header": "T/TESForm.h",
       "scope": "RE::TESForm",
+      "name": "GetFormByEditorID",
+      "signature": "static TESForm *(const BSFixedString &)",
+      "module": "Native",
+      "sdk": "TESFormGetFormByEditorID03DAAB19E1E93B05",
+      "route": "native.tes_form.get_form_by_editor_id.s03daab19e1e93b05",
+      "kind": "command",
+      "result": "TESForm *",
+      "parameters": [
+        {
+          "name": "Arg1",
+          "type": "const BSFixedString &"
+        }
+      ],
+      "isConst": false,
+      "policy": "game-world-function"
+    },
+    {
+      "header": "T/TESForm.h",
+      "scope": "RE::TESForm",
+      "name": "GetFormByID",
+      "signature": "static TESForm *(TESFormID)",
+      "module": "Native",
+      "sdk": "TESFormGetFormByIDE9E3F250D668BF2C",
+      "route": "native.tes_form.get_form_by_id.se9e3f250d668bf2c",
+      "kind": "command",
+      "result": "TESForm *",
+      "parameters": [
+        {
+          "name": "Arg1",
+          "type": "TESFormID"
+        }
+      ],
+      "isConst": false,
+      "policy": "game-world-function"
+    },
+    {
+      "header": "T/TESForm.h",
+      "scope": "RE::TESForm",
+      "name": "GetFormByNumericID",
+      "signature": "static TESForm *(std::uint32_t)",
+      "module": "Native",
+      "sdk": "TESFormGetFormByNumericIDEEA3020B6AEEECC9",
+      "route": "native.tes_form.get_form_by_numeric_id.seea3020b6aeeecc9",
+      "kind": "command",
+      "result": "TESForm *",
+      "parameters": [
+        {
+          "name": "Arg1",
+          "type": "std::uint32_t"
+        }
+      ],
+      "isConst": false,
+      "policy": "game-world-function"
+    },
+    {
+      "header": "T/TESForm.h",
+      "scope": "RE::TESForm",
       "name": "GetFormCode",
       "signature": "std::uint32_t () const",
       "module": "Native",
@@ -6424,6 +6803,20 @@
       "route": "native.tes_form.get_form_code.s0a41bb4f45439b46",
       "kind": "command",
       "result": "std::uint32_t",
+      "parameters": [],
+      "isConst": true,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESForm.h",
+      "scope": "RE::TESForm",
+      "name": "GetFormEditorID",
+      "signature": "virtual const char *() const",
+      "module": "Native",
+      "sdk": "TESFormGetFormEditorID86DD84A6DA3C80B6",
+      "route": "native.tes_form.get_form_editor_id.s86dd84a6da3c80b6",
+      "kind": "command",
+      "result": "const char *",
       "parameters": [],
       "isConst": true,
       "policy": "game-world-form"
@@ -6466,6 +6859,20 @@
       "route": "native.tes_form.get_form_id.s929b63b68eebc14c",
       "kind": "command",
       "result": "TESFormID",
+      "parameters": [],
+      "isConst": true,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESForm.h",
+      "scope": "RE::TESForm",
+      "name": "GetFormTypeString",
+      "signature": "const char *() const",
+      "module": "Native",
+      "sdk": "TESFormGetFormTypeString461CAA8E5DC82FE0",
+      "route": "native.tes_form.get_form_type_string.s461caa8e5dc82fe0",
+      "kind": "command",
+      "result": "const char *",
       "parameters": [],
       "isConst": true,
       "policy": "game-world-form"
@@ -6529,6 +6936,20 @@
     {
       "header": "T/TESForm.h",
       "scope": "RE::TESForm",
+      "name": "GetObjectTypeName",
+      "signature": "virtual const char *() const",
+      "module": "Native",
+      "sdk": "TESFormGetObjectTypeName32325D7AEECCB828",
+      "route": "native.tes_form.get_object_type_name.s32325d7aeeccb828",
+      "kind": "command",
+      "result": "const char *",
+      "parameters": [],
+      "isConst": true,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESForm.h",
+      "scope": "RE::TESForm",
       "name": "GetObstacle",
       "signature": "virtual bool () const",
       "module": "Native",
@@ -6579,6 +7000,25 @@
       "kind": "command",
       "result": "std::uint32_t",
       "parameters": [],
+      "isConst": true,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESForm.h",
+      "scope": "RE::TESForm",
+      "name": "GetTextForParsedSubTag",
+      "signature": "virtual const char *(const BSFixedString &) const",
+      "module": "Native",
+      "sdk": "TESFormGetTextForParsedSubTag599649C2F6234060",
+      "route": "native.tes_form.get_text_for_parsed_sub_tag.s599649c2f6234060",
+      "kind": "command",
+      "result": "const char *",
+      "parameters": [
+        {
+          "name": "Arg1",
+          "type": "const BSFixedString &"
+        }
+      ],
       "isConst": true,
       "policy": "game-world-form"
     },
@@ -6849,6 +7289,34 @@
       "route": "native.tes_form.is_player_ref.s2326cd790d4042f6",
       "kind": "command",
       "result": "bool",
+      "parameters": [],
+      "isConst": true,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESForm.h",
+      "scope": "RE::TESForm",
+      "name": "IsReference",
+      "signature": "virtual TESObjectREFR *()",
+      "module": "Native",
+      "sdk": "TESFormIsReference9658999D8C53263B",
+      "route": "native.tes_form.is_reference.s9658999d8c53263b",
+      "kind": "command",
+      "result": "TESObjectREFR *",
+      "parameters": [],
+      "isConst": false,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESForm.h",
+      "scope": "RE::TESForm",
+      "name": "IsReference",
+      "signature": "virtual const TESObjectREFR *() const",
+      "module": "Native",
+      "sdk": "TESFormIsReference6D28844559B6411B",
+      "route": "native.tes_form.is_reference.s6d28844559b6411b",
+      "kind": "command",
+      "result": "const TESObjectREFR *",
       "parameters": [],
       "isConst": true,
       "policy": "game-world-form"
@@ -7610,6 +8078,48 @@
     {
       "header": "T/TESNPC.h",
       "scope": "RE::TESNPC",
+      "name": "GetRootFaceNPC",
+      "signature": "TESNPC *() noexcept",
+      "module": "Native",
+      "sdk": "TESNPCGetRootFaceNPCF9CA223A404911B7",
+      "route": "native.tesnpc.get_root_face_npc.sf9ca223a404911b7",
+      "kind": "command",
+      "result": "TESNPC *",
+      "parameters": [],
+      "isConst": false,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESNPC.h",
+      "scope": "RE::TESNPC",
+      "name": "GetRootFaceNPC",
+      "signature": "const TESNPC *() const noexcept",
+      "module": "Native",
+      "sdk": "TESNPCGetRootFaceNPC47B3C72C34A048C9",
+      "route": "native.tesnpc.get_root_face_npc.s47b3c72c34a048c9",
+      "kind": "command",
+      "result": "const TESNPC *",
+      "parameters": [],
+      "isConst": true,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESNPC.h",
+      "scope": "RE::TESNPC",
+      "name": "GetShortName",
+      "signature": "const char *() noexcept",
+      "module": "Native",
+      "sdk": "TESNPCGetShortName3B037AC89576F518",
+      "route": "native.tesnpc.get_short_name.s3b037ac89576f518",
+      "kind": "command",
+      "result": "const char *",
+      "parameters": [],
+      "isConst": false,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESNPC.h",
+      "scope": "RE::TESNPC",
       "name": "HasApplicableKeywordString",
       "signature": "bool (std::string_view) const",
       "module": "Native",
@@ -7690,6 +8200,20 @@
       "result": "std::uint32_t",
       "parameters": [],
       "isConst": false,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESObject.h",
+      "scope": "RE::TESObject",
+      "name": "GetWaterType",
+      "signature": "virtual TESWaterForm *() const",
+      "module": "Native",
+      "sdk": "TESObjectGetWaterType915B32EB6554C1D2",
+      "route": "native.tes_object.get_water_type.s915b32eb6554c1d2",
+      "kind": "command",
+      "result": "TESWaterForm *",
+      "parameters": [],
+      "isConst": true,
       "policy": "game-world-form"
     },
     {
@@ -7904,6 +8428,62 @@
       "result": "std::int32_t",
       "parameters": [],
       "isConst": false,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESObjectCELL.h",
+      "scope": "RE::TESObjectCELL",
+      "name": "GetEncounterZone",
+      "signature": "BGSEncounterZone *() const",
+      "module": "Native",
+      "sdk": "TESObjectCELLGetEncounterZone2BB60DD6E8BD4399",
+      "route": "native.tes_object_cell.get_encounter_zone.s2bb60dd6e8bd4399",
+      "kind": "command",
+      "result": "BGSEncounterZone *",
+      "parameters": [],
+      "isConst": true,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESObjectCELL.h",
+      "scope": "RE::TESObjectCELL",
+      "name": "GetLocation",
+      "signature": "BGSLocation *() const",
+      "module": "Native",
+      "sdk": "TESObjectCELLGetLocation67234DC2257CD8E3",
+      "route": "native.tes_object_cell.get_location.s67234dc2257cd8e3",
+      "kind": "command",
+      "result": "BGSLocation *",
+      "parameters": [],
+      "isConst": true,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESObjectCELL.h",
+      "scope": "RE::TESObjectCELL",
+      "name": "GetOwner",
+      "signature": "TESForm *()",
+      "module": "Native",
+      "sdk": "TESObjectCELLGetOwner1713839857DB343F",
+      "route": "native.tes_object_cell.get_owner.s1713839857db343f",
+      "kind": "command",
+      "result": "TESForm *",
+      "parameters": [],
+      "isConst": false,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESObjectCELL.h",
+      "scope": "RE::TESObjectCELL",
+      "name": "GetWaterType",
+      "signature": "TESWaterForm *() const noexcept",
+      "module": "Native",
+      "sdk": "TESObjectCELLGetWaterType6249E48DB27A285F",
+      "route": "native.tes_object_cell.get_water_type.s6249e48db27a285f",
+      "kind": "command",
+      "result": "TESWaterForm *",
+      "parameters": [],
+      "isConst": true,
       "policy": "game-world-form"
     },
     {
@@ -8187,6 +8767,20 @@
     {
       "header": "T/TESObjectREFR.h",
       "scope": "RE::TESObjectREFR",
+      "name": "CheckForCurrentAliasPackage",
+      "signature": "virtual TESPackage *()",
+      "module": "Native",
+      "sdk": "TESObjectREFRCheckForCurrentAliasPackage5C81F5CEB41722AE",
+      "route": "native.tes_object_refr.check_for_current_alias_package.s5c81f5ceb41722ae",
+      "kind": "command",
+      "result": "TESPackage *",
+      "parameters": [],
+      "isConst": false,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESObjectREFR.h",
+      "scope": "RE::TESObjectREFR",
       "name": "ClampToGround",
       "signature": "virtual bool ()",
       "module": "Native",
@@ -8407,6 +9001,48 @@
     {
       "header": "T/TESObjectREFR.h",
       "scope": "RE::TESObjectREFR",
+      "name": "GetCurrentLocation",
+      "signature": "BGSLocation *() const",
+      "module": "Native",
+      "sdk": "TESObjectREFRGetCurrentLocationBD4DD1C0EDA35A15",
+      "route": "native.tes_object_refr.get_current_location.sbd4dd1c0eda35a15",
+      "kind": "command",
+      "result": "BGSLocation *",
+      "parameters": [],
+      "isConst": true,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESObjectREFR.h",
+      "scope": "RE::TESObjectREFR",
+      "name": "GetCurrentScene",
+      "signature": "virtual BGSScene *() const",
+      "module": "Native",
+      "sdk": "TESObjectREFRGetCurrentScene4A1115B0A5D1EDD0",
+      "route": "native.tes_object_refr.get_current_scene.s4a1115b0a5d1edd0",
+      "kind": "command",
+      "result": "BGSScene *",
+      "parameters": [],
+      "isConst": true,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESObjectREFR.h",
+      "scope": "RE::TESObjectREFR",
+      "name": "GetDisplayFullName",
+      "signature": "const char *()",
+      "module": "Native",
+      "sdk": "TESObjectREFRGetDisplayFullName41A72DB41F969E2A",
+      "route": "native.tes_object_refr.get_display_full_name.s41a72db41f969e2a",
+      "kind": "command",
+      "result": "const char *",
+      "parameters": [],
+      "isConst": false,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESObjectREFR.h",
+      "scope": "RE::TESObjectREFR",
       "name": "GetDistanceFromPoint",
       "signature": "float (const NiPoint3 &) const",
       "module": "Native",
@@ -8517,6 +9153,34 @@
     {
       "header": "T/TESObjectREFR.h",
       "scope": "RE::TESObjectREFR",
+      "name": "GetEditorLocation",
+      "signature": "virtual BGSLocation *() const",
+      "module": "Native",
+      "sdk": "TESObjectREFRGetEditorLocation7754CF490A1C822A",
+      "route": "native.tes_object_refr.get_editor_location.s7754cf490a1c822a",
+      "kind": "command",
+      "result": "BGSLocation *",
+      "parameters": [],
+      "isConst": true,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESObjectREFR.h",
+      "scope": "RE::TESObjectREFR",
+      "name": "GetExclusiveBranch",
+      "signature": "virtual BGSDialogueBranch *() const",
+      "module": "Native",
+      "sdk": "TESObjectREFRGetExclusiveBranchC19E17B93E67F4F9",
+      "route": "native.tes_object_refr.get_exclusive_branch.sc19e17b93e67f4f9",
+      "kind": "command",
+      "result": "BGSDialogueBranch *",
+      "parameters": [],
+      "isConst": true,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESObjectREFR.h",
+      "scope": "RE::TESObjectREFR",
       "name": "GetFullLODRef",
       "signature": "virtual bool () const",
       "module": "Native",
@@ -8578,6 +9242,25 @@
     {
       "header": "T/TESObjectREFR.h",
       "scope": "RE::TESObjectREFR",
+      "name": "GetLinkedRef",
+      "signature": "TESObjectREFR *(BGSKeyword *)",
+      "module": "Native",
+      "sdk": "TESObjectREFRGetLinkedRef448E55DD8856D688",
+      "route": "native.tes_object_refr.get_linked_ref.s448e55dd8856d688",
+      "kind": "command",
+      "result": "TESObjectREFR *",
+      "parameters": [
+        {
+          "name": "Arg1",
+          "type": "BGSKeyword *"
+        }
+      ],
+      "isConst": false,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESObjectREFR.h",
+      "scope": "RE::TESObjectREFR",
       "name": "GetLookingAtLocation",
       "signature": "virtual NiPoint3 () const",
       "module": "Native",
@@ -8585,6 +9268,48 @@
       "route": "native.tes_object_refr.get_looking_at_location.s81b06d31fe1f7118",
       "kind": "command",
       "result": "NiPoint3",
+      "parameters": [],
+      "isConst": true,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESObjectREFR.h",
+      "scope": "RE::TESObjectREFR",
+      "name": "GetObjectReference",
+      "signature": "TESBoundObject *() const noexcept",
+      "module": "Native",
+      "sdk": "TESObjectREFRGetObjectReferenceDEDCB939E30884B7",
+      "route": "native.tes_object_refr.get_object_reference.sdedcb939e30884b7",
+      "kind": "command",
+      "result": "TESBoundObject *",
+      "parameters": [],
+      "isConst": true,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESObjectREFR.h",
+      "scope": "RE::TESObjectREFR",
+      "name": "GetOwner",
+      "signature": "TESForm *()",
+      "module": "Native",
+      "sdk": "TESObjectREFRGetOwnerEDA2A2A7991EBE0E",
+      "route": "native.tes_object_refr.get_owner.seda2a2a7991ebe0e",
+      "kind": "command",
+      "result": "TESForm *",
+      "parameters": [],
+      "isConst": false,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESObjectREFR.h",
+      "scope": "RE::TESObjectREFR",
+      "name": "GetParentCell",
+      "signature": "TESObjectCELL *() const noexcept",
+      "module": "Native",
+      "sdk": "TESObjectREFRGetParentCell610C2B5CB38463A3",
+      "route": "native.tes_object_refr.get_parent_cell.s610c2b5cb38463a3",
+      "kind": "command",
+      "result": "TESObjectCELL *",
       "parameters": [],
       "isConst": true,
       "policy": "game-world-form"
@@ -8662,6 +9387,20 @@
     {
       "header": "T/TESObjectREFR.h",
       "scope": "RE::TESObjectREFR",
+      "name": "GetSaveParentCell",
+      "signature": "virtual TESObjectCELL *() const",
+      "module": "Native",
+      "sdk": "TESObjectREFRGetSaveParentCell0C489056CF1260ED",
+      "route": "native.tes_object_refr.get_save_parent_cell.s0c489056cf1260ed",
+      "kind": "command",
+      "result": "TESObjectCELL *",
+      "parameters": [],
+      "isConst": true,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESObjectREFR.h",
+      "scope": "RE::TESObjectREFR",
       "name": "GetStartingAngle",
       "signature": "virtual NiPoint3 ()",
       "module": "Native",
@@ -8685,6 +9424,34 @@
       "result": "NiPoint3",
       "parameters": [],
       "isConst": false,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESObjectREFR.h",
+      "scope": "RE::TESObjectREFR",
+      "name": "GetTemplateActorBase",
+      "signature": "virtual TESActorBase *()",
+      "module": "Native",
+      "sdk": "TESObjectREFRGetTemplateActorBase51DFD17FF04D108C",
+      "route": "native.tes_object_refr.get_template_actor_base.s51dfd17ff04d108c",
+      "kind": "command",
+      "result": "TESActorBase *",
+      "parameters": [],
+      "isConst": false,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESObjectREFR.h",
+      "scope": "RE::TESObjectREFR",
+      "name": "GetVisualsRace",
+      "signature": "virtual TESRace *() const",
+      "module": "Native",
+      "sdk": "TESObjectREFRGetVisualsRace68BECA783FCD6202",
+      "route": "native.tes_object_refr.get_visuals_race.s68beca783fcd6202",
+      "kind": "command",
+      "result": "TESRace *",
+      "parameters": [],
+      "isConst": true,
       "policy": "game-world-form"
     },
     {
@@ -10037,6 +10804,48 @@
     {
       "header": "T/TESTopicInfo.h",
       "scope": "RE::TESTopicInfo",
+      "name": "GetParentInfoGroup",
+      "signature": "TESTopicInfo *()",
+      "module": "Native",
+      "sdk": "TESTopicInfoGetParentInfoGroup35ADC590E08F933A",
+      "route": "native.tes_topic_info.get_parent_info_group.s35adc590e08f933a",
+      "kind": "command",
+      "result": "TESTopicInfo *",
+      "parameters": [],
+      "isConst": false,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESTopicInfo.h",
+      "scope": "RE::TESTopicInfo",
+      "name": "GetScene",
+      "signature": "BGSScene *()",
+      "module": "Native",
+      "sdk": "TESTopicInfoGetScene7C1C24B031AD64C0",
+      "route": "native.tes_topic_info.get_scene.s7c1c24b031ad64c0",
+      "kind": "command",
+      "result": "BGSScene *",
+      "parameters": [],
+      "isConst": false,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESTopicInfo.h",
+      "scope": "RE::TESTopicInfo",
+      "name": "GetSpeaker",
+      "signature": "TESActorBase *()",
+      "module": "Native",
+      "sdk": "TESTopicInfoGetSpeaker0C4EF98CBB1C5C27",
+      "route": "native.tes_topic_info.get_speaker.s0c4ef98cbb1c5c27",
+      "kind": "command",
+      "result": "TESActorBase *",
+      "parameters": [],
+      "isConst": false,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESTopicInfo.h",
+      "scope": "RE::TESTopicInfo",
       "name": "IsEndRunningScene",
       "signature": "bool () const noexcept",
       "module": "Native",
@@ -10159,6 +10968,34 @@
       ],
       "isConst": false,
       "policy": "game-world-function"
+    },
+    {
+      "header": "T/TESWorldSpace.h",
+      "scope": "RE::TESWorldSpace",
+      "name": "GetSkyCell",
+      "signature": "TESObjectCELL *() const",
+      "module": "Native",
+      "sdk": "TESWorldSpaceGetSkyCell0A3479C407FFC29A",
+      "route": "native.tes_world_space.get_sky_cell.s0a3479c407ffc29a",
+      "kind": "command",
+      "result": "TESObjectCELL *",
+      "parameters": [],
+      "isConst": true,
+      "policy": "game-world-form"
+    },
+    {
+      "header": "T/TESWorldSpace.h",
+      "scope": "RE::TESWorldSpace",
+      "name": "GetWaterType",
+      "signature": "TESWaterForm *() const noexcept",
+      "module": "Native",
+      "sdk": "TESWorldSpaceGetWaterType8C3D7D0283D4D396",
+      "route": "native.tes_world_space.get_water_type.s8c3d7d0283d4d396",
+      "kind": "command",
+      "result": "TESWaterForm *",
+      "parameters": [],
+      "isConst": true,
+      "policy": "game-world-form"
     },
     {
       "header": "T/TaskQueueInterface.h",
@@ -10334,6 +11171,25 @@
         {
           "name": "Arg1",
           "type": "bool"
+        }
+      ],
+      "isConst": false,
+      "policy": "game-world-function"
+    },
+    {
+      "header": "W/Workshop.h",
+      "scope": "RE::Workshop",
+      "name": "FindNearestValidWorkshop",
+      "signature": "TESObjectREFR *(const TESObjectREFR &)",
+      "module": "Native",
+      "sdk": "WorkshopFindNearestValidWorkshop0352A159A9049F1F",
+      "route": "native.workshop.find_nearest_valid_workshop.s0352a159a9049f1f",
+      "kind": "command",
+      "result": "TESObjectREFR *",
+      "parameters": [
+        {
+          "name": "Arg1",
+          "type": "const TESObjectREFR &"
         }
       ],
       "isConst": false,
