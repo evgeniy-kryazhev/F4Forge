@@ -37,62 +37,105 @@ internal static class BindingProgram
     {
         try
         {
-            if (args.Length > 2 || (args.Length == 2 && args[1] is not ("--check" or "--self-test" or "--emit")))
+            if (args.Length > 2 || (args.Length == 2 &&
+                args[1] is not ("--check" or "--self-test" or "--emit" or "--refresh-manifest")))
             {
-                throw new ArgumentException("Usage: BindingGenerator [root] [--check|--self-test|--emit]");
+                throw new ArgumentException("Usage: BindingGenerator [root] [--refresh-manifest|--check|--self-test|--emit]");
             }
             var root = Path.GetFullPath(args.Length == 0 ? "." : args[0]);
-            if (args.Length == 2 && args[1] == "--self-test")
+            var mode = args.Length == 2 ? args[1] : "--refresh-manifest";
+            if (mode == "--self-test")
             {
                 SelfTest(root);
                 return 0;
             }
 
-            var manifest = JsonSerializer.Deserialize<BindingManifest>(
-                File.ReadAllText(Path.Combine(root, "api/bindings.json")), JsonOptions)
-                ?? throw new InvalidOperationException("Binding manifest is empty.");
-            if (args.Length == 2 && args[1] == "--emit")
+            var manifestPath = Path.Combine(root, "api/bindings.json");
+            if (mode == "--emit")
             {
-                // Normal builds use the reviewed manifest, with native signatures
-                // checked by the C++ compiler. Live AST validation is a CI task.
-                Apply(root, Pack(Generate(manifest, null, null)), check: false);
-                Console.WriteLine($"Generated {manifest.Operations.Length} methods and {manifest.Events.Length} event bindings.");
+                // A clean SDK or native build consumes the committed, generated
+                // data snapshot. No Clang analysis or SDK dependency is needed.
+                var snapshot = ReadJson<BindingManifest>(manifestPath);
+                Apply(root, Pack(Generate(snapshot, null, null)), check: false);
+                Console.WriteLine($"Generated {snapshot.Operations.Length} methods and {snapshot.Events.Length} event bindings.");
                 return 0;
             }
-            var options = ParserEnvironment.Create(root);
-            var (methods, nativeEvents) = Program.ReadApi(options.Source, options.Arguments,
-                Path.Combine(root, "native/lib/commonlibf4/include/RE"));
-            var output = Generate(manifest, methods, nativeEvents);
-            var check = args.Length == 2;
-            Apply(root, Pack(output), check);
-            if (!check)
+
+            var types = ReadJson<Dictionary<string, string>>(Path.Combine(root, "api/types.json"));
+            if (types.Count == 0 || types.Any(entry =>
+                !Types.TryGetValue(entry.Key, out var supported) || supported != entry.Value))
             {
-                var coverage = Path.Combine(root, "build/api/binding-coverage.json");
-                Directory.CreateDirectory(Path.GetDirectoryName(coverage)!);
-                File.WriteAllText(coverage, JsonSerializer.Serialize(new
-                {
-                    methods = methods.Select(method => new
-                    {
-                        method.Header, method.Scope, method.Name, method.Signature,
-                        status = manifest.Operations.Any(operation => Matches(operation, method))
-                            ? "generated" : "unclassified"
-                    }),
-                    events = nativeEvents.Select(nativeEvent => new
-                    {
-                        nativeEvent.Name, nativeEvent.Header,
-                        status = manifest.Events.Any(entry => entry.Name == nativeEvent.Name && entry.Header == nativeEvent.Header)
-                            ? "generated-signal" : "unclassified"
-                    })
-                }, JsonOptions) + "\n", new UTF8Encoding(false));
+                throw new InvalidOperationException("types.json contains a mapping unsupported by the native and SDK emitters.");
             }
-            Console.WriteLine($"Validated {manifest.Operations.Length}/{methods.Count} generated method declarations and "
-                + $"{manifest.Events.Length}/{nativeEvents.Count} explicitly mapped native event candidates.");
+            var policies = ReadJson<BindingPolicies>(Path.Combine(root, "api/policies.json"));
+            var overrides = ReadJson<BindingOverrides>(Path.Combine(root, "api/overrides.json"));
+            var options = ParserEnvironment.Create(root);
+            var (methods, nativeEvents) = BindingAstReader.Read(options.Source, options.Arguments,
+                Path.Combine(root, "native/lib/commonlibf4/include/RE"));
+
+            var plan = BindingPlanner.Create(methods, nativeEvents, types, policies, overrides);
+            var manifest = plan.Manifest;
+            var output = Pack(Generate(manifest, methods, nativeEvents));
+            var check = mode == "--check";
+            if (check)
+            {
+                var existing = ReadJson<BindingManifest>(manifestPath);
+                if (JsonSerializer.Serialize(existing, JsonOptions) != JsonSerializer.Serialize(manifest, JsonOptions))
+                {
+                    throw new InvalidOperationException("Generated bindings.json is stale. Run --refresh-manifest and review the diff.");
+                }
+                Apply(root, output, check: true);
+            }
+            else
+            {
+                Apply(root, output, check: false);
+                WriteJson(manifestPath, manifest);
+                WriteJson(Path.Combine(root, "build/api/api.json"), new { methods, events = nativeEvents });
+                WriteJson(Path.Combine(root, "build/api/binding-coverage.json"), new
+                {
+                    methods = plan.Methods,
+                    events = plan.Events,
+                    summary = new
+                    {
+                        methods = plan.Methods.GroupBy(entry => entry.Status)
+                            .ToDictionary(group => group.Key, group => group.Count()),
+                        events = plan.Events.GroupBy(entry => entry.Status)
+                            .ToDictionary(group => group.Key, group => group.Count())
+                    }
+                });
+            }
+            Console.WriteLine($"Planned {manifest.Operations.Length}/{methods.Count} generated method declarations and "
+                + $"{manifest.Events.Length}/{nativeEvents.Count} generated event signals.");
             return 0;
         }
         catch (Exception exception)
         {
             Console.Error.WriteLine(exception.Message);
             return 1;
+        }
+    }
+
+    private static T ReadJson<T>(string path) where T : class =>
+        JsonSerializer.Deserialize<T>(File.ReadAllText(path), JsonOptions)
+        ?? throw new InvalidOperationException($"Empty JSON input: {path}");
+
+    private static void WriteJson<T>(string path, T value)
+    {
+        var content = Normalize(JsonSerializer.Serialize(value, JsonOptions));
+        if (File.Exists(path) && File.ReadAllText(path) == content)
+        {
+            return;
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, content, new UTF8Encoding(false));
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporary);
         }
     }
 
@@ -317,8 +360,7 @@ internal static class BindingProgram
 
     private static void SelfTest(string root)
     {
-        GeneratorTests.Run(root);
-        EventGeneratorTests.Run(root);
+        BindingPlannerTests.Run(root, Types);
         var entry = new BindingOperation("A/Actor.h", "RE::Actor", "SetSneaking", "virtual bool (bool)",
             "Actors", "SetActorSneaking", "actors.set_sneaking", "command", "bool",
             [new BindingParameter("Sneaking", "bool")], false, "game-world-form");
