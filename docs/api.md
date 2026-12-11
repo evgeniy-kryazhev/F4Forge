@@ -286,10 +286,10 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 
 ### `RE::ActorEquipManager`
 
-- [ ] `EquipObject` — `bool (Actor *, const BGSObjectInstance &, std::uint32_t, std::uint32_t, const BGSEquipSlot *, bool, bool, bool, bool, bool)`
+- [x] `EquipObject` — `bool (Actor *, const BGSObjectInstance &, std::uint32_t, std::uint32_t, const BGSEquipSlot *, bool, bool, bool, bool, bool)`
 - [ ] `GetSingleton` — `static ActorEquipManager *()`
 - [ ] `UnequipItem` — `void (Actor *, const EquippedItem *, bool)`
-- [ ] `UnequipObject` — `bool (Actor *, const BGSObjectInstance *, std::uint32_t, const BGSEquipSlot *, std::uint32_t, bool, bool, bool, bool, const BGSEquipSlot *)`
+- [x] `UnequipObject` — `bool (Actor *, const BGSObjectInstance *, std::uint32_t, const BGSEquipSlot *, std::uint32_t, bool, bool, bool, bool, const BGSEquipSlot *)`
 
 </details>
 
@@ -695,7 +695,7 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 
 ### `RE::BGSInventoryItem::ModifyModDataFunctor`
 
-- [ ] `WriteDataImpl` — `virtual void (TESBoundObject &, BGSInventoryItem::Stack &)`
+- [x] `WriteDataImpl` — `virtual void (TESBoundObject &, BGSInventoryItem::Stack &)`
 
 ### `RE::BGSInventoryItem::SetHealthFunctor`
 
@@ -942,7 +942,7 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 
 ### `RE::BGSObjectInstanceExtra`
 
-- [ ] `AddMod` — `void (const BGSMod::Attachment::Mod &, std::uint8_t, std::uint8_t, bool)`
+- [x] `AddMod` — `void (const BGSMod::Attachment::Mod &, std::uint8_t, std::uint8_t, bool)`
 - [ ] `AttachModToReference` — `static bool (TESObjectREFR &, BGSMod::Attachment::Mod &, std::uint8_t, std::uint8_t)`
 - [ ] `CreateBaseInstanceData` — `void (const TESBoundObject &, BSTSmartPointer<TBO_InstanceData> &) const`
 - [x] `GetIndexData` — `std::span<BGSMod::ObjectIndexData> () const noexcept`
@@ -5173,7 +5173,7 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 - [ ] `ClearFavorite` — `bool ()`
 - [ ] `CompareList` — `bool (const ExtraDataList *, ComparisonQualifier)`
 - [ ] `CopyList` — `void (const ExtraDataList *) noexcept`
-- [ ] `CreateInstanceData` — `TBO_InstanceData *(TESBoundObject *, bool)`
+- [x] `CreateInstanceData` — `TBO_InstanceData *(TESBoundObject *, bool)`
 - [ ] `GetByType` — `BSExtraData *(EXTRA_DATA_TYPE) const noexcept`
 - [ ] `GetByType` — `template: T *() const noexcept`
 - [x] `GetHealthPerc` — `float ()`

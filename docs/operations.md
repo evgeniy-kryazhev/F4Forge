@@ -88,6 +88,7 @@ Existing operations are organized by purpose:
 | `Objects/Queries` (paged, run with `QueryPage`) | `FormsByType<TForm>`, `GetFormListEntries<TForm>` | — |
 | `Actors` | `GetActorValue` | `SetActorBaseValue` |
 | `Inventory` (stacks, via `InventoryItemInstance`) | `GetInventoryItems`, `GetInventoryItem` | `RemoveInventoryItem`, `SetItemDisplayName` |
+| `Inventory` (object mods on stacks) | `CanAttachObjectMod` | `AttachObjectMod`, `RemoveObjectMod`; `AddItem` accepts optional `Mods` |
 | `Diagnostics/Queries` | `GetDiagnosticOperations`, `GetHookStatuses`, `GetRegisteredMethods` | — |
 | `Logging/Commands` | — | `WriteLog` |
 

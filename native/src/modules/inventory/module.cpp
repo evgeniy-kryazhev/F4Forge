@@ -1,4 +1,4 @@
-#include "target.h"
+#include "mod_instances.h"
 #include "components.h"
 #include <limits>
 
@@ -21,8 +21,14 @@ public:
             add_ = channel_.Add("inventory.add_item", [&channel](const DataValue& arguments) -> DataValue {
                 const auto count = static_cast<std::int32_t>(
                     PositiveInteger(arguments, "count", std::numeric_limits<std::int32_t>::max()));
+                // Optional modifications give the added items one shared modified instance.
+                const auto mods = ReadModList(arguments);
                 const auto target = ResolveTarget(channel, arguments);
-                target.owner->AddObjectToContainer(target.item, {}, count, nullptr, RE::ITEM_REMOVE_REASON::kNone);
+                if (mods.empty()) {
+                    target.owner->AddObjectToContainer(target.item, {}, count, nullptr, RE::ITEM_REMOVE_REASON::kNone);
+                } else {
+                    AddItemWithMods(*target.owner, *target.item, count, mods);
+                }
                 return true;
             });
         } catch (...) {
