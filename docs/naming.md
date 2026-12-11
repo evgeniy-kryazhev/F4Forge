@@ -61,6 +61,7 @@ Import the listed namespace and create the facade using its constructor.
 | `GameObjects` | `F4Forge.Net.Objects` |
 | `GameInterception` | `F4Forge.Net.Interception` |
 | `GamePapyrus` | `F4Forge.Net.Papyrus` |
+| `GameSaveData` | `F4Forge.Net.Saves` |
 | `GameThread` | `F4Forge.Net.Threading` |
 
 For example, create the console and Papyrus facades using the plugin context:

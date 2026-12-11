@@ -91,6 +91,7 @@ Existing operations are organized by purpose:
 | `Inventory` (stacks, via `InventoryItemInstance`) | `GetInventoryItems`, `GetInventoryItem` | `RemoveInventoryItem`, `SetItemDisplayName` |
 | `Inventory` (object mods on stacks) | `CanAttachObjectMod` | `AttachObjectMod`, `RemoveObjectMod`; `AddItem` accepts optional `Mods` |
 | `Diagnostics/Queries` | `GetDiagnosticOperations`, `GetHookStatuses`, `GetRegisteredMethods` | — |
+| `Saves` (co-save data, via `GameSaveData`) | `GetSaveData`, `ListSaveDataKeys`, `ListSaveDataPlugins`, `ResolveSavedFormId` | `SetSaveData`, `RemoveSaveData` |
 | `Logging/Commands` | — | `WriteLog` |
 
 The convenience methods `GameDiagnostics.GetOperations`, `GameDiagnostics.GetHooks`, and `LogInfo`/`LogWarning`/`LogError` use these same contracts. The low-level `Messages.Call<TResult>(name, arguments)` remains available for dynamic methods and the transport's internal registration, dispatch, and diagnostic protocols.
