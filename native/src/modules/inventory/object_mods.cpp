@@ -1,6 +1,7 @@
 #include "item_mod_routes.h"
 #include "mod_instances.h"
 #include "stacks.h"
+#include "../actors/equip.h"
 #include "components.h"
 
 namespace f4forge::inventory {
@@ -71,21 +72,12 @@ void RefreshEquipped(Channel& channel, const DataValue& arguments, const Invento
 {
     const auto target = ResolveTarget(channel, arguments);
     auto* actor = target.owner->As<RE::Actor>();
-    auto* equipManager = RE::ActorEquipManager::GetSingleton();
-    if (actor == nullptr || equipManager == nullptr) {
+    if (actor == nullptr) {
         return;
     }
-    const auto item = FindItem(*target.owner, target.item);
-    if (!item) {
-        return;
-    }
-    const RE::BGSObjectInstance object(target.item, item->GetInstanceData(stack.stackIndex));
-    constexpr bool queueEquip = false;
-    constexpr bool forceEquip = false;
     constexpr bool playSounds = false;
-    constexpr bool applyNow = true;
-    equipManager->UnequipObject(actor, &object, 1, nullptr, stack.stackIndex, queueEquip, forceEquip, playSounds, applyNow, nullptr);
-    equipManager->EquipObject(actor, object, stack.stackIndex, 1, nullptr, queueEquip, forceEquip, playSounds, applyNow, false);
+    actors::UnequipStack(*actor, *target.item, stack.stackIndex, 1, playSounds);
+    actors::EquipStack(*actor, *target.item, stack.stackIndex, 1, playSounds);
 }
 
 ItemModBackend Engine(Channel& channel)

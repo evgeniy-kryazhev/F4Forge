@@ -134,7 +134,7 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 - [ ] `DoReparentWeapon` — `virtual void (const TESObjectWEAP *, BGSEquipIndex, bool)`
 - [ ] `DrawWeaponMagicHands` — `virtual void (bool)`
 - [ ] `DrinkPotion` — `virtual bool (AlchemyItem *, std::uint32_t)`
-- [ ] `DropObject` — `virtual ObjectRefHandle (const BGSObjectInstance &, BSTSmallArray<std::uint32_t, 4> *, std::int32_t, const NiPoint3 *, const NiPoint3 *)`
+- [x] `DropObject` — `virtual ObjectRefHandle (const BGSObjectInstance &, BSTSmallArray<std::uint32_t, 4> *, std::int32_t, const NiPoint3 *, const NiPoint3 *)`
 - [ ] `EndDialogue` — `virtual void ()`
 - [ ] `EndInterruptPackage` — `void (bool)`
 - [ ] `ExitCover` — `void ()`
@@ -223,7 +223,7 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 - [ ] `ReloadWeapon` — `virtual bool (const BGSObjectInstanceT<TESObjectWEAP> &, BGSEquipIndex)`
 - [ ] `RemoveCrimeGoldValue` — `virtual void (TESFaction *, bool, std::int32_t)`
 - [ ] `RemovePerk` — `void (BGSPerk *)`
-- [ ] `Reset3D` — `void (bool, std::uint32_t, bool, std::uint32_t)`
+- [x] `Reset3D` — `void (bool, std::uint32_t, bool, std::uint32_t)`
 - [ ] `ResetHavokPhysics` — `virtual void ()`
 - [ ] `Resurrect` — `virtual void (bool, bool)`
 - [ ] `RewardExperience` — `void (float, bool, TESObjectREFR *, TESObjectREFR *)`

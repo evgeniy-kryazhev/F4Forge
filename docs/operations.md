@@ -87,6 +87,7 @@ Existing operations are organized by purpose:
 | `Objects/Queries` (keywords, object mods, lists) | `GetKeywords`, `HasKeyword`, `DescribeObjectMod`, `GetObjectModsForLooseMod`, `FormListContains` | — |
 | `Objects/Queries` (paged, run with `QueryPage`) | `FormsByType<TForm>`, `GetFormListEntries<TForm>` | — |
 | `Actors` | `GetActorValue` | `SetActorBaseValue` |
+| `Actors` (equipment, via `InventoryItemInstance`) | — | `EquipItem`, `UnequipItem`, `DropItem`, `ResetActor3D` |
 | `Inventory` (stacks, via `InventoryItemInstance`) | `GetInventoryItems`, `GetInventoryItem` | `RemoveInventoryItem`, `SetItemDisplayName` |
 | `Inventory` (object mods on stacks) | `CanAttachObjectMod` | `AttachObjectMod`, `RemoveObjectMod`; `AddItem` accepts optional `Mods` |
 | `Diagnostics/Queries` | `GetDiagnosticOperations`, `GetHookStatuses`, `GetRegisteredMethods` | — |
