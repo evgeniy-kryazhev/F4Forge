@@ -4477,20 +4477,20 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 
 ### `RE::BarterMenu`
 
-- [ ] `ClearTradingData` — `void ()`
-- [ ] `CompleteTrade` — `void ()`
-- [ ] `ConfirmInvestment` — `virtual void ()`
-- [ ] `DoItemTransfer` — `virtual void (std::uint32_t, std::uint32_t, bool)`
-- [ ] `GetCapsOwedByPlayer` — `std::int64_t ()`
-- [ ] `GetDisplayBarterValues` — `virtual bool ()`
-- [ ] `GetInventoryItemByListIndex` — `virtual const InventoryUserUIInterfaceEntry *(bool, std::uint32_t)`
-- [ ] `GetItemValue` — `virtual std::uint32_t (std::uint32_t, bool)`
-- [ ] `OnButtonEventRelease` — `virtual bool (const BSFixedString &)`
-- [ ] `PopulateMenuObj` — `virtual void (ObjectRefHandle, const InventoryUserUIInterfaceEntry &, Scaleform::GFx::Value &)`
-- [ ] `ProcessMessage` — `virtual UI_MESSAGE_RESULTS (UIMessage &)`
-- [ ] `SetMenuSuppressed` — `virtual void (bool)`
-- [ ] `UpdateEncumbranceAndCaps` — `virtual void (bool, std::int32_t)`
-- [ ] `UpdateList` — `virtual void (bool)`
+- [x] `ClearTradingData` — `void ()`
+- [x] `CompleteTrade` — `void ()`
+- [x] `ConfirmInvestment` — `virtual void ()`
+- [x] `DoItemTransfer` — `virtual void (std::uint32_t, std::uint32_t, bool)`
+- [x] `GetCapsOwedByPlayer` — `std::int64_t ()`
+- [x] `GetDisplayBarterValues` — `virtual bool ()`
+- [x] `GetInventoryItemByListIndex` — `virtual const InventoryUserUIInterfaceEntry *(bool, std::uint32_t)`
+- [x] `GetItemValue` — `virtual std::uint32_t (std::uint32_t, bool)`
+- [x] `OnButtonEventRelease` — `virtual bool (const BSFixedString &)`
+- [x] `PopulateMenuObj` — `virtual void (ObjectRefHandle, const InventoryUserUIInterfaceEntry &, Scaleform::GFx::Value &)`
+- [x] `ProcessMessage` — `virtual UI_MESSAGE_RESULTS (UIMessage &)`
+- [x] `SetMenuSuppressed` — `virtual void (bool)`
+- [x] `UpdateEncumbranceAndCaps` — `virtual void (bool, std::int32_t)`
+- [x] `UpdateList` — `virtual void (bool)`
 
 </details>
 
