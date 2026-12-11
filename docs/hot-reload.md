@@ -1,6 +1,14 @@
 # Hot reload for managed plugins
 
-Hot reload is an opt-in development feature. Enable it before launching Fallout 4 through F4SE:
+Managed plugin hot reload is off by default. In Dear Modding UI, open
+**F4Forge → Development → Hot Reload** and enable **Managed plugin hot reload**.
+Restart Fallout 4 for the change to take effect.
+
+Without Dear Modding UI, set `PluginHotReload = true` under `[Development]`
+in `Data/F4SE/Plugins/F4Forge/Framework.cfg` before launching the game.
+This setting is independent of automatic reload for plugin CFG files.
+
+For a one-session override, force hot reload on before launching Fallout 4 through F4SE:
 
 ```powershell
 $env:F4FORGE_HOT_RELOAD = "1"
@@ -8,7 +16,7 @@ $env:F4FORGE_HOT_RELOAD = "1"
 ```
 
 Launch the game from the same environment (or set the variable for your mod manager).
-The default loading policy is unchanged when this variable is not set to `1`.
+`F4FORGE_HOT_RELOAD=1` takes precedence over the saved setting.
 
 ## Development workflow
 
@@ -40,9 +48,11 @@ mapped from the original DLLs. The SDK and framework assemblies remain shared. S
 files are opened briefly with read, write and delete sharing for fingerprinting and copying;
 no persistent file handle is kept. Publishing via atomic rename is recommended for builds
 that require exclusive access to their output files. Adjacent native dependencies can also be loaded
-from the shadow directory. System libraries may still resolve through the normal
-runtime search path. Do not explicitly load native DLLs from original paths if
-you want them to remain replaceable.
+from the shadow directory. The loader owns the native handles it resolves from
+there and releases them after plugin cleanup and managed unload. For handles
+your plugin manages directly, use the path-based `NativeLibrary.Load` overload
+with a private copy if the original DLL must remain replaceable. System libraries
+may still resolve through the normal runtime search path.
 
 `PluginContext.Directory` and the diagnostic plugin ID still refer to the original
 deployment path. Assets, settings and saves are not copied. Use a dedicated

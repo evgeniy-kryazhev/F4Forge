@@ -1,3 +1,4 @@
+using F4Forge.Configuration;
 using F4Forge.Net.Diagnostics;
 using F4Forge.Net.Events;
 using F4Forge.Net.Messaging;
@@ -6,11 +7,13 @@ using F4Forge.Net.Threading;
 
 namespace F4Forge.Net.Plugins;
 
-/// <summary>Directory, shared channels, serializer, and lifetime belonging to one plugin.</summary>
+/// <summary>Directory, configuration, shared channels, serializer, and lifetime belonging to one plugin.</summary>
 public sealed class PluginContext
 {
+    private readonly ConfigStore? _config;
+
     internal PluginContext(string directory, IMessageChannel messages, IEventChannel events, IDataSerializer serializer,
-        string? pluginId = null, PluginLifetime? lifetime = null)
+        string? pluginId = null, PluginLifetime? lifetime = null, ConfigStore? config = null)
     {
         Directory = directory;
         PluginId = Path.GetFullPath(pluginId ?? directory);
@@ -21,6 +24,7 @@ public sealed class PluginContext
         Events = ownedChannels;
         Serializer = serializer;
         ThreadScheduler = new GameThreadScheduler(Messages, Events, Lifetime);
+        _config = config;
     }
 
     internal PluginLifetime Lifetime { get; }
@@ -31,6 +35,9 @@ public sealed class PluginContext
 
     /// <summary>Absolute path to the plugin directory.</summary>
     public string Directory { get; }
+
+    /// <summary>The plugin's persistent configuration, owned by the plugin lifetime.</summary>
+    public ConfigStore Config => _config ?? throw new InvalidOperationException("The plugin context has no hosted configuration.");
 
     /// <summary>Shared channel with registrations owned by this plugin.</summary>
     public IMessageChannel Messages { get; }

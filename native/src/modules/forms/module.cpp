@@ -1,6 +1,7 @@
 #include "service.h"
 #include "components.h"
 #include "../game_events/runtime.h"
+#include "../threading/game_thread.h"
 #include <RE/Fallout.h>
 
 namespace f4forge::forms {
@@ -8,12 +9,7 @@ namespace {
 
 Session& World()
 {
-    static Session session([] {
-        // Load notifications may run on a loader thread. Only the engine's
-        // main-thread identity authorizes synchronous access to game objects.
-        const auto* main = RE::Main::GetSingleton();
-        return main != nullptr && main->threadID != 0 && main->threadID == REX::W32::GetCurrentThreadId();
-    });
+    static Session session(threading::IsGameThread);
     return session;
 }
 

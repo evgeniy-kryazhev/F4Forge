@@ -1,5 +1,8 @@
 #include "values.h"
+#include "../diagnostics/store.h"
+#include <F4SE/Version.h>
 #include <cmath>
+#include <cstring>
 
 namespace f4forge::papyrus
 {
@@ -29,6 +32,31 @@ bool IsA(const RE::BSScript::ObjectTypeInfo* actual, const RE::BSScript::ObjectT
         }
     }
     return false;
+}
+
+bool CreateNativeView(RE::BSScript::IVirtualMachine& vm, const RE::BSFixedString& script,
+                      RE::BSTSmartPointer<Object>& object)
+{
+    static const auto runtime = REX::FModule::GetExecutingModule().GetFileVersion();
+    if (runtime != F4SE::RUNTIME_1_11_240)
+    {
+        throw std::runtime_error("Papyrus native form creation is not verified for Fallout 4 " + runtime.string() + ".");
+    }
+
+    // The bundled C++ overload calls slot 0x16, which takes a properties map.
+    // Fallout 4 1.11.240 puts the two-argument CreateObject in slot 0x17.
+    constexpr std::size_t createObjectSlot = 0x17;
+    using CreateObject = bool (*)(RE::BSScript::IVirtualMachine*, const RE::BSFixedString&,
+                                  RE::BSTSmartPointer<Object>&);
+    static const REL::Relocation<CreateObject> create{REL::ID(2315144)};
+    static const auto expectedTable = RE::VTABLE::BSScript__Internal__VirtualMachine[0].address();
+    std::uintptr_t table = 0;
+    std::memcpy(&table, std::addressof(vm), sizeof(table));
+    if (table != expectedTable || diagnostics::CheckVtableSlot(table, createObjectSlot) != create.address())
+    {
+        throw std::runtime_error("The Papyrus VM does not match the verified native form creation ABI.");
+    }
+    return create(&vm, script, object);
 }
 
 } // namespace
@@ -179,7 +207,7 @@ RE::BSTSmartPointer<Object> Values::Resolve(const DataValue& reference, const Ty
             // Native form views may be materialized by the VM, but never attach
             // an arbitrary user script merely because a caller named it.
             const bool nativeView = nativeType && type && IsA(nativeType.get(), type.get());
-            if (!nativeView || !vm_.CreateObject(RE::BSFixedString(script), object) || !object)
+            if (!nativeView || !CreateNativeView(vm_, RE::BSFixedString(script), object) || !object)
             {
                 throw std::invalid_argument("The requested script is not attached to the form.");
             }

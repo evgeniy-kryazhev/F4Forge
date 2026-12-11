@@ -20,8 +20,33 @@ F4Forge targets Windows x64, C++23, .NET 10, and F4SE.
   `build/bin/F4Forge.Net.dll` is also available for plugin projects to reference.
 - Managed extensions implement `IPlugin` and receive `PluginContext` from
   `F4Forge.Net.Plugins`.
+- Keep managed configuration code under `sdk/dotnet/src/F4Forge.Net/Configuration/`.
+  Name the subsystem `Configuration` and place its UI adapters in renderer-specific
+  subdirectories, such as `Configuration/DearModdingUi/`. `Hosting/` wires
+  configuration into startup and plugin lifetimes. Follow the
+  [SDK naming standard](docs/naming.md#configuration).
 - Native tests live in `native/src/tests/`; managed tests and fixtures live in
   `tests/dotnet/`. Build artifacts belong in ignored `build/`, `bin/`, and `obj/` directories.
+
+## Game-Thread Dispatch — Required
+
+`native/src/modules/threading/` owns game-thread identification and dispatch for
+the entire framework. Native modules must use `threading::IsGameThread()` or
+`extensions::RequireGameThread()` to check the calling thread, and `threading::Queue()`
+or `extensions::Queue()` to defer work to the game thread. Managed plugins must use
+`GameThread.RunAsync` for game-thread work unless the SDK operation already
+dispatches internally. Pass a synchronous delegate to `GameThread.RunAsync`.
+
+Do not use F4SE `AddTask`, `AddUITask`, or module-local queues as substitutes for
+the shared dispatcher. A callback's source does not prove thread affinity.
+The dispatcher must verify that the target window belongs to the current
+process and the engine's game thread before posting, and verify the receiving
+thread before executing work.
+
+Cancel ordinary queued work that has not started at shutdown. Tasks from an
+earlier framework generation must never start in a later one. Use
+`threading::QueueCleanup()` only for cleanup that can outlive the framework
+and retains no channel, SDK, plugin, or managed callback state.
 
 ## Extension Rule — User Approval Required
 
@@ -124,7 +149,12 @@ lane per host; never invoke handlers while holding a registry lock.
 
 ## Contributions and Tools
 
-Use focused imperative commits; existing history also uses `feat:`, `fix:`, and `build:`.
+Never create a Git commit without separate, explicit user approval to commit the current
+changes. A commit mentioned in a task prompt, plan, checklist, or PR request does not
+count as approval. Ask for approval and leave the changes uncommitted until it is granted.
+
+When approved, use focused imperative commits; existing history also uses `feat:`, `fix:`,
+and `build:`.
 PRs explain behavior, linked issues, tests, and unverified game integration.
 Use project skills `cpp-pro` and `dotnet-pinvoke`; consult configured Microsoft Learn
 and Context7 MCPs for current C++/.NET documentation. Keep credentials out of the repository.

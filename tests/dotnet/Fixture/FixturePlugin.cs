@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Runtime.InteropServices;
+using F4Forge.Configuration;
 using F4Forge.Net.Plugins;
 using F4Forge.Net.Operations;
 using F4Forge.Tests.FixtureDependency;
@@ -45,6 +46,10 @@ public sealed partial class FixturePlugin : IPlugin
             context.Messages.Register<FixturePayload, FixturePayload>("fixture.typed", value => value);
             context.Messages.Register<object?, int>("fixture.native-error-count", _ => NativeErrorCount());
         }
+        if (File.Exists(Path.Combine(context.Directory, "config-test")))
+        {
+            RegisterConfiguration(context);
+        }
         if (File.Exists(Path.Combine(context.Directory, "fail-start")))
         {
             throw new InvalidOperationException("Fixture startup failed after registration.");
@@ -52,6 +57,24 @@ public sealed partial class FixturePlugin : IPlugin
     }
 
     public sealed record FixturePayload(string Text);
+
+    private static void RegisterConfiguration(PluginContext context)
+    {
+        var config = context.Config;
+        var mode = config.Bind("Game", "Mode", ConfigMode.Read,
+            new ConfigDescription("Fixture mode", new AcceptableValueList<ConfigMode>(ConfigMode.Read, ConfigMode.Read | ConfigMode.Write)));
+        var entryChanges = 0;
+        var fileChanges = 0;
+        mode.SettingChanged += (_, _) => Interlocked.Increment(ref entryChanges);
+        config.SettingChanged += (_, _) => Interlocked.Increment(ref fileChanges);
+        context.Messages.Register<object?, string>("fixture.config-path", _ => ((FileConfigStore)config).ConfigFilePath);
+        context.Messages.Register<object?, string>("fixture.config-mode", _ => mode.Value.ToString());
+        context.Messages.Register<object?, string>("fixture.config-changes", _ =>
+            $"{Volatile.Read(ref entryChanges)}/{Volatile.Read(ref fileChanges)}");
+    }
+
+    [Flags]
+    private enum ConfigMode { Read = 1, Write = 2 }
 
     private sealed record Echo(JsonElement Data) : IQuery<JsonElement>
     {

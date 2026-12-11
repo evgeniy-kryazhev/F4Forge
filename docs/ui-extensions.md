@@ -29,8 +29,9 @@ JavaScript sends text with `window.f4forge(text)` and receives text in
 Renderer callbacks copy borrowed data and queue publication on the game thread.
 Readiness is subscribed before native creation, so immediate completion is supported.
 Dispose detaches callbacks synchronously and schedules unfocus/destruction without retaining managed callback state.
-Destruction runs directly on the F4SE task queue, even after the event runtime stops;
-it retains only the process-lifetime renderer API and the view handle.
+Destruction uses the shared game-thread dispatcher and can finish after the event
+runtime stops; it retains only the process-lifetime renderer API and its retired
+view identity.
 
 The Prisma JS listener ABI supplies only the message text. PrismaUI_F4 can queue callbacks
 on F4SE before destroying a view and gives F4Forge no way to drain those callbacks.

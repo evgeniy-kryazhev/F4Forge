@@ -111,12 +111,64 @@ public sealed partial class PluginDiscoveryTests : IDisposable
         Assert.NotEqual(first, second);
         Assert.Contains(first, File.ReadAllLines(Path.Combine(directory, "hot-reload-disposed")));
         Assert.Equal("typed again", _channel.Call<Dictionary<string, string>>("fixture.typed", new { Text = "typed again" })["text"]);
+        _channel.Call<int>("fixture.native-error-count", null);
 
         File.WriteAllText(Path.Combine(directory, "Fixture.pdb"), "deployment two");
         await WaitUntilAsync(() => loader.Count == 1 && DifferentGeneration(second));
         Assert.Contains(second, File.ReadAllLines(Path.Combine(directory, "hot-reload-disposed")));
         Assert.Equal(1, loader.Count);
+        _channel.Call<int>("fixture.native-error-count", null);
+        await loader.DisposeAsync();
         Assert.Empty(errors);
+    }
+
+    [Fact]
+    public async Task ConfigReloadKeepsTheDllRunningAndSurvivesCollectiblePluginReplacement()
+    {
+        var directory = DeployFixture("Settings");
+        File.WriteAllText(Path.Combine(directory, "hot-reload-test"), "");
+        File.WriteAllText(Path.Combine(directory, "config-test"), "");
+        var errors = new ConcurrentQueue<string>();
+        await using var loader = new PluginLoader(_channel, _channel, _channel.Serializer, errors.Enqueue, hotReload: true);
+        loader.LoadDirectory(_root);
+        var generation = _channel.Call<string>("fixture.generation", null);
+        var config = _channel.Call<string>("fixture.config-path", null)!;
+        Assert.Equal(Path.Combine(_root, "Config"), Path.GetDirectoryName(config));
+        Assert.True(File.Exists(config));
+        Assert.Equal("Read", _channel.Call<string>("fixture.config-mode", null));
+        Assert.Equal("0/0", _channel.Call<string>("fixture.config-changes", null));
+
+        File.WriteAllText(config, "[Game]\nMode = Read, Write\n");
+        await WaitUntilAsync(() => _channel.Call<string>("fixture.config-changes", null) == "1/1");
+        Assert.Equal("Read, Write", _channel.Call<string>("fixture.config-mode", null));
+        Assert.Equal(generation, _channel.Call<string>("fixture.generation", null));
+
+        // The real loader starts a new generation only after collecting the previous load context.
+        File.WriteAllText(Path.Combine(directory, "Fixture.pdb"), "new deployment");
+        await WaitUntilAsync(() => loader.Count == 1 && DifferentGeneration(generation));
+        var replacement = _channel.Call<string>("fixture.generation", null);
+        Assert.Equal(config, _channel.Call<string>("fixture.config-path", null));
+        Assert.Equal("Read, Write", _channel.Call<string>("fixture.config-mode", null));
+        Assert.Equal("0/0", _channel.Call<string>("fixture.config-changes", null));
+        Assert.Contains(generation, File.ReadAllLines(Path.Combine(directory, "hot-reload-disposed")));
+
+        File.WriteAllText(config, "[Game]\nMode = Read\n");
+        await WaitUntilAsync(() => _channel.Call<string>("fixture.config-changes", null) == "1/1");
+        Assert.Equal("Read", _channel.Call<string>("fixture.config-mode", null));
+        Assert.Equal(replacement, _channel.Call<string>("fixture.generation", null));
+        Assert.Empty(errors);
+    }
+
+    [Fact]
+    public void ConfigPathsDistinguishOriginalDeploymentsAndStayInsideTheConfigDirectory()
+    {
+        var first = PluginConfigPath.ForAssembly(_root, Path.Combine(_root, "One", "Same.dll"));
+        var other = PluginConfigPath.ForAssembly(_root, Path.Combine(_root, "Two", "Same.dll"));
+        Assert.NotEqual(first, other);
+        Assert.Equal(Path.Combine(_root, "Config"), Path.GetDirectoryName(first));
+        Assert.Equal(first, PluginConfigPath.ForAssembly(_root, Path.Combine(_root, "ONE", "Same.dll")));
+        Assert.Throws<ArgumentException>(() =>
+            PluginConfigPath.ForAssembly(_root, Path.Combine(_root, "..", "Outside.dll")));
     }
 
     [Fact]

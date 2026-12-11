@@ -1,5 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using F4Forge.Configuration;
+using F4Forge.Configuration.DearModdingUi;
 using F4Forge.Net.Diagnostics;
 using F4Forge.Net.Interop;
 
@@ -8,6 +10,7 @@ namespace F4Forge.Net.Hosting;
 internal static unsafe class Bootstrap
 {
     private static PluginLoader? _loader;
+    private static FrameworkConfiguration? _configuration;
     private static readonly object Gate = new();
     private static Task _cleanup = Task.CompletedTask;
     private static NativeChannel? _channel;
@@ -32,7 +35,7 @@ internal static unsafe class Bootstrap
             }
             lock (Gate)
             {
-                if (_loader is not null || !_cleanup.IsCompleted)
+                if (_channel is not null || !_cleanup.IsCompleted)
                 {
                     return 1;
                 }
@@ -41,11 +44,15 @@ internal static unsafe class Bootstrap
                 System.IO.Directory.CreateDirectory(directory);
                 var channel = new NativeChannel(arguments->Channel);
                 _channel = channel;
-                var hotReload = Environment.GetEnvironmentVariable("F4FORGE_HOT_RELOAD") == "1";
-                _loader = new PluginLoader(channel, channel, channel.Serializer,
-                    message => Log(directory, message), message => Log(directory, message), hotReload);
+                void Report(string message) => Log(directory, message);
+                _configuration = new FrameworkConfiguration(directory, Report,
+                    Environment.GetEnvironmentVariable("F4FORGE_HOT_RELOAD") == "1");
+                var configurationMenu = new ConfigurationMenu(channel, Report);
+                configurationMenu.AttachFramework(_configuration);
+                _loader = new PluginLoader(channel, channel, channel.Serializer, Report, Report,
+                    _configuration.PluginHotReloadEnabled, configurationMenu);
                 var managedPluginDirectory = Path.GetFullPath(Path.Combine(f4sePluginDirectory, "..", "..", "F4ForgeNet"));
-                StartupApiReport.Log(channel, message => Log(directory, message));
+                StartupApiReport.Log(channel, Report);
                 _loader.LoadDirectory(managedPluginDirectory);
             }
             return 0;
@@ -84,15 +91,31 @@ internal static unsafe class Bootstrap
         lock (Gate)
         {
             var loader = _loader;
-            if (loader is null)
+            var configuration = _configuration;
+            var channel = _channel;
+            if (channel is null)
             {
                 return;
             }
-            loader.Dispose();
-            _channel?.DetachTransport();
-            _channel = null;
-            _cleanup = loader.Completion;
-            _loader = null;
+            try
+            {
+                configuration?.Dispose();
+            }
+            finally
+            {
+                try
+                {
+                    loader?.Dispose();
+                }
+                finally
+                {
+                    channel.DetachTransport();
+                    _cleanup = Task.WhenAll(loader?.Completion ?? Task.CompletedTask, configuration?.Completion ?? Task.CompletedTask);
+                    _channel = null;
+                    _loader = null;
+                    _configuration = null;
+                }
+            }
         }
     }
 

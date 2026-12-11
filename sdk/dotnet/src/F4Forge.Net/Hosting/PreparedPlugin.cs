@@ -2,14 +2,14 @@ using System.Runtime.CompilerServices;
 
 namespace F4Forge.Net.Hosting;
 
-internal sealed class PreparedPlugin(string path, PluginLoadContext context, Type entry, string? shadow) : IDisposable
+internal sealed class PreparedPlugin(string path, PluginLoadContext context, Type entry, PluginShadow? shadow) : IDisposable
 {
     private PluginLoadContext? _context = context;
     private Type? _entry = entry;
     private bool _transferred;
 
     internal string Path { get; } = path;
-    internal string? Shadow { get; } = shadow;
+    internal PluginShadow? Shadow { get; } = shadow;
     internal PluginLoadContext Context => _context!;
     internal Type Entry => _entry!;
 
@@ -23,12 +23,13 @@ internal sealed class PreparedPlugin(string path, PluginLoadContext context, Typ
         if (!_transferred)
         {
             owner?.Unload();
-            PluginFiles.DeleteShadow(Shadow, System.Console.Error.WriteLine);
+            // A prepared candidate has not executed plugin code or loaded native imports.
+            PluginFiles.DeleteShadow(Shadow?.Path, System.Console.Error.WriteLine);
         }
     }
 }
 
-internal sealed class RetiredPlugin(WeakReference context, string? shadow, bool cleanupFailed)
+internal sealed class RetiredPlugin(WeakReference context, PluginShadow? shadow, bool cleanupFailed)
 {
     internal async Task<bool> ReleaseAsync(Action<string> report, CancellationToken cancellationToken)
     {
@@ -42,11 +43,10 @@ internal sealed class RetiredPlugin(WeakReference context, string? shadow, bool 
         }
         if (context.IsAlive || cleanupFailed)
         {
-            report($"Retaining shadow directory '{shadow}': plugin unload or cleanup did not complete.");
+            report($"Retaining shadow directory '{shadow?.Path}': plugin unload or cleanup did not complete.");
             return false;
         }
-        PluginFiles.DeleteShadow(shadow, report);
-        return true;
+        return shadow is null || shadow.Release(report);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

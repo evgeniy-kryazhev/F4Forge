@@ -1,4 +1,5 @@
 #include "../extensions/transport.h"
+#include "../threading/game_thread.h"
 #include "PrismaUI_F4_API.h"
 #include "cleanup.h"
 #include "components.h"
@@ -114,13 +115,8 @@ void ScheduleDestructions()
         }
         try
         {
-            const auto* tasks = F4SE::GetTaskInterface();
-            if (tasks == nullptr)
-            {
-                throw std::runtime_error("F4SE task interface is unavailable for Prisma destruction.");
-            }
-            QueueDestruction(api, handle, [tasks, slot](auto cleanup) {
-                tasks->AddTask([slot, cleanup = std::move(cleanup)]() noexcept {
+            QueueDestruction(api, handle, [slot](auto cleanup) {
+                threading::QueueCleanup([slot, cleanup = std::move(cleanup)]() noexcept {
                     try
                     {
                         slots.DestroyQueued(slot, cleanup);
@@ -175,10 +171,6 @@ void Start(Channel& owner, const std::filesystem::path&)
             path.find(':') != std::string::npos)
         {
             throw std::invalid_argument("Expected an owned scope and a relative Prisma view path.");
-        }
-        if (F4SE::GetTaskInterface() == nullptr)
-        {
-            throw std::runtime_error("F4SE task interface is unavailable for Prisma callbacks.");
         }
         ScheduleDestructions();
         // Prepare all allocating view state before calling the renderer.

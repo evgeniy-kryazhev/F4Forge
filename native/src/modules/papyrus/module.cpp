@@ -1,8 +1,8 @@
 #include "../game_events/runtime.h"
+#include "../threading/game_thread.h"
 #include "components.h"
 #include "service.h"
 #include "values.h"
-#include <F4SE/F4SE.h>
 
 namespace f4forge::papyrus
 {
@@ -16,12 +16,14 @@ using ObjectType = RE::BSScript::ObjectTypeInfo;
 
 std::atomic<bool> loading = false;
 
-void RequireSession(const std::shared_ptr<Objects>& objects, std::uint64_t expected)
+void RequireSession(const std::shared_ptr<Objects>& objects, std::uint64_t expected, const char* stage)
 {
-    const auto* main = RE::Main::GetSingleton();
-    if (main == nullptr || main->threadID == 0 || main->threadID != REX::W32::GetCurrentThreadId())
+    const auto thread = threading::IdentifyGameThread();
+    if (!thread.IsCurrent())
     {
-        throw std::runtime_error("Papyrus submission and conversion require the game thread.");
+        throw std::runtime_error(std::string("Papyrus ") + stage + " requires the game thread (expected " +
+                                 std::to_string(thread.expected) + ", current " +
+                                 std::to_string(thread.current) + ").");
     }
     if (loading || !game_events::Host().DataReady() || objects->Session() != expected)
     {
@@ -97,16 +99,6 @@ const RE::BSScript::PropertyTypeInfo& FindProperty(ObjectType* type, const std::
     throw std::invalid_argument("Papyrus property was not found: " + name);
 }
 
-void Queue(std::function<void()> task)
-{
-    const auto* tasks = F4SE::GetTaskInterface();
-    if (tasks == nullptr)
-    {
-        throw std::runtime_error("F4SE task interface is unavailable.");
-    }
-    tasks->AddTask(std::move(task));
-}
-
 class Callback final : public RE::BSScript::IStackCallbackFunctor
 {
   public:
@@ -142,27 +134,25 @@ class Callback final : public RE::BSScript::IStackCallbackFunctor
             }
             // VM callbacks may run on tasklet threads. Retain the ref-counted
             // value and copy its data on the game thread before SDK publication.
-            Queue([values = values_, objects = objects_, session = session_, complete = complete_, pending = pending_,
-                   result]() {
-                game_events::Host().Invoke([&] {
-                    if (!pending())
-                    {
-                        return;
-                    }
-                    try
-                    {
-                        RequireSession(objects, session);
-                        complete(values->Encode(result), "");
-                    }
-                    catch (const std::exception& exception)
-                    {
-                        complete(nullptr, exception.what());
-                    }
-                    catch (...)
-                    {
-                        complete(nullptr, "Unknown Papyrus result conversion failure.");
-                    }
-                });
+            threading::Queue([values = values_, objects = objects_, session = session_, complete = complete_,
+                              pending = pending_, result]() {
+                if (!pending())
+                {
+                    return;
+                }
+                try
+                {
+                    RequireSession(objects, session, "result conversion");
+                    complete(values->Encode(result), "");
+                }
+                catch (const std::exception& exception)
+                {
+                    complete(nullptr, exception.what());
+                }
+                catch (...)
+                {
+                    complete(nullptr, "Unknown Papyrus result conversion failure.");
+                }
             });
         }
         catch (const std::exception& exception)
@@ -204,7 +194,7 @@ void Execute(const DataValue& request, const std::shared_ptr<Objects>& objects, 
     try
     {
         const auto session = objects->Session();
-        RequireSession(objects, session);
+        RequireSession(objects, session, "submission");
         const auto game = RE::GameVM::GetSingleton();
         const auto vm = game != nullptr ? game->GetVM() : nullptr;
         if (vm == nullptr)
@@ -317,8 +307,8 @@ Backend Engine(Channel& channel)
     Backend backend;
     backend.submit = [objects](const DataValue& request, Completion complete, IsPending pending) {
         objects->Open(request.at("scope").get<std::string>());
-        Queue([objects, request, complete = std::move(complete), pending = std::move(pending)] {
-            game_events::Host().Invoke([&] { Execute(request, objects, complete, pending); });
+        threading::Queue([objects, request, complete = std::move(complete), pending = std::move(pending)] {
+            Execute(request, objects, complete, pending);
         });
     };
     backend.release = [objects](std::string_view scope) { objects->Release(scope); };

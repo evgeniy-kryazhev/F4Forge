@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <ItemGroup>
+        <ProjectReference Include="../../sdk/dotnet/src/F4Forge.Net/F4Forge.Net.csproj" />
+    </ItemGroup>
+</Project>

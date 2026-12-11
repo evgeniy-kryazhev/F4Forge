@@ -1,11 +1,38 @@
 #include "channel.h"
 #include "components.h"
+#include "game_thread.h"
+#include "game_thread_queue.h"
 #include "../game_events/runtime.h"
-#include <F4SE/F4SE.h>
 #include <RE/M/Main.h>
 
 namespace f4forge::threading {
+
+GameThreadIdentity IdentifyGameThread()
+{
+    const auto* main = RE::Main::GetSingleton();
+    return {main != nullptr ? main->threadID : 0, REX::W32::GetCurrentThreadId()};
+}
+
+bool IsGameThread()
+{
+    return IdentifyGameThread().IsCurrent();
+}
+
 namespace {
+
+void Post(std::function<void()> task, TaskLifetime lifetime)
+{
+    const auto* main = RE::Main::GetSingleton();
+    if (main == nullptr) {
+        throw std::runtime_error("The Fallout 4 game thread is unavailable.");
+    }
+    PostGameThreadTask(main->hwnd, main->threadID, std::move(task), lifetime);
+}
+
+// Start the dispatcher before its consumers and stop it after they detach.
+const ComponentRegistration queueComponent({"game_thread.queue",
+    [](Channel&, const std::filesystem::path&) { StartGameThreadQueue(); },
+    StopGameThreadQueue});
 
 std::vector<std::uint64_t> registrations;
 Channel* activeChannel = nullptr;
@@ -17,25 +44,18 @@ const ComponentRegistration component({"threading",
         ++generation;
         registrations.reserve(2);
         registrations.push_back(channel.Add("threading.is_game_thread", [](const DataValue&) {
-            const auto* main = RE::Main::GetSingleton();
-            return main != nullptr && main->threadID != 0 && main->threadID == REX::W32::GetCurrentThreadId();
+            return IsGameThread();
         }));
         registrations.push_back(channel.Add("threading.enqueue", [](const DataValue& arguments) {
             const auto id = arguments.at("taskId").get<std::string>();
             if (id.empty() || id.size() > 128 || id.find('\0') != std::string::npos) {
                 throw std::invalid_argument("A valid game-thread task identifier is required.");
             }
-            const auto* tasks = F4SE::GetTaskInterface();
-            if (tasks == nullptr) {
-                throw std::runtime_error("F4SE task interface is unavailable.");
-            }
             const auto queuedGeneration = generation.load();
-            tasks->AddTask([id, queuedGeneration] {
-                game_events::Host().Invoke([&] {
-                    if (generation.load() == queuedGeneration) {
-                        game_events::Host().Publish("threading.execute", {{"taskId", id}});
-                    }
-                });
+            Queue([id, queuedGeneration] {
+                if (generation.load() == queuedGeneration) {
+                    game_events::Host().Publish("threading.execute", {{"taskId", id}});
+                }
             });
             return true;
         }));
@@ -52,4 +72,15 @@ const ComponentRegistration component({"threading",
     }});
 
 }
+
+void Queue(std::function<void()> task)
+{
+    Post(std::move(task), TaskLifetime::Framework);
+}
+
+void QueueCleanup(std::function<void()> task)
+{
+    Post(std::move(task), TaskLifetime::Process);
+}
+
 }
