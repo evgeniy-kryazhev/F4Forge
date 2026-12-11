@@ -7,6 +7,8 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+  release:
+    types: [published]
 
 permissions: {}
 
@@ -37,7 +39,7 @@ jobs:
           architecture: x64
 
       - name: Validate the release tag
-        if: github.event_name == 'push' && github.ref_type == 'tag'
+        if: github.event_name == 'release' || (github.event_name == 'push' && github.ref_type == 'tag')
         shell: pwsh
         run: |
           git merge-base --is-ancestor HEAD refs/remotes/origin/main
@@ -87,7 +89,7 @@ jobs:
         run: dotnet test tests/dotnet/F4Forge.Net.Tests/F4Forge.Net.Tests.csproj -c Release
 
       - name: Pack the .NET SDK
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_type == 'tag')
+        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_type == 'tag')
         shell: pwsh
         run: |
           dotnet pack $env:SDK_PROJECT -c Release -o build/nuget `
@@ -97,7 +99,7 @@ jobs:
               "-p:RepositoryUrl=$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY"
 
       - uses: actions/upload-artifact@v7
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_type == 'tag')
+        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_type == 'tag')
         with:
           name: F4Forge-nuget
           path: build/nuget/F4Forge.*.nupkg
@@ -105,8 +107,9 @@ jobs:
           overwrite: true
 
   publish:
+    name: Publish the .NET SDK to NuGet
     needs: build
-    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created && !github.event.deleted
+    if: github.event_name == 'release' && github.event.action == 'published'
     runs-on: ubuntu-latest
     environment: nuget
     permissions:

@@ -153,8 +153,31 @@ Never create a Git commit without separate, explicit user approval to commit the
 changes. A commit mentioned in a task prompt, plan, checklist, or PR request does not
 count as approval. Ask for approval and leave the changes uncommitted until it is granted.
 
-When approved, use focused imperative commits; existing history also uses `feat:`, `fix:`,
-and `build:`.
+### Git Naming
+
+- Name work branches `<type>/<short-kebab-case-description>`, for example
+  `feature/game-settings`, `fix/save-load-race`, or `docs/git-naming`. Use a short
+  description in lowercase English with hyphens between words. If an issue number
+  helps identify the work, put it before the description: `feature/123-game-settings`.
+- Use `feature/` for new functionality and `feature:` for its commits. Spell out
+  `feature`; do not use `feat`. Choose other types by intent: `fix`, `docs`,
+  `refactor`, `perf`, `test`, `build`, `ci`, or `chore` for general maintenance.
+- When approved, make focused commits with a short imperative subject in the form
+  `<type>: <summary>`, for example `feature: expose native game settings`. Use an
+  optional subsystem scope when it adds context: `fix(settings): validate float ranges`.
+  Omit a trailing period. Add a body when the reason or tradeoff is not clear from
+  the subject.
+- Name release tags `v<version>`, for example `v0.4.2`. The tag must match the .NET
+  SDK package version at the tagged commit, and the commit must be on `main`, as
+  checked by [CI](.github/workflows/build.yml).
+
+F4Forge uses its own commit type names. The similar
+[Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) format requires
+`feat` for new features, so configure any future commit or changelog tooling to
+recognize this repository's `feature` type.
+
+### Pull Requests and Tools
+
 PRs explain behavior, linked issues, tests, and unverified game integration.
 Use project skills `cpp-pro` and `dotnet-pinvoke`; consult configured Microsoft Learn
 and Context7 MCPs for current C++/.NET documentation. Keep credentials out of the repository.

@@ -1,0 +1,13 @@
+{
+    "configurations": [
+        {
+            "name": "Windows x64",
+            "intelliSenseMode": "windows-msvc-x64",
+            "cppStandard": "c++23",
+            "compileCommands": [
+                "${workspaceFolder}/.vscode/compile_commands.json"
+            ]
+        }
+    ],
+    "version": 4
+}
