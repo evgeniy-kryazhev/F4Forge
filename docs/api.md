@@ -5086,7 +5086,7 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 - [ ] `BuildWeaponScrappingArray` — `void ()`
 - [ ] `Call` — `virtual void (const Params &)`
 - [ ] `ConsumeSelectedItems` — `void (bool, const BGSSoundDescriptorForm *)`
-- [ ] `CreateModdedInventoryItem` — `virtual void ()`
+- [x] `CreateModdedInventoryItem` — `virtual void ()`
 - [ ] `FindWeaponMods` — `virtual void (TESBoundObject *, Scaleform::GFx::Value &)`
 - [ ] `GetBuildConfirmButtonLabel` — `virtual const char *()`
 - [ ] `GetBuildConfirmQuestion` — `virtual void (char *, std::uint32_t)`
@@ -7033,8 +7033,8 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 ### `RE::ItemCrafted`
 
 - [ ] `NotifyOfItemCrafted` — `void (const TESFurniture *, const BGSConstructibleObject *)`
-- [ ] `RegisterSink` — `void (BSTEventSink<Event> *)`
-- [ ] `UnregisterSink` — `void (BSTEventSink<Event> *)`
+- [x] `RegisterSink` — `void (BSTEventSink<Event> *)`
+- [x] `UnregisterSink` — `void (BSTEventSink<Event> *)`
 
 </details>
 
@@ -10622,7 +10622,7 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 
 ### `RE::TESContainerChangedEvent`
 
-- [ ] `GetEventSource` — `static BSTEventSource<TESContainerChangedEvent> *()`
+- [x] `GetEventSource` — `static BSTEventSource<TESContainerChangedEvent> *()`
 
 </details>
 
@@ -11182,7 +11182,7 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 
 ### `RE::TESObjectLoadedEvent`
 
-- [ ] `GetEventSource` — `static BSTEventSource<TESObjectLoadedEvent> *()`
+- [x] `GetEventSource` — `static BSTEventSource<TESObjectLoadedEvent> *()`
 
 </details>
 
@@ -11945,7 +11945,7 @@ Check an event when it is implemented. Regeneration preserves marks by qualified
 
 - [ ] `RE::ActorCPMEvent` — [`RE/A/Actor.h`](../native/lib/commonlibf4/include/RE/A/Actor.h)
   - Source: `RE::Actor (base)` — [`RE/A/Actor.h`](../native/lib/commonlibf4/include/RE/A/Actor.h)
-- [ ] `RE::ActorEquipManagerEvent::Event` — [`RE/A/ActorEquipManagerEvent.h`](../native/lib/commonlibf4/include/RE/A/ActorEquipManagerEvent.h)
+- [x] `RE::ActorEquipManagerEvent::Event` — [`RE/A/ActorEquipManagerEvent.h`](../native/lib/commonlibf4/include/RE/A/ActorEquipManagerEvent.h)
   - Source: `RE::ActorEquipManager (base)` — [`RE/A/ActorEquipManager.h`](../native/lib/commonlibf4/include/RE/A/ActorEquipManager.h)
 - [ ] `RE::ActorInventoryEvent` — [`RE/M/MiddleHighProcessData.h`](../native/lib/commonlibf4/include/RE/M/MiddleHighProcessData.h)
   - Source: `RE::MiddleHighProcessData::inventoryEventSource` — [`RE/M/MiddleHighProcessData.h`](../native/lib/commonlibf4/include/RE/M/MiddleHighProcessData.h)
@@ -11963,7 +11963,7 @@ Check an event when it is implemented. Regeneration preserves marks by qualified
 - [ ] `RE::BGSHotloadCompletedEvent` — [`RE/T/TESDataHandler.h`](../native/lib/commonlibf4/include/RE/T/TESDataHandler.h)
   - Source: `RE::TESDataHandler (base)` — [`RE/T/TESDataHandler.h`](../native/lib/commonlibf4/include/RE/T/TESDataHandler.h)
 - [ ] `RE::BGSInventoryItemEvent::Event` — [`RE/B/BGSInventoryItemEvent.h`](../native/lib/commonlibf4/include/RE/B/BGSInventoryItemEvent.h)
-- [ ] `RE::BGSInventoryListEvent::Event` — [`RE/B/BGSInventoryListEvent.h`](../native/lib/commonlibf4/include/RE/B/BGSInventoryListEvent.h)
+- [x] `RE::BGSInventoryListEvent::Event` — [`RE/B/BGSInventoryListEvent.h`](../native/lib/commonlibf4/include/RE/B/BGSInventoryListEvent.h)
   - Source: `RE::BGSInventoryList (base)` — [`RE/B/BGSInventoryList.h`](../native/lib/commonlibf4/include/RE/B/BGSInventoryList.h)
 - [ ] `RE::BGSLocationLoadedEvent` — [`RE/G/GameScript.h`](../native/lib/commonlibf4/include/RE/G/GameScript.h)
 - [ ] `RE::BGSOnPlayerCompanionDismiss` — [`RE/G/GameScript.h`](../native/lib/commonlibf4/include/RE/G/GameScript.h)
@@ -12108,7 +12108,7 @@ Check an event when it is implemented. Regeneration preserves marks by qualified
 - [ ] `RE::TESCommandModeExitEvent` — [`RE/G/GameScript.h`](../native/lib/commonlibf4/include/RE/G/GameScript.h)
 - [ ] `RE::TESCommandModeGiveCommandEvent` — [`RE/G/GameScript.h`](../native/lib/commonlibf4/include/RE/G/GameScript.h)
 - [ ] `RE::TESConsciousnessEvent` — [`RE/G/GameScript.h`](../native/lib/commonlibf4/include/RE/G/GameScript.h)
-- [ ] `RE::TESContainerChangedEvent` — [`RE/T/TESContainerChangedEvent.h`](../native/lib/commonlibf4/include/RE/T/TESContainerChangedEvent.h)
+- [x] `RE::TESContainerChangedEvent` — [`RE/T/TESContainerChangedEvent.h`](../native/lib/commonlibf4/include/RE/T/TESContainerChangedEvent.h)
   - Source: `RE::TESContainerChangedEvent::GetEventSource` — [`RE/T/TESContainerChangedEvent.h`](../native/lib/commonlibf4/include/RE/T/TESContainerChangedEvent.h)
 - [ ] `RE::TESDeathEvent` — [`RE/T/TESDeathEvent.h`](../native/lib/commonlibf4/include/RE/T/TESDeathEvent.h)
   - Source: `RE::TESDeathEvent::GetEventSource` — [`RE/T/TESDeathEvent.h`](../native/lib/commonlibf4/include/RE/T/TESDeathEvent.h)
@@ -12140,7 +12140,7 @@ Check an event when it is implemented. Regeneration preserves marks by qualified
 - [ ] `RE::TESLockChangedEvent` — [`RE/G/GameScript.h`](../native/lib/commonlibf4/include/RE/G/GameScript.h)
 - [ ] `RE::TESMagicEffectApplyEvent` — [`RE/T/TESMagicEffectApplyEvent.h`](../native/lib/commonlibf4/include/RE/T/TESMagicEffectApplyEvent.h)
   - Source: `RE::TESMagicEffectApplyEvent::GetEventSource` — [`RE/T/TESMagicEffectApplyEvent.h`](../native/lib/commonlibf4/include/RE/T/TESMagicEffectApplyEvent.h)
-- [ ] `RE::TESObjectLoadedEvent` — [`RE/T/TESObjectLoadedEvent.h`](../native/lib/commonlibf4/include/RE/T/TESObjectLoadedEvent.h)
+- [x] `RE::TESObjectLoadedEvent` — [`RE/T/TESObjectLoadedEvent.h`](../native/lib/commonlibf4/include/RE/T/TESObjectLoadedEvent.h)
   - Source: `RE::TESObjectLoadedEvent::GetEventSource` — [`RE/T/TESObjectLoadedEvent.h`](../native/lib/commonlibf4/include/RE/T/TESObjectLoadedEvent.h)
 - [ ] `RE::TESObjectREFRTranslationEvent` — [`RE/G/GameScript.h`](../native/lib/commonlibf4/include/RE/G/GameScript.h)
 - [ ] `RE::TESOnPCDialogueTargetEvent` — [`RE/G/GameScript.h`](../native/lib/commonlibf4/include/RE/G/GameScript.h)
