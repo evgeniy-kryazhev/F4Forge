@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <PackageId>F4Forge.Templates</PackageId>
+        <Version>0.4.3</Version>
+        <Authors>F4Forge contributors</Authors>
+        <Description>Project templates for writing C# Fallout 4 plugins for F4Forge.</Description>
+        <PackageTags>dotnet-new;templates;fallout4;f4forge</PackageTags>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+        <PackageType>Template</PackageType>
+        <IncludeBuildOutput>false</IncludeBuildOutput>
+        <IncludeContentInPack>true</IncludeContentInPack>
+        <ContentTargetFolders>content</ContentTargetFolders>
+        <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+        <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+        <NoDefaultExcludes>true</NoDefaultExcludes>
+        <!-- PowerShell files are copied into generated projects, not run during package installation. -->
+        <NoWarn>$(NoWarn);NU5110;NU5111</NoWarn>
+    </PropertyGroup>
+    <ItemGroup>
+        <Content Include="F4Forge.Plugin/**"
+                 Exclude="F4Forge.Plugin/**/bin/**;F4Forge.Plugin/**/obj/**;F4Forge.Plugin/**/dist/**" />
+        <None Update="README.md" Pack="true" PackagePath="/" />
+    </ItemGroup>
+</Project>
