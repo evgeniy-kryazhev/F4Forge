@@ -1,5 +1,9 @@
 #include "../game_events/runtime.h"
+#include "../game_events/vtable_hook.h"
+#include "game_thread.h"
 #include "game_thread_queue.h"
+#include <REL/Utility.h>
+#include <REX/FModule.h>
 #include <Windows.h>
 #include <algorithm>
 #include <atomic>
@@ -23,7 +27,6 @@ struct WindowQueue
 {
     std::mutex gate;
     std::vector<Task> pending;
-    HHOOK hook = nullptr;
     HWND window = nullptr;
     DWORD thread = 0;
     std::atomic<std::uint64_t> generation = 0;
@@ -31,6 +34,9 @@ struct WindowQueue
 };
 
 WindowQueue queue;
+using PeekMessageFunction = decltype(&PeekMessageA);
+game_events::VtableHook<PeekMessageFunction> messagePump;
+thread_local bool draining = false;
 
 UINT WakeMessage()
 {
@@ -38,18 +44,43 @@ UINT WakeMessage()
     return message;
 }
 
-HHOOK DetachHook()
+PeekMessageFunction* PeekMessageImport()
+{
+    static auto* const entry = static_cast<PeekMessageFunction*>(
+        REX::FModule::GetExecutingModule().GetImportFunctionPointer("PeekMessageA", "USER32.dll"));
+    if (entry == nullptr)
+    {
+        throw std::runtime_error("Could not locate Fallout 4's PeekMessageA import.");
+    }
+    return entry;
+}
+
+PeekMessageFunction ReadPeekMessage()
+{
+    return *PeekMessageImport();
+}
+
+void WritePeekMessage(PeekMessageFunction function)
+{
+    if (!REL::WriteSafeData(PeekMessageImport(), function))
+    {
+        throw std::runtime_error("Could not write Fallout 4's PeekMessageA import.");
+    }
+}
+
+BOOL WINAPI PumpGameThread(LPMSG message, HWND window, UINT minimum, UINT maximum, UINT flags) noexcept;
+
+void DetachPump() noexcept
 {
     queue.thread = 0;
     queue.window = nullptr;
-    return std::exchange(queue.hook, nullptr);
-}
-
-void RemoveHook(HHOOK hook) noexcept
-{
-    if (hook != nullptr && !UnhookWindowsHookEx(hook))
+    try
     {
-        game_events::Host().Report("Could not remove the game-thread message hook.");
+        messagePump.Detach(PumpGameThread, ReadPeekMessage, WritePeekMessage);
+    }
+    catch (...)
+    {
+        game_events::Host().Report("Could not restore the game-thread message pump import.");
     }
 }
 
@@ -79,40 +110,54 @@ void RunTask(const Task& task) noexcept
     }
 }
 
-LRESULT CALLBACK OnMessage(int code, WPARAM removal, LPARAM data) noexcept
+void DrainPending(MSG* message)
 {
     std::vector<Task> tasks;
-    HHOOK detached = nullptr;
-    try
     {
-        if (code == HC_ACTION && removal == PM_REMOVE)
+        const std::lock_guard lock(queue.gate);
+        if (queue.thread != GetCurrentThreadId() || !IsGameThread())
         {
-            auto& message = *reinterpret_cast<MSG*>(data);
-            if (message.message == WakeMessage())
-            {
-                std::lock_guard lock(queue.gate);
-                if (message.hwnd == queue.window && GetCurrentThreadId() == queue.thread)
-                {
-                    message.message = WM_NULL;
-                    tasks.swap(queue.pending);
-                    if (!queue.accepting)
-                    {
-                        detached = DetachHook();
-                    }
-                }
-            }
+            return;
+        }
+        if (message != nullptr && message->hwnd == queue.window && message->message == WakeMessage())
+        {
+            message->message = WM_NULL;
+        }
+        if (draining || queue.pending.empty())
+        {
+            return;
+        }
+        // The game can pump messages without delivering our wake message to a Windows hook.
+        // Drain at a verified message-pump boundary; the wake message only wakes the pump.
+        tasks.swap(queue.pending);
+        if (!queue.accepting)
+        {
+            DetachPump();
         }
     }
-    catch (...)
-    {
-        game_events::Host().Report("Could not take queued game-thread tasks.");
-    }
-    const auto result = CallNextHookEx(nullptr, code, removal, data);
-    RemoveHook(detached);
+    draining = true;
     for (const auto& task : tasks)
     {
-        // Dispatch outside the queue lock: callbacks can submit another task.
         RunTask(task);
+    }
+    draining = false;
+}
+
+BOOL WINAPI PumpGameThread(LPMSG message, HWND window, UINT minimum, UINT maximum, UINT flags) noexcept
+{
+    const auto result = messagePump.Original()(message, window, minimum, maximum, flags);
+    if ((flags & PM_REMOVE) != 0)
+    {
+        const auto error = GetLastError();
+        try
+        {
+            DrainPending(result != FALSE ? message : nullptr);
+        }
+        catch (...)
+        {
+            game_events::Host().Report("Could not dispatch queued game-thread tasks.");
+        }
+        SetLastError(error);
     }
     return result;
 }
@@ -127,7 +172,6 @@ void StartGameThreadQueue()
 
 void StopGameThreadQueue() noexcept
 {
-    HHOOK hook = nullptr;
     std::vector<Task> canceled;
     {
         std::lock_guard lock(queue.gate);
@@ -139,11 +183,10 @@ void StopGameThreadQueue() noexcept
         // Renderer cleanup can still use the window after the event runtime stops.
         if (!hasCleanup)
         {
-            hook = DetachHook();
             canceled.swap(queue.pending);
+            DetachPump();
         }
     }
-    RemoveHook(hook);
 }
 
 void PostGameThreadTask(void* target, std::uint32_t threadId, std::function<void()> task, TaskLifetime lifetime)
@@ -162,19 +205,13 @@ void PostGameThreadTask(void* target, std::uint32_t threadId, std::function<void
     }
 
     std::lock_guard lock(queue.gate);
-    if (!queue.accepting || (queue.hook != nullptr && queue.thread != threadId))
+    if (!queue.accepting || (queue.thread != 0 && queue.thread != threadId))
     {
         throw std::runtime_error("The game-thread queue is closed or its thread has changed.");
     }
-    if (queue.hook == nullptr)
+    if (queue.thread == 0)
     {
-        // Use a hook on this process's verified game thread, not a desktop-wide hook.
-        queue.hook = SetWindowsHookExW(WH_GETMESSAGE, OnMessage, nullptr, threadId);
-        if (queue.hook == nullptr)
-        {
-            throw std::system_error(static_cast<int>(GetLastError()), std::system_category(),
-                                    "Could not install the game-thread message hook");
-        }
+        messagePump.Attach(PumpGameThread, ReadPeekMessage, WritePeekMessage);
         queue.thread = threadId;
     }
     queue.window = window;

@@ -1,176 +1,164 @@
 using F4Forge.Configuration;
-using F4Forge.Net.Game.Events;
-using F4Forge.Net.Inventory.Commands;
 using F4Forge.Net.Inventory.Queries;
 using F4Forge.Net.Logging;
 using F4Forge.Net.Objects;
 using F4Forge.Net.Objects.Queries;
 using F4Forge.Net.Operations;
 using F4Forge.Net.Plugins;
-using F4Forge.Net.Saves.Events;
 using F4Forge.Net.Threading;
+using F4Forge.Net.UI;
+using F4Forge.Net.UI.Commands;
+using F4Forge.Net.UI.Events;
 
 namespace RichMerchants;
 
-/// <summary>Raises the minimum cap balance of the base game's merchant containers.</summary>
+/// <summary>Tops up the active merchant's caps when barter opens.</summary>
 public sealed class RichMerchantsPlugin : IPlugin
 {
     private const uint CapsFormId = 0x0000000F;
-
-    // Persistent merchant reference IDs in the base game's fixed slot 00.
-    private static readonly uint[] MerchantContainerIds =
-    [
-        0x02F5FF, 0x03D63A, 0x03EFB2, 0x056901, 0x056904, 0x062554, 0x062558, 0x06A394,
-        0x06A395, 0x072014, 0x0975E7, 0x097F69, 0x0E5274, 0x0E93CE, 0x10C040, 0x130D98,
-        0x130D9C, 0x1338A4, 0x1338A6, 0x1338A8, 0x1338AA, 0x1338AC, 0x1338AE, 0x1338B0,
-        0x1338B2, 0x1338B4, 0x1338B7, 0x1338E6, 0x144F33, 0x14EB99, 0x157A92, 0x157AC4,
-        0x157ACC, 0x157B45, 0x15DE8D, 0x15E981, 0x161F23, 0x1679C7, 0x1679CB, 0x1679CD,
-        0x1679D0, 0x168977, 0x168978, 0x16A072, 0x16A7C6, 0x16AC6D, 0x16AC6F, 0x16AC71,
-        0x16AC73, 0x16E916, 0x16E91A, 0x1814F6, 0x181DE7, 0x184494, 0x18A6DB, 0x18AF94,
-        0x197548, 0x19754A, 0x1994D1, 0x1A45AA, 0x1A45AB, 0x1A45AD, 0x1A9615, 0x1AC6DF,
-        0x1AD494, 0x1B2C14, 0x1B2C15, 0x1B2C16, 0x1B2C18, 0x1C4036, 0x1E1F3D, 0x1E8112,
-        0x1FA29A, 0x22B4A4, 0x240703, 0x249861,
-    ];
-
-    private readonly SemaphoreSlim _refreshGate = new(1, 1);
+    private const int VendorLookupAttempts = 20;
+    private static readonly TimeSpan VendorLookupInterval = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan GameThreadTimeout = TimeSpan.FromSeconds(3);
+    private int _barterVersion;
 
     /// <inheritdoc />
     public Task StartAsync(PluginContext context, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var minimumCaps = context.Config.Bind("Merchants", "MinimumCaps", 5000,
-            new ConfigDescription("Minimum caps per merchant container after starting or loading a game. Set to 0 to disable.",
+            new ConfigDescription("Minimum caps for the active merchant when barter opens. Set to 0 to disable.",
                 new AcceptableValueRange<int>(0, 50_000)));
+        var barter = new GameBarterMenu(context);
         var gameThread = new GameThread(context);
 
-        Task RefreshAsync(CancellationToken token) =>
-            TopUpAsync(context, gameThread, minimumCaps, token);
-
-        context.Subscribe<NewGameEvent>((_, token) => RefreshAsync(token));
-        context.Subscribe<SaveLoadedEvent>((loaded, token) =>
-            loaded.Success ? RefreshAsync(token) : Task.CompletedTask);
-        return Task.CompletedTask;
-    }
-
-    private async Task TopUpAsync(PluginContext context, GameThread gameThread,
-        ConfigEntry<int> minimumCaps, CancellationToken cancellationToken)
-    {
-        await _refreshGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        context.Subscribe<MenuChangedEvent>((menu, token) =>
         {
-            var target = minimumCaps.Value;
-            if (target == 0)
+            if (menu.MenuName != "BarterMenu")
+            {
+                return Task.CompletedTask;
+            }
+            var version = Interlocked.Increment(ref _barterVersion);
+            // Return from the engine's menu callback before querying or mutating the inventory.
+            return menu.Opening ? Task.Run(() => TopUpOnOpenAsync(version, token), token) : Task.CompletedTask;
+        });
+        context.LogInfo($"Listening for BarterMenu openings (MinimumCaps = {minimumCaps.Value}).");
+        return Task.CompletedTask;
+
+        async Task TopUpOnOpenAsync(int version, CancellationToken token)
+        {
+            if (!IsCurrentBarter(version))
             {
                 return;
             }
-            await gameThread.RunAsync(() => TopUp(context, target, cancellationToken), cancellationToken)
-                .ConfigureAwait(false);
-        }
-        finally
-        {
-            _refreshGate.Release();
+            context.LogInfo("BarterMenu opened; checking the active merchant inventory.");
+            using var dispatch = CancellationTokenSource.CreateLinkedTokenSource(token);
+            for (var attempt = 0; attempt < VendorLookupAttempts && IsCurrentBarter(version); attempt++)
+            {
+                dispatch.CancelAfter(GameThreadTimeout);
+                try
+                {
+                    if (await gameThread.RunAsync(
+                        () => TryTopUp(context, barter, minimumCaps.Value, version, dispatch.Token), dispatch.Token)
+                        .ConfigureAwait(false))
+                    {
+                        return;
+                    }
+                }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                {
+                    if (IsCurrentBarter(version))
+                    {
+                        context.LogWarning("Timed out waiting for the game thread to check the merchant inventory.");
+                    }
+                    return;
+                }
+                dispatch.CancelAfter(Timeout.InfiniteTimeSpan);
+                if (attempt + 1 < VendorLookupAttempts)
+                {
+                    await Task.Delay(VendorLookupInterval, token).ConfigureAwait(false);
+                }
+            }
+            if (IsCurrentBarter(version))
+            {
+                context.LogWarning("BarterMenu did not report an active merchant inventory after opening.");
+            }
         }
     }
 
-    private static void TopUp(PluginContext context, int target, CancellationToken cancellationToken)
+    private bool IsCurrentBarter(int version) => version == Volatile.Read(ref _barterVersion);
+
+    // Return false only while the current opening has no inventory reference yet.
+    private bool TryTopUp(PluginContext context, GameBarterMenu barter, int target, int version,
+        CancellationToken cancellationToken)
     {
-        var (caps, containers) = ResolveContainers(context);
-        if (caps is null)
+        if (!IsCurrentBarter(version))
         {
-            context.LogWarning("Could not resolve Caps001 in Fallout4.esm.");
-            return;
+            return true;
+        }
+        if (target == 0)
+        {
+            context.LogInfo("Merchant top-ups are disabled (MinimumCaps = 0).");
+            return true;
+        }
+        if (barter.GetActiveBarterVendor()?.VendorContainerFormId is not uint containerId)
+        {
+            return false;
         }
 
-        var toppedUp = 0;
-        var alreadyAtMinimum = 0;
-        var unreadable = 0;
-        var unconfirmed = 0;
-        var lowestBalance = uint.MaxValue;
-        var highestBalance = 0U;
-        string? firstValidRead = null;
-        uint? firstUnreadable = null;
-        string? firstUnconfirmedTopUp = null;
-        foreach (var container in containers)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var query = new GetItemCount(container, caps);
-            if (context.Messages.Query(query) is not uint balance)
-            {
-                unreadable++;
-                firstUnreadable ??= container.FormId;
-                continue;
-            }
-
-            lowestBalance = Math.Min(lowestBalance, balance);
-            highestBalance = Math.Max(highestBalance, balance);
-            firstValidRead ??= $"{container.FormId:X8}: {balance}";
-            if (balance >= target)
-            {
-                alreadyAtMinimum++;
-                continue;
-            }
-
-            context.Messages.Execute(new AddItem(container, caps, target - (int)balance));
-            var updated = context.Messages.Query(query);
-            if (updated >= target)
-            {
-                toppedUp++;
-            }
-            else
-            {
-                unconfirmed++;
-                firstUnconfirmedTopUp ??=
-                    $"{container.FormId:X8}: before {balance}, after {updated?.ToString() ?? "unavailable"}";
-            }
-        }
-        var balanceRange = firstValidRead is null
-            ? "unavailable"
-            : $"{lowestBalance}–{highestBalance} (first: {firstValidRead})";
-        context.LogInfo($"Topped up {toppedUp} of {containers.Count} merchant containers to {target} caps. " +
-            $"Already at minimum: {alreadyAtMinimum}. Starting balance range: {balanceRange}.");
-        if (unreadable != 0)
-        {
-            context.LogWarning($"Could not read the cap balance for {unreadable} merchant containers " +
-                $"(first: {firstUnreadable:X8}).");
-        }
-        if (unconfirmed != 0)
-        {
-            context.LogWarning($"Could not confirm {unconfirmed} merchant top-ups after AddItem " +
-                $"(first: {firstUnconfirmedTopUp}).");
-        }
-    }
-
-    private static (Form? Caps, List<Reference> Containers) ResolveContainers(PluginContext context)
-    {
         var objects = new GameObjects(context.Messages);
         var caps = objects.Query(new FormById<Form>(CapsFormId));
-        var containers = new List<Reference>(MerchantContainerIds.Length);
         if (caps?.Snapshot.Type != "MISC")
         {
-            return (null, containers);
+            context.LogWarning("Could not resolve Caps001 in Fallout4.esm.");
+            return true;
+        }
+        var container = objects.Query(new FormById<Reference>(containerId));
+        if (container is null)
+        {
+            context.LogWarning($"Could not resolve active merchant inventory {containerId:X8}.");
+            return true;
         }
 
-        foreach (var containerId in MerchantContainerIds)
+        var query = new GetItemCount(container, caps);
+        if (context.Messages.Query(query) is not uint balance)
         {
-            var form = objects.Query(new FormById<Form>(containerId));
-            if (form is null || form.Snapshot.Type != "REFR" || !form.Is<Reference>())
-            {
-                continue;
-            }
-            var reference = form.As<Reference>();
-            var snapshot = context.Messages.Query(new GetReferenceSnapshot(reference));
-            if (objects.Query(new FormById<Form>(snapshot.BaseFormId))?.Snapshot.Type == "CONT")
-            {
-                containers.Add(reference);
-            }
+            context.LogWarning($"Could not read the cap balance of merchant inventory {containerId:X8}.");
+            return true;
         }
-        return (caps, containers);
+        if (balance >= target)
+        {
+            context.LogInfo($"Merchant inventory {containerId:X8} has {balance} caps; minimum is {target}.");
+            return true;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!IsCurrentBarter(version))
+        {
+            return true;
+        }
+
+        var change = context.Messages.Execute(new AddBarterVendorCaps(containerId, target - (int)balance));
+        if (change is null)
+        {
+            return false;
+        }
+        if (change.VendorCapsAfter >= target)
+        {
+            context.LogInfo($"Topped up merchant inventory {containerId:X8} from {change.VendorCapsBefore} " +
+                $"to {change.VendorCapsAfter} caps; open trade has {change.TradeCapsAfter} caps.");
+        }
+        else
+        {
+            context.LogWarning($"Could not confirm the cap top-up for merchant inventory {containerId:X8}: " +
+                $"before {change.VendorCapsBefore}, after {change.VendorCapsAfter}, target {target}.");
+        }
+        if (!change.TradeRefreshed && change.VendorCapsAfter > change.VendorCapsBefore && IsCurrentBarter(version))
+        {
+            context.LogWarning($"Could not refresh the open trade for merchant inventory {containerId:X8}.");
+        }
+        return true;
     }
 
     /// <inheritdoc />
-    public ValueTask DisposeAsync()
-    {
-        _refreshGate.Dispose();
-        return ValueTask.CompletedTask;
-    }
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }
