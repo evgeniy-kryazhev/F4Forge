@@ -87,6 +87,7 @@ Existing operations are organized by purpose:
 | `Objects/Queries` (keywords, object mods, lists) | `GetKeywords`, `HasKeyword`, `DescribeObjectMod`, `GetObjectModsForLooseMod`, `FormListContains` | — |
 | `Objects/Queries` (paged, run with `QueryPage`) | `FormsByType<TForm>`, `GetFormListEntries<TForm>` | — |
 | `Actors` | `GetActorValue` | `SetActorBaseValue` |
+| `Inventory` (stacks, via `InventoryItemInstance`) | `GetInventoryItems`, `GetInventoryItem` | `RemoveInventoryItem`, `SetItemDisplayName` |
 | `Diagnostics/Queries` | `GetDiagnosticOperations`, `GetHookStatuses`, `GetRegisteredMethods` | — |
 | `Logging/Commands` | — | `WriteLog` |
 
