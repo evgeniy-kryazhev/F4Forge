@@ -10187,62 +10187,62 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 
 ### `RE`
 
-- [ ] `GetINISetting` — `Setting *(std::string_view)`
+- [x] `GetINISetting` — `Setting *(std::string_view)`
 
 ### `RE::GameSettingCollection`
 
-- [ ] `GetSetting` — `Setting *(std::string_view)`
-- [ ] `GetSingleton` — `static GameSettingCollection *()`
-- [ ] `InitCollection` — `static void ()`
+- [x] `GetSetting` — `Setting *(std::string_view)`
+- [x] `GetSingleton` — `static GameSettingCollection *()`
+- [x] `InitCollection` — `static void ()`
 
 ### `RE::INIPrefSettingCollection`
 
-- [ ] `GetSingleton` — `static INIPrefSettingCollection *()`
+- [x] `GetSingleton` — `static INIPrefSettingCollection *()`
 
 ### `RE::INISettingCollection`
 
-- [ ] `GetSetting` — `Setting *(std::string_view)`
-- [ ] `GetSingleton` — `static INISettingCollection *()`
+- [x] `GetSetting` — `Setting *(std::string_view)`
+- [x] `GetSingleton` — `static INISettingCollection *()`
 
 ### `RE::Setting`
 
-- [ ] `GetBinary` — `bool () const noexcept`
-- [ ] `GetChar` — `char () const noexcept`
-- [ ] `GetFloat` — `float () const noexcept`
-- [ ] `GetInt` — `std::int32_t () const noexcept`
-- [ ] `GetKey` — `std::string_view () const noexcept`
-- [ ] `GetRGB` — `std::span<const std::uint8_t, 3> () const noexcept`
-- [ ] `GetRGBA` — `std::span<const std::uint8_t, 4> () const noexcept`
-- [ ] `GetString` — `std::string_view () const noexcept`
-- [ ] `GetType` — `SETTING_TYPE () const noexcept`
-- [ ] `GetUChar` — `std::uint8_t () const noexcept`
-- [ ] `GetUInt` — `std::uint32_t () const noexcept`
-- [ ] `IsPrefSetting` — `virtual bool ()`
-- [ ] `SetBinary` — `void (bool) noexcept`
-- [ ] `SetChar` — `void (char) noexcept`
-- [ ] `SetFloat` — `void (float) noexcept`
-- [ ] `SetInt` — `void (std::int32_t) noexcept`
-- [ ] `SetRGB` — `void (std::span<const std::uint8_t, 3>) noexcept`
-- [ ] `SetRGBA` — `void (std::span<const std::uint8_t, 4>) noexcept`
-- [ ] `SetString` — `void (char *) noexcept`
-- [ ] `SetUChar` — `void (std::uint8_t) noexcept`
-- [ ] `SetUInt` — `void (std::uint32_t) noexcept`
+- [x] `GetBinary` — `bool () const noexcept`
+- [x] `GetChar` — `char () const noexcept`
+- [x] `GetFloat` — `float () const noexcept`
+- [x] `GetInt` — `std::int32_t () const noexcept`
+- [x] `GetKey` — `std::string_view () const noexcept`
+- [x] `GetRGB` — `std::span<const std::uint8_t, 3> () const noexcept`
+- [x] `GetRGBA` — `std::span<const std::uint8_t, 4> () const noexcept`
+- [x] `GetString` — `std::string_view () const noexcept`
+- [x] `GetType` — `SETTING_TYPE () const noexcept`
+- [x] `GetUChar` — `std::uint8_t () const noexcept`
+- [x] `GetUInt` — `std::uint32_t () const noexcept`
+- [x] `IsPrefSetting` — `virtual bool ()`
+- [x] `SetBinary` — `void (bool) noexcept`
+- [x] `SetChar` — `void (char) noexcept`
+- [x] `SetFloat` — `void (float) noexcept`
+- [x] `SetInt` — `void (std::int32_t) noexcept`
+- [x] `SetRGB` — `void (std::span<const std::uint8_t, 3>) noexcept`
+- [x] `SetRGBA` — `void (std::span<const std::uint8_t, 4>) noexcept`
+- [x] `SetString` — `void (char *) noexcept`
+- [x] `SetUChar` — `void (std::uint8_t) noexcept`
+- [x] `SetUInt` — `void (std::uint32_t) noexcept`
 
 ### `RE::SettingCollection<T>`
 
-- [ ] `Add` — `virtual void (T *)`
-- [ ] `Close` — `virtual bool ()`
-- [ ] `Open` — `virtual bool (bool)`
-- [ ] `ReadSetting` — `virtual bool (T &)`
-- [ ] `ReadSettings` — `virtual bool ()`
-- [ ] `ReadSettingsFromProfile` — `virtual bool ()`
-- [ ] `Remove` — `virtual void (T *)`
-- [ ] `WriteSetting` — `virtual bool (T &)`
-- [ ] `WriteSettings` — `virtual bool ()`
+- [x] `Add` — `virtual void (T *)`
+- [x] `Close` — `virtual bool ()`
+- [x] `Open` — `virtual bool (bool)`
+- [x] `ReadSetting` — `virtual bool (T &)`
+- [x] `ReadSettings` — `virtual bool ()`
+- [x] `ReadSettingsFromProfile` — `virtual bool ()`
+- [x] `Remove` — `virtual void (T *)`
+- [x] `WriteSetting` — `virtual bool (T &)`
+- [x] `WriteSettings` — `virtual bool ()`
 
 ### `RE::detail::SettingCollectionMapCompare`
 
-- [ ] `operator()` — `bool (const RE::BSFixedString &, const RE::BSFixedString &) const noexcept`
+- [x] `operator()` — `bool (const RE::BSFixedString &, const RE::BSFixedString &) const noexcept`
 
 </details>
 
