@@ -84,6 +84,8 @@ Existing operations are organized by purpose:
 | --- | --- | --- |
 | `Player/Queries` | `GetPlayer` | — |
 | `Objects/Queries` | `FormById`, `FormByPlugin`, `FormByEditorId`, `DescribeForm`, `GetReferenceSnapshot` | — |
+| `Objects/Queries` (keywords, object mods, lists) | `GetKeywords`, `HasKeyword`, `DescribeObjectMod`, `GetObjectModsForLooseMod`, `FormListContains` | — |
+| `Objects/Queries` (paged, run with `QueryPage`) | `FormsByType<TForm>`, `GetFormListEntries<TForm>` | — |
 | `Actors` | `GetActorValue` | `SetActorBaseValue` |
 | `Diagnostics/Queries` | `GetDiagnosticOperations`, `GetHookStatuses`, `GetRegisteredMethods` | — |
 | `Logging/Commands` | — | `WriteLog` |

@@ -747,7 +747,7 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 ### `RE::BGSKeyword`
 
 - [ ] `GetIndexForTypedKeyword` — `static uint16_t (const BGSKeyword *, KeywordType)`
-- [ ] `GetTypedKeywordByIndex` — `static BGSKeyword *(KeywordType, std::uint16_t)`
+- [x] `GetTypedKeywordByIndex` — `static BGSKeyword *(KeywordType, std::uint16_t)`
 - [ ] `GetTypedKeywords` — `static auto () -> std::optional<std::span<BSTArray<BGSKeyword *>, std::to_underlying(KeywordType::kTotal)>>`
 
 </details>
@@ -766,12 +766,12 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 - [ ] `ContainsKeywordString` — `bool (std::string_view) const`
 - [ ] `CopyComponent` — `virtual void (BaseFormComponent *)`
 - [ ] `CopyKeywords` — `void (const std::vector<BGSKeyword *> &)`
-- [ ] `ForEachKeyword` — `void (std::function<BSContainer::ForEachResult (BGSKeyword *)>) const`
+- [x] `ForEachKeyword` — `void (std::function<BSContainer::ForEachResult (BGSKeyword *)>) const`
 - [ ] `GetDefaultKeyword` — `virtual BGSKeyword *() const`
 - [ ] `GetKeywordAt` — `std::optional<BGSKeyword *> (std::uint32_t) const`
 - [ ] `GetKeywordIndex` — `std::optional<std::uint32_t> (BGSKeyword *) const`
 - [ ] `GetNumKeywords` — `std::uint32_t () const`
-- [ ] `HasKeyword` — `virtual bool (const BGSKeyword *, const TBO_InstanceData *) const`
+- [x] `HasKeyword` — `virtual bool (const BGSKeyword *, const TBO_InstanceData *) const`
 - [ ] `HasKeywordID` — `bool (TESFormID) const`
 - [ ] `HasKeywordString` — `bool (std::string_view) const`
 - [ ] `InitComponent` — `virtual void ()`
@@ -789,8 +789,8 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 ### `RE::BGSListForm`
 
 - [ ] `AddScriptAddedForm` — `void (TESForm *)`
-- [ ] `ContainsItem` — `bool (const TESForm *) const noexcept`
-- [ ] `ForEachForm` — `void (std::function<BSContainer::ForEachResult (TESForm *)>) const`
+- [x] `ContainsItem` — `bool (const TESForm *) const noexcept`
+- [x] `ForEachForm` — `void (std::function<BSContainer::ForEachResult (TESForm *)>) const`
 - [ ] `GetItemIndex` — `std::optional<std::uint32_t> (const TESForm &) const noexcept`
 
 </details>
@@ -886,14 +886,14 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 
 ### `RE::BGSMod::Attachment::Mod`
 
-- [ ] `FindModsForLooseMod` — `static void (TESObjectMISC *, BSScrapArray<BGSMod::Attachment::Mod *> &)`
+- [x] `FindModsForLooseMod` — `static void (TESObjectMISC *, BSScrapArray<BGSMod::Attachment::Mod *> &)`
 - [ ] `GetData` — `void (Data &) const`
-- [ ] `GetLooseMod` — `TESObjectMISC *()`
+- [x] `GetLooseMod` — `TESObjectMISC *()`
 - [ ] `SetLooseMod` — `void (TESObjectMISC *)`
 
 ### `RE::BGSMod::Container`
 
-- [ ] `GetData` — `Data *(Data *) const`
+- [x] `GetData` — `Data *(Data *) const`
 
 ### `RE::BGSMod::Template::Items`
 
@@ -10774,7 +10774,7 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 - [ ] `GetFormFlags` — `std::uint32_t () const noexcept`
 - [ ] `GetFormID` — `TESFormID () const noexcept`
 - [ ] `GetFormType` — `ENUM_FORM_ID () const noexcept`
-- [ ] `GetFormTypeFromString` — `static ENUM_FORM_ID (const char *)`
+- [x] `GetFormTypeFromString` — `static ENUM_FORM_ID (const char *)`
 - [ ] `GetFormTypeString` — `const char *() const`
 - [ ] `GetFormTypeString` — `static const char *(ENUM_FORM_ID)`
 - [ ] `GetIgnoredBySandbox` — `virtual bool () const`
@@ -11302,7 +11302,7 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 - [ ] `GetVisualsRace` — `virtual TESRace *() const`
 - [ ] `GetWeightInContainer` — `float ()`
 - [ ] `HasContainer` — `BaseFormComponent *()`
-- [ ] `HasKeywordHelper` — `virtual bool (const BGSKeyword *, const TBO_InstanceData *) const`
+- [x] `HasKeywordHelper` — `virtual bool (const BGSKeyword *, const TBO_InstanceData *) const`
 - [ ] `InitDefaultWornImpl` — `virtual void (bool, bool)`
 - [ ] `InitHavok` — `virtual void ()`
 - [ ] `InitNonNPCAnimation` — `virtual bool (NiNode &)`

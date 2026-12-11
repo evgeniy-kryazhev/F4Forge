@@ -1,4 +1,5 @@
 #include "service.h"
+#include "arguments.h"
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -9,15 +10,7 @@ namespace {
 
 std::uint64_t Unsigned(const DataValue& arguments, const char* name, std::uint64_t maximum)
 {
-    const auto& value = arguments.at(name);
-    if (!value.is_number_integer() || (!value.is_number_unsigned() && value.get<std::int64_t>() < 0)) {
-        throw std::invalid_argument(std::string(name) + " must be an unsigned integer.");
-    }
-    const auto result = value.get<std::uint64_t>();
-    if (result > maximum) {
-        throw std::invalid_argument(std::string(name) + " is out of range.");
-    }
-    return result;
+    return ReadUnsigned(arguments.at(name), name, maximum);
 }
 
 std::uint32_t FormId(const DataValue& arguments, const char* name = "formId")
