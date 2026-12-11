@@ -107,17 +107,17 @@ internal sealed class PluginLoader(IMessageChannel messages, IEventChannel event
             }
         }
 
-        string? shadow = null;
+        PluginShadow? shadow = null;
         PluginLoadContext? context = null;
         try
         {
             var loadPath = path;
             if (hotReload)
             {
-                shadow = PluginFiles.CreateShadow(Path.GetDirectoryName(path)!);
-                loadPath = Path.Combine(shadow, Path.GetFileName(path));
+                shadow = new PluginShadow(PluginFiles.CreateShadow(Path.GetDirectoryName(path)!));
+                loadPath = Path.Combine(shadow.Path, Path.GetFileName(path));
             }
-            context = new PluginLoadContext(loadPath, shadow is not null);
+            context = new PluginLoadContext(loadPath, shadow);
             using var stream = File.OpenRead(loadPath);
             var assembly = context.LoadFromStream(stream);
             var entries = assembly.GetExportedTypes()
@@ -138,7 +138,7 @@ internal sealed class PluginLoader(IMessageChannel messages, IEventChannel event
         finally
         {
             context?.Unload();
-            PluginFiles.DeleteShadow(shadow, Report);
+            PluginFiles.DeleteShadow(shadow?.Path, Report);
         }
     }
 
@@ -484,13 +484,13 @@ internal sealed class PluginLoader(IMessageChannel messages, IEventChannel event
     }
 
     private sealed class LoadedPlugin(string path, string relativePath, string configPath, PluginLoadContext context, PluginLifetime lifetime,
-        ScopedChannel messages, string? shadow, CleanupStatus cleanup)
+        ScopedChannel messages, PluginShadow? shadow, CleanupStatus cleanup)
     {
         internal readonly object Gate = new();
         internal readonly TaskCompletionSource Finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource Detached = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal WeakReference ContextReference { get; } = new(context, trackResurrection: true);
-        internal string? Shadow { get; } = shadow;
+        internal PluginShadow? Shadow { get; } = shadow;
         internal bool CleanupFailed { get => cleanup.Failed; set => cleanup.Failed = value; }
         internal string Path { get; } = path;
         internal string RelativePath { get; } = relativePath;

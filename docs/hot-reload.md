@@ -48,9 +48,11 @@ mapped from the original DLLs. The SDK and framework assemblies remain shared. S
 files are opened briefly with read, write and delete sharing for fingerprinting and copying;
 no persistent file handle is kept. Publishing via atomic rename is recommended for builds
 that require exclusive access to their output files. Adjacent native dependencies can also be loaded
-from the shadow directory. System libraries may still resolve through the normal
-runtime search path. Do not explicitly load native DLLs from original paths if
-you want them to remain replaceable.
+from the shadow directory. The loader owns the native handles it resolves from
+there and releases them after plugin cleanup and managed unload. For handles
+your plugin manages directly, use the path-based `NativeLibrary.Load` overload
+with a private copy if the original DLL must remain replaceable. System libraries
+may still resolve through the normal runtime search path.
 
 `PluginContext.Directory` and the diagnostic plugin ID still refer to the original
 deployment path. Assets, settings and saves are not copied. Use a dedicated

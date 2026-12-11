@@ -111,11 +111,14 @@ public sealed partial class PluginDiscoveryTests : IDisposable
         Assert.NotEqual(first, second);
         Assert.Contains(first, File.ReadAllLines(Path.Combine(directory, "hot-reload-disposed")));
         Assert.Equal("typed again", _channel.Call<Dictionary<string, string>>("fixture.typed", new { Text = "typed again" })["text"]);
+        _channel.Call<int>("fixture.native-error-count", null);
 
         File.WriteAllText(Path.Combine(directory, "Fixture.pdb"), "deployment two");
         await WaitUntilAsync(() => loader.Count == 1 && DifferentGeneration(second));
         Assert.Contains(second, File.ReadAllLines(Path.Combine(directory, "hot-reload-disposed")));
         Assert.Equal(1, loader.Count);
+        _channel.Call<int>("fixture.native-error-count", null);
+        await loader.DisposeAsync();
         Assert.Empty(errors);
     }
 

@@ -4,7 +4,7 @@ using F4Forge.Net.Plugins;
 
 namespace F4Forge.Net.Hosting;
 
-internal sealed class PluginLoadContext(string assemblyPath, bool shadowCopy = false) : AssemblyLoadContext(isCollectible: true)
+internal sealed class PluginLoadContext(string assemblyPath, PluginShadow? shadow) : AssemblyLoadContext(isCollectible: true)
 {
     private readonly AssemblyDependencyResolver _resolver = new(assemblyPath);
     private readonly string _directory = Path.GetDirectoryName(assemblyPath)!;
@@ -17,7 +17,7 @@ internal sealed class PluginLoadContext(string assemblyPath, bool shadowCopy = f
             return sdkAssembly;
         }
         var path = _resolver.ResolveAssemblyToPath(assemblyName);
-        if (shadowCopy && path is not null && !PluginFiles.Contains(_directory, path))
+        if (shadow is not null && path is not null && !PluginFiles.Contains(_directory, path))
         {
             path = null;
         }
@@ -41,7 +41,7 @@ internal sealed class PluginLoadContext(string assemblyPath, bool shadowCopy = f
     protected override nint LoadUnmanagedDll(string unmanagedDllName)
     {
         var path = _resolver.ResolveUnmanagedDllToPath(unmanagedDllName);
-        if (shadowCopy)
+        if (shadow is not null)
         {
             if (path is not null && !PluginFiles.Contains(_directory, path))
             {
@@ -57,6 +57,10 @@ internal sealed class PluginLoadContext(string assemblyPath, bool shadowCopy = f
                 }
             }
         }
-        return path is null ? 0 : LoadUnmanagedDllFromPath(path);
+        if (path is null)
+        {
+            return 0;
+        }
+        return shadow is null ? LoadUnmanagedDllFromPath(path) : shadow.LoadNativeLibrary(path);
     }
 }
