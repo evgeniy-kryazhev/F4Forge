@@ -90,6 +90,12 @@ Existing operations are organized by purpose:
 | `Actors` (equipment, via `InventoryItemInstance`) | — | `EquipItem`, `UnequipItem`, `DropItem`, `ResetActor3D` |
 | `Inventory` (stacks, via `InventoryItemInstance`) | `GetInventoryItems`, `GetInventoryItem` | `RemoveInventoryItem`, `SetItemDisplayName` |
 | `Inventory` (object mods on stacks) | `CanAttachObjectMod` | `AttachObjectMod`, `RemoveObjectMod`; `AddItem` accepts optional `Mods` |
+| `Inventory` (owners, totals and default contents) | `GetInventoryItemTotals`, `GetGoldAmount`, `GetContainerEntries` | `MergeInventoryStacks`, `ResetInventory`, `SetItemHealth` |
+| `Inventory` (stack details, via `InventoryItemInstance`) | `GetInventoryStackStatus`, `GetAdjustedItemWeight`, `GetItemDamageTypes`, `GetItemResistances` | `SetStackEquipLocked` |
+| `Inventory` (inventory lists; changes send no container events) | `GetInventoryListEntry`, `GetInventoryItemStacks` | `AddInventoryListItem`, `RemoveInventoryListItem`, `RemoveInventoryListStack`, `ClearInventoryList`, `FillInventoryList`, `CreateInventoryList`, `DestroyInventoryList`, `SetInventoryItemHealth` |
+| `Inventory` (engine inventory handles) | `FindInventoryHandle`, `GetInventoryHandleItem` | `MergeInventoryHandleStacks` |
+| `Inventory` (default contents edits, in memory only) | — | `AddContainerEntry`, `AddContainerEntries`, `RemoveContainerEntry` |
+| `Inventory` (reference inventory and worn items) | `GetWeightInContainer`, `HasContainer`, `DoArmorSlotsOverlap` | `AddInventoryItem`, `AddWornItem`, `SetItemEquipLocked`, `RemoveAllWornObjects`, `SendContainerChanged` |
 | `Diagnostics/Queries` | `GetDiagnosticOperations`, `GetHookStatuses`, `GetRegisteredMethods` | — |
 | `Saves` (co-save data, via `GameSaveData`) | `GetSaveData`, `ListSaveDataKeys`, `ListSaveDataPlugins`, `ResolveSavedFormId` | `SetSaveData`, `RemoveSaveData` |
 | `Logging/Commands` | — | `WriteLog` |

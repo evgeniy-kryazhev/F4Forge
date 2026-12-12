@@ -658,9 +658,9 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 
 ### `RE::BGSInventoryInterface`
 
-- [ ] `ForceMergeStacks` — `bool (const std::uint32_t &)`
-- [ ] `GetSingleton` — `static BGSInventoryInterface *()`
-- [ ] `RequestInventoryItem` — `const BGSInventoryItem *(const std::uint32_t &) const`
+- [x] `ForceMergeStacks` — `bool (const std::uint32_t &)`
+- [x] `GetSingleton` — `static BGSInventoryInterface *()`
+- [x] `RequestInventoryItem` — `const BGSInventoryItem *(const std::uint32_t &) const`
 
 </details>
 
@@ -671,27 +671,27 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 
 ### `RE::BGSInventoryItem`
 
-- [ ] `FindAndWriteStackData` — `bool (StackDataCompareFunctor &, StackDataWriteFunctor &, bool, ObjectRefHandle)`
-- [ ] `GetCount` — `std::uint32_t () const noexcept`
-- [ ] `GetDisplayFullName` — `const char *(const ExtraDataList *) const`
+- [x] `FindAndWriteStackData` — `bool (StackDataCompareFunctor &, StackDataWriteFunctor &, bool, ObjectRefHandle)`
+- [x] `GetCount` — `std::uint32_t () const noexcept`
+- [x] `GetDisplayFullName` — `const char *(const ExtraDataList *) const`
 - [x] `GetDisplayFullName` — `const char *(std::uint32_t) const`
 - [ ] `GetExtraDataAt` — `ExtraDataList (std::uint32_t)`
 - [x] `GetInstanceData` — `TBO_InstanceData *(std::uint32_t) const`
 - [x] `GetInventoryValue` — `std::int32_t (std::uint32_t, bool) const`
-- [ ] `GetStackByID` — `Stack *(std::uint32_t) const`
-- [ ] `GetStackCount` — `int64_t ()`
-- [ ] `GetTotalWeight` — `float ()`
-- [ ] `IsEquipped` — `bool (std::uint32_t)`
+- [x] `GetStackByID` — `Stack *(std::uint32_t) const`
+- [x] `GetStackCount` — `int64_t ()`
+- [x] `GetTotalWeight` — `float ()`
+- [x] `IsEquipped` — `bool (std::uint32_t)`
 - [x] `IsQuestObject` — `bool (std::uint32_t)`
-- [ ] `MergeStacks` — `void ()`
+- [x] `MergeStacks` — `void ()`
 
 ### `RE::BGSInventoryItem::CheckExtraDataFunctor`
 
-- [ ] `CompareData` — `virtual bool (const BGSInventoryItem::Stack &)`
+- [x] `CompareData` — `virtual bool (const BGSInventoryItem::Stack &)`
 
 ### `RE::BGSInventoryItem::CheckStackIDFunctor`
 
-- [ ] `CompareData` — `virtual bool (const BGSInventoryItem::Stack &)`
+- [x] `CompareData` — `virtual bool (const BGSInventoryItem::Stack &)`
 
 ### `RE::BGSInventoryItem::ModifyModDataFunctor`
 
@@ -699,7 +699,7 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 
 ### `RE::BGSInventoryItem::SetHealthFunctor`
 
-- [ ] `WriteDataImpl` — `virtual void (TESBoundObject &, BGSInventoryItem::Stack &)`
+- [x] `WriteDataImpl` — `virtual void (TESBoundObject &, BGSInventoryItem::Stack &)`
 
 ### `RE::BGSInventoryItem::Stack`
 
@@ -708,12 +708,12 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 
 ### `RE::BGSInventoryItem::StackDataCompareFunctor`
 
-- [ ] `CompareData` — `virtual bool (const BGSInventoryItem::Stack &)`
-- [ ] `UseDefaultStackIfNoMatch` — `virtual bool () const`
+- [x] `CompareData` — `virtual bool (const BGSInventoryItem::Stack &)`
+- [x] `UseDefaultStackIfNoMatch` — `virtual bool () const`
 
 ### `RE::BGSInventoryItem::StackDataWriteFunctor`
 
-- [ ] `WriteDataImpl` — `virtual void (TESBoundObject &, BGSInventoryItem::Stack &)`
+- [x] `WriteDataImpl` — `virtual void (TESBoundObject &, BGSInventoryItem::Stack &)`
 
 </details>
 
@@ -724,18 +724,18 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 
 ### `RE::BGSInventoryList`
 
-- [ ] `AddItem2` — `void (TESBoundObject *, std::uint32_t, ExtraDataList *, std::uint16_t) noexcept`
-- [ ] `AddItem2` — `void (TESBoundObject *, std::uint32_t, std::uint16_t) noexcept`
-- [ ] `BuildFromContainer` — `void (const TESContainer *)`
-- [ ] `Clear` — `void () noexcept`
-- [ ] `FindAndWriteStackDataForItem` — `void (TESBoundObject *, BGSInventoryItem::StackDataCompareFunctor &, BGSInventoryItem::StackDataWriteFunctor &, bool (*)(TESBoundObject *, TESBoundObject *), bool)`
-- [ ] `FindItemIndex` — `std::uint32_t (TESBoundObject *) const noexcept`
-- [ ] `ForEachStack` — `void (std::function<bool (BGSInventoryItem &)>, std::function<bool (BGSInventoryItem &, BGSInventoryItem::Stack &)>)`
-- [ ] `GetItemCount` — `std::uint32_t (TESBoundObject *) const noexcept`
-- [ ] `GetQuestItemCount` — `std::uint32_t (TESBoundObject *) const noexcept`
-- [ ] `RemoveItem1` — `void (TESBoundObject *, std::uint32_t, bool) noexcept`
-- [ ] `RemoveItem1` — `void (TESBoundObject *, std::uint32_t, std::uint32_t, bool) noexcept`
-- [ ] `StandardObjectCompareCallbackFn` — `static bool (TESBoundObject *, TESBoundObject *)`
+- [x] `AddItem2` — `void (TESBoundObject *, std::uint32_t, ExtraDataList *, std::uint16_t) noexcept`
+- [x] `AddItem2` — `void (TESBoundObject *, std::uint32_t, std::uint16_t) noexcept`
+- [x] `BuildFromContainer` — `void (const TESContainer *)`
+- [x] `Clear` — `void () noexcept`
+- [x] `FindAndWriteStackDataForItem` — `void (TESBoundObject *, BGSInventoryItem::StackDataCompareFunctor &, BGSInventoryItem::StackDataWriteFunctor &, bool (*)(TESBoundObject *, TESBoundObject *), bool)`
+- [x] `FindItemIndex` — `std::uint32_t (TESBoundObject *) const noexcept`
+- [x] `ForEachStack` — `void (std::function<bool (BGSInventoryItem &)>, std::function<bool (BGSInventoryItem &, BGSInventoryItem::Stack &)>)`
+- [x] `GetItemCount` — `std::uint32_t (TESBoundObject *) const noexcept`
+- [x] `GetQuestItemCount` — `std::uint32_t (TESBoundObject *) const noexcept`
+- [x] `RemoveItem1` — `void (TESBoundObject *, std::uint32_t, bool) noexcept`
+- [x] `RemoveItem1` — `void (TESBoundObject *, std::uint32_t, std::uint32_t, bool) noexcept`
+- [x] `StandardObjectCompareCallbackFn` — `static bool (TESBoundObject *, TESBoundObject *)`
 
 </details>
 
@@ -9261,9 +9261,9 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 
 ### `RE::PipboyInventoryUtils`
 
-- [ ] `DoSlotsOverlap` — `bool (const TESObjectARMO *, const TESObjectARMO *)`
-- [ ] `FillDamageTypeInfo` — `void (const BGSInventoryItem &, const BGSInventoryItem::Stack *, BSScrapArray<BSTTuple<std::uint32_t, float>> &)`
-- [ ] `FillResistTypeInfo` — `void (const BGSInventoryItem &, const BGSInventoryItem::Stack *, BSScrapArray<BSTTuple<std::uint32_t, float>> &, float)`
+- [x] `DoSlotsOverlap` — `bool (const TESObjectARMO *, const TESObjectARMO *)`
+- [x] `FillDamageTypeInfo` — `void (const BGSInventoryItem &, const BGSInventoryItem::Stack *, BSScrapArray<BSTTuple<std::uint32_t, float>> &)`
+- [x] `FillResistTypeInfo` — `void (const BGSInventoryItem &, const BGSInventoryItem::Stack *, BSScrapArray<BSTTuple<std::uint32_t, float>> &, float)`
 
 </details>
 
@@ -10608,10 +10608,10 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 
 ### `RE::TESContainer`
 
-- [ ] `AddObject` — `bool (TESBoundObject *, std::int32_t, TESForm *)`
-- [ ] `AddObjectsToContainer` — `bool (std::map<TESBoundObject *, std::int32_t> &, TESForm *)`
-- [ ] `CopyObjectList` — `void (const std::vector<ContainerObject *> &)`
-- [ ] `ForEachContainerObject` — `void (std::function<bool (ContainerObject &)>) const`
+- [x] `AddObject` — `bool (TESBoundObject *, std::int32_t, TESForm *)`
+- [x] `AddObjectsToContainer` — `bool (std::map<TESBoundObject *, std::int32_t> &, TESForm *)`
+- [x] `CopyObjectList` — `void (const std::vector<ContainerObject *> &)`
+- [x] `ForEachContainerObject` — `void (std::function<bool (ContainerObject &)>) const`
 
 </details>
 
@@ -11208,13 +11208,13 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 
 - [ ] `ActivateRef` — `bool (TESObjectREFR *, TESBoundObject *, std::int32_t, bool, bool, bool)`
 - [ ] `AddDynamicIdleCRC` — `virtual void (std::uint32_t)`
-- [ ] `AddInventoryItem` — `void (TESBoundObject *, BSTSmartPointer<ExtraDataList>, std::uint32_t, TESObjectREFR *, const INSTANCE_FILTER *, TESObjectREFR *)`
+- [x] `AddInventoryItem` — `void (TESBoundObject *, BSTSmartPointer<ExtraDataList>, std::uint32_t, TESObjectREFR *, const INSTANCE_FILTER *, TESObjectREFR *)`
 - [ ] `AddKeyword` — `void (BGSKeyword *)`
 - [ ] `AddLockChange` — `void ()`
 - [x] `AddObjectToContainer` — `virtual void (TESBoundObject *, BSTSmartPointer<ExtraDataList>, std::int32_t, TESObjectREFR *, ITEM_REMOVE_REASON)`
-- [ ] `AddWornItem` — `virtual bool (TESBoundObject *, BSTSmartPointer<ExtraDataList>, std::int32_t, bool, BGSEquipIndex)`
+- [x] `AddWornItem` — `virtual bool (TESBoundObject *, BSTSmartPointer<ExtraDataList>, std::int32_t, bool, BGSEquipIndex)`
 - [ ] `AddWornOutfitImpl` — `virtual void (BGSOutfit *, bool)`
-- [ ] `AdjustItemWeight` — `virtual float (TESBoundObject &, const BGSInventoryItem::Stack &, float, bool *)`
+- [x] `AdjustItemWeight` — `virtual float (TESBoundObject &, const BGSInventoryItem::Stack &, float, bool *)`
 - [ ] `ApplyArtObject` — `ModelReferenceEffect *(BGSArtObject *, float, TESObjectREFR *, bool, bool, NiAVObject *, bool)`
 - [ ] `ApplyCurrent` — `virtual bool (float, const hkVector4f &, const hkVector4f &)`
 - [ ] `ApplyEffectShader` — `ShaderReferenceEffect *(TESEffectShader *, float, TESObjectREFR *, bool, bool, NiAVObject *, bool)`
@@ -11226,8 +11226,8 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 - [ ] `ClampToGround` — `virtual bool ()`
 - [ ] `ClearAll3DUpdateFlags` — `virtual void ()`
 - [ ] `CollectPickNodes` — `virtual void ()`
-- [ ] `CreateInventoryList` — `virtual void (const TESContainer *)`
-- [ ] `DestroyInventoryList` — `virtual void ()`
+- [x] `CreateInventoryList` — `virtual void (const TESContainer *)`
+- [x] `DestroyInventoryList` — `virtual void ()`
 - [ ] `DetachHavok` — `virtual bool (NiAVObject *)`
 - [ ] `Disable` — `virtual void ()`
 - [ ] `DoMoveToHigh` — `virtual void ()`
@@ -11270,10 +11270,10 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 - [ ] `GetFaceNodeSkinned` — `virtual BSFaceGenNiNode *()`
 - [ ] `GetFullLODRef` — `virtual bool () const`
 - [ ] `GetFullyLoaded3D` — `virtual NiAVObject *() const`
-- [ ] `GetGoldAmount` — `std::int64_t ()`
+- [x] `GetGoldAmount` — `std::int64_t ()`
 - [ ] `GetHandle` — `ObjectRefHandle ()`
 - [ ] `GetHasOwner` — `bool ()`
-- [ ] `GetInventoryObjectCount` — `std::uint32_t (const TESBoundObject *)`
+- [x] `GetInventoryObjectCount` — `std::uint32_t (const TESBoundObject *)`
 - [x] `GetItemCount` — `bool (uint32_t &, TESForm *, bool)`
 - [ ] `GetLinearVelocity` — `virtual void (NiPoint3 &) const`
 - [ ] `GetLinkedRef` — `TESObjectREFR *(BGSKeyword *)`
@@ -11300,8 +11300,8 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 - [ ] `GetTESModel` — `virtual TESModel *() const`
 - [ ] `GetTemplateActorBase` — `virtual TESActorBase *()`
 - [ ] `GetVisualsRace` — `virtual TESRace *() const`
-- [ ] `GetWeightInContainer` — `float ()`
-- [ ] `HasContainer` — `BaseFormComponent *()`
+- [x] `GetWeightInContainer` — `float ()`
+- [x] `HasContainer` — `BaseFormComponent *()`
 - [x] `HasKeywordHelper` — `virtual bool (const BGSKeyword *, const TBO_InstanceData *) const`
 - [ ] `InitDefaultWornImpl` — `virtual void (bool, bool)`
 - [ ] `InitHavok` — `virtual void ()`
@@ -11337,14 +11337,14 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 - [ ] `QCanUpdateSync` — `virtual bool () const`
 - [ ] `RebuildBendableSpline` — `void (bool, NiAVObject *)`
 - [ ] `Release3DRelatedData` — `virtual void ()`
-- [ ] `RemoveAllObjectsWorn` — `virtual void ()`
+- [x] `RemoveAllObjectsWorn` — `virtual void ()`
 - [x] `RemoveItem` — `virtual ObjectRefHandle (RemoveItemData &)`
 - [ ] `RemoveKeyword` — `void (BGSKeyword *)`
 - [ ] `RemoveWeapon` — `virtual void (const BGSObjectInstanceT<TESObjectWEAP> &, BGSEquipIndex, bool)`
-- [ ] `ResetInventory` — `virtual void (bool)`
+- [x] `ResetInventory` — `virtual void (bool)`
 - [ ] `ResumeCurrentDialogue` — `virtual void ()`
 - [ ] `SaveGameTest` — `virtual void ()`
-- [ ] `SendContainerChangedEvent` — `virtual void (const TESObjectREFR *, const TESObjectREFR *, const TESBoundObject *, std::int32_t, std::uint32_t, std::uint16_t) const`
+- [x] `SendContainerChangedEvent` — `virtual void (const TESObjectREFR *, const TESObjectREFR *, const TESBoundObject *, std::int32_t, std::uint32_t, std::uint16_t) const`
 - [ ] `Set3D` — `virtual void (NiAVObject *, bool)`
 - [ ] `Set3DUpdateFlag` — `virtual void (RESET_3D_FLAGS)`
 - [ ] `SetActionComplete` — `virtual void (bool)`
@@ -11354,7 +11354,7 @@ Events: [CommonLibF4 event candidates](#commonlibf4-event-candidates) · [SDK ev
 - [ ] `SetCurrentScene` — `virtual void (BGSScene *)`
 - [ ] `SetDialoguewithPlayer` — `virtual bool (bool, bool, TESTopicInfo *)`
 - [ ] `SetDisplayGeometry` — `virtual void (bool)`
-- [ ] `SetEquipStateLocked` — `virtual void (TESBoundObject *, bool)`
+- [x] `SetEquipStateLocked` — `virtual void (TESBoundObject *, bool)`
 - [ ] `SetExclusiveBranch` — `virtual void (BGSDialogueBranch *)`
 - [ ] `SetFullLODRef` — `virtual void (bool)`
 - [ ] `SetLinkedRef` — `void (TESObjectREFR *, BGSKeyword *)`
