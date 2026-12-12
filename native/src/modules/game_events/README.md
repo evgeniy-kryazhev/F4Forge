@@ -93,7 +93,11 @@ the engine.
 Inventory changes come from `BGSInventoryListEvent::Event`. Every inventory list is
 its own event source, so only the player's inventory is reported. The sink is moved
 to the player's current list after a load or new game, because the list can be
-replaced. `ChangeType` is one of `add_stack`, `changed_stack`, `add_new_item`,
+replaced. It also moves when the player enters a cell, so entering the world without
+a load or new game, for example with `coc` from the main menu, is covered, and when the
+player's container changes, because the engine creates the player's list lazily on the
+first change to an empty inventory. That first change is reported only as a container
+change. During a save load the sink waits for `PostLoadGame`. `ChangeType` is one of `add_stack`, `changed_stack`, `add_new_item`,
 `remove_item`, `clear` or `update_weight` (see `InventoryChangeType`); unknown engine
 values are not published. Attaching or removing an object mod is reported as
 `changed_stack`. `StackIndex` and `Count` are passed through as reported by the engine.
